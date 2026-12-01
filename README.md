@@ -39,25 +39,24 @@
   <tr>
     <td width="60%" valign="middle">
       <strong>1. 安装 OntoRaison</strong>
-      <p>将下方提示词发给 AI 助手。</p>
-      <pre><code>请帮我安装 OntoRaison 和配套技能。&#10;https://github.com/QXZG-AIP/OntoRaison&#10;&#10;请先阅读仓库根目录的 AGENTS.md，按说明安装。装好后，请先推荐我跟着案例走一遍，告诉我在新对话里发送【带我做案例】。</code></pre>
+      <p>将下方的<a href="#安装提示词">安装提示词</a>发给 AI 助手。</p>
       <p>手动安装见 <a href="docs/DEVELOPMENT.md">开发者文档</a>。</p>
     </td>
-    <td width="40%" valign="middle"><a href="Assets/demo-install.gif"><img src="Assets/demo-install.gif" alt="在终端安装 OntoRaison 和 Trae 技能" width="440" /></a></td>
+    <td width="40%" align="center" valign="middle"><a href="Assets/demo-install.gif"><img src="Assets/demo-install.gif" alt="在 WorkBuddy 中使用 README 提示词安装 OntoRaison 和配套技能" width="220" /></a></td>
   </tr>
   <tr>
     <td width="60%" valign="middle">
       <strong>2. 建立本体</strong>
       <p>用 <code>/aol-creator</code> 描述业务并生成草稿，在编辑器中校验后发布。</p>
     </td>
-    <td width="40%" valign="middle"><a href="Assets/demo-ontology.gif"><img src="Assets/demo-ontology.gif" alt="在编辑器中校验并发布产线本体" width="440" /></a></td>
+    <td width="40%" align="center" valign="middle"><a href="Assets/demo-ontology.gif"><img src="Assets/demo-ontology.gif" alt="在编辑器中校验并发布产线本体" width="220" /></a></td>
   </tr>
   <tr>
     <td width="60%" valign="middle">
       <strong>3. 连接数据源</strong>
       <p>在编辑器中打开「数据源」，添加数据库连接并保存，再选择「测试连接」。</p>
     </td>
-    <td width="40%" valign="middle"><a href="Assets/demo-datasource.gif"><img src="Assets/demo-datasource.gif" alt="添加 SQLite 示例数据源并测试连接" width="440" /></a></td>
+    <td width="40%" align="center" valign="middle"><a href="Assets/demo-datasource.gif"><img src="Assets/demo-datasource.gif" alt="添加 SQLite 示例数据源并测试连接" width="220" /></a></td>
   </tr>
   <tr>
     <td width="60%" valign="middle">
@@ -67,6 +66,15 @@
     <td width="40%" valign="middle"></td>
   </tr>
 </table>
+
+### 安装提示词
+
+```text
+请帮我安装 OntoRaison 和配套技能。
+https://github.com/QXZG-AIP/OntoRaison
+
+请先阅读仓库根目录的 AGENTS.md，按说明安装。装好后，请先推荐我跟着案例走一遍，告诉我在新对话里发送【带我做案例】。
+```
 
 ## 开源版能做什么
 
