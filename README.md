@@ -43,7 +43,7 @@
       <pre><code>请帮我安装 OntoRaison 和配套技能。&#10;https://github.com/QXZG-AIP/OntoRaison&#10;&#10;请先阅读仓库根目录的 AGENTS.md，按说明安装。装好后，请先推荐我跟着案例走一遍，告诉我在新对话里发送【带我做案例】。</code></pre>
       <p>手动安装见 <a href="docs/DEVELOPMENT.md">开发者文档</a>。</p>
     </td>
-    <td width="40%" valign="middle"><a href="Assets/demo-install.gif"><img src="Assets/demo-install.gif" alt="在终端安装 OntoRaison 和 Trae 技能" width="440" /></a></td>
+    <td width="40%" valign="middle"><a href="Assets/demo-install.gif"><img src="Assets/demo-install.gif" alt="在 WorkBuddy 中使用 README 提示词安装 OntoRaison 和配套技能" width="440" /></a></td>
   </tr>
   <tr>
     <td width="60%" valign="middle">

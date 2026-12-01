@@ -43,7 +43,7 @@
       <pre><code>Please install OntoRaison and its agent skills from this repository.&#10;https://github.com/QXZG-AIP/OntoRaison&#10;&#10;Read AGENTS.md at the repository root first and follow the installation instructions. After installation, recommend walking through a case as my first step and tell me to say 【walk me through a case】 in a new chat.</code></pre>
       <p>For manual setup, see the <a href="docs/DEVELOPMENT.md">developer guide</a>.</p>
     </td>
-    <td width="40%" valign="middle"><a href="Assets/demo-install.gif"><img src="Assets/demo-install.gif" alt="Installing OntoRaison and the Trae skills in a terminal" width="440" /></a></td>
+    <td width="40%" valign="middle"><a href="Assets/demo-install.gif"><img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills in WorkBuddy using the README prompt" width="440" /></a></td>
   </tr>
   <tr>
     <td width="60%" valign="middle">
