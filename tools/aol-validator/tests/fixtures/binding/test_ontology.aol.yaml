@@ -1,0 +1,53 @@
+# Shared test ontology for binding validation fixtures
+# Used by most binding fixtures via boundOntology: test.binding
+
+ontology: test.binding
+version: 1.0.0
+displayName: 绑定测试本体
+description: Test ontology for binding validation
+
+classes:
+  Person:
+    displayName: 人员
+    description: A person
+    properties:
+      name: { type: string, required: true }
+      age: { type: integer }
+      email: { type: string }
+
+  Employee:
+    displayName: 员工
+    description: An employee
+    properties:
+      name: { type: string, required: true }
+      age: { type: integer }
+      email: { type: string }
+      employeeId: { type: string, required: true }
+      salary: { type: number }
+      department: { type: string, required: true }
+
+  UntypedClass:
+    displayName: 无类型类
+    description: Class with no typed properties (for testing)
+
+  Organization:
+    displayName: 组织
+    description: An organization
+    properties:
+      name: { type: string, required: true }
+      orgId: { type: string, required: true }
+
+relationships:
+  worksFor:
+    from: Employee
+    to: Organization
+    cardinality: many-to-one
+    displayName: 就职于
+    description: Employee works for an organization
+
+  manages:
+    from: Employee
+    to: Employee
+    cardinality: one-to-many
+    displayName: 管理
+    description: Employee manages other employees

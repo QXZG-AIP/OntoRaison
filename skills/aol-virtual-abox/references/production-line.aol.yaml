@@ -1,0 +1,398 @@
+# 来源：skills/agent-ontology-language/references/production-line.aol.yaml（本仓版本，比上游 examples 版多 aliases）
+# 汽车白车身产线本体 —— 由产线建模案例转化为 AOL
+# 结构层（InstallationBase … Shift 共 9 类）供下游实例化到 neo4j；
+# 工件/车型/周期层（ProductModel / ProductPart / Cycle）为概念扩展，不映射到 neo4j。
+# 各类「函数契约」以 functions 表达，「分析指标」以顶层 metrics 表达（facts / dimensions）；带前置/后置条件的动作见 agent-ext.md（P2）。
+ontology: qxzg.production-line
+version: 1.0.0
+displayName: 白车身产线本体
+description: |
+  汽车白车身产线本体。
+  - 结构层 InstallationBase / Plant / Area / Line / Station / Asset / Group / Action / Shift
+    共 9 类，供下游实例化到 neo4j 图数据库。
+  - 概念层 ProductModel / ProductPart / Cycle 用于工件-车型-周期建模，不落 neo4j。
+  - 各类的「函数契约」以 functions 表达（displayName / description / definition）；分析指标以顶层 metrics 表达（displayName / description / guidance / facts，可选 dimensions / derivedFrom / judgedBy）；评判标准以顶层 standards 表达（displayName / description / definition）；带前置 / 后置条件的动作见 agent-ext.md（P2）。
+
+classes:
+  InstallationBase:
+    displayName: 生产基地
+    description: 生产基地（厂区/基地维度）
+    properties:
+      installationid: { type: string, required: true, description: 唯一标识 }
+      name: { type: string }
+      street_address: { type: string }
+      city: { type: string }
+      state_province: { type: string }
+      time_zone: { type: string }
+
+  Plant:
+    displayName: 生产车间
+    description: 生产车间
+    properties:
+      plantid: { type: string, required: true }
+      name: { type: string }
+
+  Area:
+    displayName: 生产区域
+    description: 生产区域
+    properties:
+      areaid: { type: string, required: true }
+      areaname: { type: string }
+
+  Line:
+    displayName: 产线
+    aliases: [生产线]
+    description: |
+      产线（Line）：Area 下的执行单元，包含若干 Station。
+      产线粒度的分析指标见顶层 metrics（以 Line 为维度）；调用接口以 functions 暴露；
+      实际产量按其 PayPoint Station 汇总。
+    properties:
+      lineid: { type: string, required: true }
+      linename: { type: string }
+    functions:
+      get_top_takt_problems:
+        displayName: 获取产线top k的节拍问题动作组
+        description: 获取产线top k的节拍问题动作组
+        definition: |
+          # 功能定义说明
+          
+          ## 调用类型
+          
+          直接使用external-metrics 库的接口
+          
+          ## 调用接口
+          
+          get_top_takt_problems(shift: Shift, k: integer) -> [Group]
+          
+          ## 调用说明
+          
+          ## 约束
+
+  Station:
+    displayName: 工位
+    description: 工位
+    properties:
+      stationid: { type: string, required: true }
+      stationname: { type: string }
+      position: { type: integer, description: 工位顺序位置 }
+      pay_pnt: { type: boolean, description: 是否为计件 PayPoint }
+    functions:
+      get_top_takt_problems:
+        displayName: 获取工位top k的节拍问题动作组
+        description: Top k 节拍问题动作组
+        definition: |
+          # 获取工位top k的节拍问题动作组
+          get_top_takt_problems(shift: Shift, k: integer) -> [Group]
+
+  Asset:
+    displayName: 设备组
+    description: 设备组
+    properties:
+      assetid: { type: string, required: true }
+      assetname: { type: string }
+      pay_pnt: { type: boolean, description: 是否为计件 PayPoint }
+    functions:
+      get_top_takt_problems:
+        displayName: 获取设备top k的节拍问题动作组
+        description: Top k 节拍问题动作组
+        definition: |
+          # 获取设备top k的节拍问题动作组
+          get_top_takt_problems(shift: Shift, k: integer) -> [Group]
+      get_can_move_forward_actions:
+        displayName: 获取CPM关键路径上可前移的动作
+        description: CPM 关键路径上可前移的动作
+        definition: |
+          # 获取CPM关键路径上可前移的动作
+          get_can_move_forward_actions(shift: Shift) -> [Action]
+      get_large_diff_actions:
+        displayName: 获取同距离动作差异过大的明细
+        description: 同距离动作差异过大的明细
+        definition: |
+          # 获取同距离动作差异过大明细
+          get_large_diff_actions(shift: Shift) -> [Action]
+
+  Group:
+    displayName: 动作组
+    description: 动作组
+    properties:
+      groupid: { type: string, required: true }
+      groupname: { type: string }
+
+  Action:
+    displayName: 动作
+    description: 动作（Tag）
+    properties:
+      tagid: { type: string, required: true }
+      tagname: { type: string }
+
+  Shift:
+    displayName: 班次
+    description: 排班/班次
+    properties:
+      scheduleid: { type: string, required: true }
+      schedulename: { type: string }
+      startdatetime: { type: datetime }
+      enddatetime: { type: datetime }
+      shiftdate: { type: date, description: 业务日历日（Asia/Shanghai） }
+      cycletime_override: { type: number, description: 节拍覆盖值（秒） }
+      target_efficiency: { type: number, description: 目标效率 }
+
+  # ---- 概念层节点（不映射到 neo4j）----
+  ProductModel:
+    instantiable: false
+    displayName: 产品型号
+    description: 产品型号/车型（概念层，不落 neo4j）
+    properties:
+      modelname: { type: string, required: true, description: 车型代号 }
+
+  ProductPart:
+    instantiable: false
+    displayName: 整车产品
+    description: 一台整车产品个体（概念层，不落 neo4j）
+    properties:
+      partnumber: { type: string, required: true, description: 工件号，整车唯一编号 }
+
+  Cycle:
+    instantiable: false
+    displayName: 生产周期
+    description: 一次生产周期事件（概念层，不落 neo4j）
+    properties:
+      cyclenumber: { type: string, required: true, description: line 内唯一；图节点建议拼 lineid-cyclenumber }
+      starttime: { type: datetime }
+      endtime: { type: datetime }
+      modeltype: { type: enum, values: [GOOD, NOT_GOOD], description: 好/坏品标记 }
+
+  Window:
+    instantiable: false
+    displayName: 时间窗
+    description: 查询时间窗参数类型（非持久化节点，用于函数说明中的时间窗）
+    properties:
+      start_datetime: { type: datetime }
+      end_datetime: { type: datetime }
+
+relationships:
+  # ---- 层级包含树 ----
+  containsPlants:   { from: InstallationBase, to: Plant, cardinality: one-to-many, displayName: 包含车间, description: CONTAINS_PLANTS }
+  containsAreas:    { from: Plant, to: Area, cardinality: one-to-many, displayName: 包含区域, description: CONTAINS_AREAS }
+  containsLines:    { from: Area, to: Line, cardinality: one-to-many, displayName: 包含产线, description: CONTAINS_LINES }
+  containsStations: { from: Line, to: Station, cardinality: one-to-many, displayName: 包含工位, description: CONTAINS_STATIONS；边含 sequenceOrder }
+  containsAssets:   { from: Station, to: Asset, cardinality: one-to-many, displayName: 包含设备, description: CONTAINS_ASSETS }
+  containsGroups:   { from: Asset, to: Group, cardinality: one-to-many, displayName: 包含动作组, description: CONTAINS_GROUPS }
+  containsActions:  { from: Group, to: Action, cardinality: one-to-many, displayName: 包含动作, description: CONTAINS_ACTIONS；边含 sequenceOrder }
+  # ---- 语义关联 ----
+  hasStationPaypoint:
+    from: Line
+    to: Station
+    cardinality: one-to-many
+    displayName: 产线计件工位
+    description: HAS_PAYPOINT；产线→计件工位
+  hasAssetPaypoint:
+    from: Station
+    to: Asset
+    cardinality: one-to-many
+    displayName: 工位计件设备
+    description: HAS_PAYPOINT；工位→计件设备
+  scheduledBy:      { from: Area, to: Shift, cardinality: one-to-many, displayName: 排班依据, description: SCHEDULED_BY；边含 isActive、priority }
+  nextStation:      { from: Station, to: Station, cardinality: many-to-one, displayName: 下一工位, description: NEXT_STATION；边含 sequenceOrder }
+  # ---- 产件流转（概念层，不落 neo4j）----
+  isInstanceOf:     { from: ProductPart, to: ProductModel, cardinality: many-to-one, displayName: 是…的实例, description: IS_INSTANCE_OF }
+  yields:           { from: Cycle, to: ProductPart, cardinality: one-to-one, displayName: 产出, description: YIELDS }
+  producedBy:       { from: Cycle, to: Asset, cardinality: many-to-one, displayName: 由…生产, description: PRODUCED_BY }
+  producedIn:       { from: Cycle, to: Shift, cardinality: many-to-one, displayName: 在…生产, description: PRODUCED_IN }
+
+metrics:
+  throughput:
+    displayName: 产量
+    aliases: [产出量, 好品数]
+    description: 好品数；产线 / 工位 / 设备各层级按 PayPoint 口径汇总
+    facts: [Cycle]
+    dimensions: [Line, Station, Asset, Shift, ProductModel, Shift.shiftdate, Cycle.starttime]
+    guidance: |
+      # 产量计算指南
+
+      ## 回答什么问题
+
+      - 某产线 / 工位 / 设备在某个班次下的产量
+      - 某产线在某个班次某种车型的产量
+      - 某产线 / 工位 / 设备某个班次中每小时的产量
+      - 某产线在某月或某年的产量
+
+      ## 计算方法
+
+      产量统计好品数（modeltype 为 GOOD 的 Cycle）。各层级汇总口径：
+      - 产线：按其 PayPoint Station（hasStationPaypoint）的好品数汇总
+      - 工位：该工位下 PayPoint Asset（hasAssetPaypoint）的好品数
+      - 设备：该设备自身的好品数（Cycle producedBy Asset）
+
+      ## 分析维度
+
+      - 层级：Line / Station / Asset
+      - 班次：Shift
+      - 车型：ProductModel
+      - 时间：按业务日历（日 / 周 / 月 / 季 / 年）用 Shift.shiftdate；按自然时刻（含每小时）用 Cycle.starttime
+
+      ## 约束或注意事项
+
+      产线只计 PayPoint Station；工位只计 PayPoint Asset。
+
+      ## 例子
+    judgedBy: [attainmentGrade]
+
+  overCycleMinutes:
+    displayName: 超节拍时长
+    description: 实际节拍超过设计节拍（designcyclelength）的累计分钟
+    facts: [Cycle]
+    dimensions: [Station, Asset, Shift, Cycle.starttime]
+    guidance: |
+      # 超节拍时长计算指南
+
+      ## 回答什么问题
+
+      - 某工位 / 设备在时间窗内实际节拍超过设计节拍的累计分钟
+
+      ## 计算方法
+
+      累计实际节拍 > designcyclelength 的时长。
+
+      ## 分析维度
+
+      - 层级：Station / Asset
+      - 班次：Shift
+      - 时间窗：按 Cycle.starttime 过滤
+
+      ## 约束或注意事项
+
+      ## 例子
+    judgedBy: [overCycleSeverity]
+
+  avgCycleSeconds:
+    displayName: 平均节拍时长
+    description: 时间窗内节拍秒数的平均值
+    facts: [Cycle]
+    dimensions: [Station, Asset, Group, Shift, Cycle.starttime]
+    guidance: |
+      # 平均节拍时长计算指南
+
+      ## 回答什么问题
+
+      - 某工位 / 设备 / 动作组在时间窗内的平均节拍秒数
+
+      ## 计算方法
+
+      时间窗内节拍秒数取平均。
+
+      ## 分析维度
+
+      - 层级：Station / Asset / Group
+      - 班次：Shift
+      - 时间窗：按 Cycle.starttime 过滤
+
+      ## 约束或注意事项
+
+      不可加：上卷到更粗的层级或时间粒度时，须回到 Cycle 重新取平均，不能对下层平均值再平均。
+
+      ## 例子
+
+  timeDistribution:
+    displayName: 时间分布
+    description: 产线平衡指标（堵料 / 缺料 / 故障时长等）
+    facts: [Cycle]
+    dimensions: [Station, Asset, Shift, Cycle.starttime]
+    guidance: |
+      # 时间分布计算指南
+
+      ## 回答什么问题
+
+      - 某工位 / 设备在时间窗内的堵料 / 缺料 / 故障时长分布
+
+      ## 计算方法
+
+      按班次与时间窗统计堵料、缺料、故障等时长。
+
+      ## 分析维度
+
+      - 层级：Station / Asset
+      - 班次：Shift
+      - 时间窗：按 Cycle.starttime 过滤
+
+      ## 约束或注意事项
+
+      堵料 / 缺料 / 故障时长由外部统计库 external-metrics 提供；本体暂无对应事实类，facts 暂引用 Cycle。
+
+      ## 例子
+
+  idleMinutes:
+    displayName: 组内空挡时长
+    description: 设备在班次内的组内空挡分钟数
+    facts: [Cycle]
+    dimensions: [Asset, Shift]
+    guidance: |
+      # 组内空挡时长计算指南
+
+      ## 回答什么问题
+
+      - 某设备在班次内的空挡分钟数
+
+      ## 计算方法
+
+      统计班次内组内空挡时长。
+
+      ## 分析维度
+
+      - 层级：Asset
+      - 班次：Shift
+
+      ## 约束或注意事项
+
+      空挡时长由外部统计库 external-metrics 提供；本体暂无对应事实类，facts 暂引用 Cycle。
+
+      ## 例子
+
+standards:
+  attainmentGrade:
+    displayName: 产量达成等级
+    description: 按班次目标产量达成率划分的达标等级
+    definition: |
+      # 产量达成等级评判
+
+      ## 适用层级
+
+      产线。
+
+      ## 评判对象
+
+      产线产量 throughput 相对该班次目标产量的达成率。
+
+      ## 分档
+
+      - 达成率 < 90% → 未达标
+      - 90% ≤ 达成率 < 100% → 接近达标
+      - 达成率 ≥ 100% → 达标
+
+      ## 边界与例外
+
+      目标产量按班次排产口径给出；无目标值的班次不出等级。
+
+  overCycleSeverity:
+    displayName: 超节拍严重度
+    description: 按累计超节拍分钟数划分的严重度评判标准
+    definition: |
+      # 超节拍严重度评判
+
+      ## 适用层级
+
+      工位。
+
+      ## 评判对象
+
+      该工位在统计窗口内的累计超节拍分钟数 overCycleMinutes。
+
+      ## 分档
+
+      - 0 < t ≤ 10 → 轻微
+      - 10 < t ≤ 30 → 显著
+      - t > 30 → 严重
+
+      ## 边界与例外
+
+      t = 0 表示无超节拍，不出等级。

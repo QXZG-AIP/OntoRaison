@@ -49,7 +49,7 @@
   <rect width="1280" height="700" rx="20" fill="#FFFFFF"/>
   <rect x=".5" y=".5" width="1279" height="699" rx="19.5" fill="none" stroke="#E2E8F0"/>
 
-  <text x="640" y="43" text-anchor="middle" font-family="Inter,'PingFang SC','Noto Sans CJK SC',sans-serif" font-size="17" font-weight="800" letter-spacing="2" fill="url(#titleGrad)">ontoRatio</text>
+  <text x="640" y="43" text-anchor="middle" font-family="Inter,'PingFang SC','Noto Sans CJK SC',sans-serif" font-size="17" font-weight="800" letter-spacing="2" fill="url(#titleGrad)">OntoRaison</text>
   <text x="640" y="79" text-anchor="middle" font-family="Inter,'PingFang SC','Noto Sans CJK SC',sans-serif" font-size="27" font-weight="900" fill="#1D4E7E">本体层与语义层架构</text>
   <text x="640" y="104" text-anchor="middle" font-family="Inter,'PingFang SC','Noto Sans CJK SC',sans-serif" font-size="14" fill="#3A7CBD">从业务形态映射到数据结构与语义定义</text>
   <rect x="48" y="122" width="1184" height="2" rx="1" fill="url(#dividerGrad)"/>

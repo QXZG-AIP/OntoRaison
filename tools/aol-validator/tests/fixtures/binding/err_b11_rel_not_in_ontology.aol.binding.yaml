@@ -1,0 +1,31 @@
+# B11: relationshipBindings key not in ontology relationships
+binding: test.errb11
+boundOntology: test.binding
+boundOntologyVersion: 1.0.0
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+    tables:
+      persons:
+        keys:
+          primary: [id]
+
+classBindings:
+  Person:
+    source: testdb.tables.persons
+    mappings:
+      name: name
+
+relationshipBindings:
+  nonExistentRel:
+    source:
+      class: Employee
+      datasource: testdb.tables.persons
+      keys: [id]
+      joinOn: [org_id]
+    target:
+      class: Organization
+      datasource: testdb.tables.persons
+      keys: [id]

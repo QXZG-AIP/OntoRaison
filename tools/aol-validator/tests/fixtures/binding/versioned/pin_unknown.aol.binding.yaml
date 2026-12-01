@@ -1,0 +1,14 @@
+binding: test.versioned.unknown
+boundOntology: test.versioned
+boundOntologyVersion: 9.9.9
+
+datasources:
+  db:
+    type: rdbms
+    connection: db
+
+classBindings:
+  OnlyInV2:
+    source: db.tables.t
+    mappings:
+      name: name

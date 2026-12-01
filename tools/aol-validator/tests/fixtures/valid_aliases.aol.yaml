@@ -1,0 +1,32 @@
+# 校验夹具：aliases 出现在类与指标两处；未声明 aliases 的术语缺省为空
+ontology: qxzg.alias-fixture
+version: 1.0.0
+
+classes:
+  PurchaseOrder:
+    displayName: 采购订单
+    aliases: [采购单, PO]
+    properties:
+      billno: { type: string, required: true }
+
+  Supplier:
+    properties:
+      supplierCode: { type: string, required: true }
+
+metrics:
+  standardSalesVolume:
+    displayName: 标准销量
+    aliases: [标销, 标准销售量]
+    description: 按标准口径折算的销量
+    guidance: |
+      # 标准销量计算指南
+      按标准口径折算。
+    facts: [PurchaseOrder]
+
+  rawSalesVolume:
+    displayName: 原始销量
+    description: 未折算的销量
+    guidance: |
+      # 原始销量计算指南
+      直接取单据数量。
+    facts: [PurchaseOrder]

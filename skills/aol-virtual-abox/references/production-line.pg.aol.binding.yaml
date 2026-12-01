@@ -1,0 +1,61 @@
+# 来源：ontology-specification skills/aol-virtual-abox/references/production-line.pg.aol.binding.yaml
+# 白车身产线本体 PostgreSQL 数据源绑定示例
+# 对应 examples/production-line.aol.yaml（ontology: qxzg.production-line）
+# 演示：hasStationPaypoint（Line→Station）与 hasAssetPaypoint（Station→Asset）分别绑定
+binding: qxzg.production-line.pg
+boundOntology: qxzg.production-line
+boundOntologyVersion: 1.0.0
+description: 白车身产线本体 PostgreSQL 数据源绑定（hasStationPaypoint / hasAssetPaypoint 关系示例）
+
+datasources:
+  pl:
+    type: rdbms
+    connection: production_line          # ontology-platform 登记的数据源 name
+    tables:
+      lines:
+        keys:
+          primary: [line_id]
+        columns:
+          line_id: { type: string }
+          station_id: { type: string }
+      stations:
+        keys:
+          primary: [station_id]
+        columns:
+          station_id: { type: string }
+          asset_id: { type: string }
+      assets:
+        keys:
+          primary: [asset_id]
+        columns:
+          asset_id: { type: string }
+
+classBindings:
+  Line:
+    source: pl.tables.lines
+    keys:
+      primary: [line_id]
+    mappings:
+      lineid: line_id
+
+relationshipBindings:
+  hasStationPaypoint:
+    source:
+      class: Line
+      datasource: pl.tables.lines
+      keys: [line_id]
+      joinOn: [station_id]
+    target:
+      class: Station
+      datasource: pl.tables.stations
+      keys: [station_id]
+  hasAssetPaypoint:
+    source:
+      class: Station
+      datasource: pl.tables.stations
+      keys: [station_id]
+      joinOn: [asset_id]
+    target:
+      class: Asset
+      datasource: pl.tables.assets
+      keys: [asset_id]

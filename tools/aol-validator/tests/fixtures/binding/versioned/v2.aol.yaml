@@ -1,0 +1,7 @@
+ontology: test.versioned
+version: 2.0.0
+
+classes:
+  OnlyInV2:
+    properties:
+      name: { type: string }

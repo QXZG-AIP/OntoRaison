@@ -1,0 +1,15 @@
+# B1: boundOntology points to a non-existent ontology
+binding: test.missing
+boundOntology: nonexistent.ontology    # does not exist
+boundOntologyVersion: 1.0.0
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+
+classBindings:
+  Person:
+    source: testdb.tables.persons
+    mappings:
+      name: name

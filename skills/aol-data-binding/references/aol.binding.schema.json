@@ -1,0 +1,292 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qxzg.org/aol/schema/aol.binding.schema.json",
+  "title": "AOL Data Binding (P4 Toolchain)",
+  "description": "AOL 数据绑定结构校验 schema——描述如何将 AOL 类从外部 RDBMS 数据源实例化",
+  "type": "object",
+  "required": ["binding", "boundOntology", "boundOntologyVersion", "datasources", "classBindings"],
+  "additionalProperties": false,
+  "properties": {
+    "binding": { "$ref": "#/$defs/bindingName" },
+    "boundOntology": { "$ref": "#/$defs/moduleName" },
+    "boundOntologyVersion": {
+      "description": "目标本体的 version 值；与 boundOntology 共同精确定位一个本体版本",
+      "type": "string"
+    },
+    "description": { "type": "string" },
+    "datasources": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/datasourceDef" },
+      "propertyNames": { "$ref": "#/$defs/datasourceName" },
+      "minProperties": 1
+    },
+    "classBindings": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/classBindingDef" },
+      "minProperties": 1
+    },
+    "relationshipBindings": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/relationshipBindingDef" },
+      "propertyNames": {
+        "description": "关系绑定 key 必须为本体 relationships 中定义的关系名（字母/下划线开头）",
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"
+      }
+    }
+  },
+  "$defs": {
+    "bindingName": {
+      "description": "绑定文件标识名：与 AOL moduleName 规则一致（见 data-binding spec §2.3）",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$"
+    },
+    "moduleName": {
+      "description": "模块名：字母/下划线开头，由字母、数字、下划线、连字符、点组成（与核心 spec aol.schema.json 一致）",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$"
+    },
+    "datasourceName": {
+      "description": "数据源名：与 AOL 术语名规则一致，不含点（见 data-binding spec §2.3）",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"
+    },
+    "aolDatatype": {
+      "description": "AOL 数据类型关键字（用于 columns 列类型声明）",
+      "type": "string",
+      "enum": ["string", "integer", "number", "boolean", "array", "object", "date", "datetime", "uri", "enum"]
+    },
+    "keysDef": {
+      "description": "实例标识定义：primary（主键列名）、display（展示属性名）、incremental（增量同步列名）",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "primary": {
+          "description": "主键列名：单列字符串，或多列数组",
+          "oneOf": [
+            { "type": "string" },
+            {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1
+            }
+          ]
+        },
+        "display": {
+          "description": "展示用属性名（AOL 侧），单字符串",
+          "type": "string"
+        },
+        "incremental": {
+          "description": "增量同步列名（数据库侧），单字符串",
+          "type": "string"
+        }
+      }
+    },
+    "columnDef": {
+      "description": "列元数据：类型声明 + 描述",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "预期的 AOL datatype",
+          "$ref": "#/$defs/aolDatatype"
+        },
+        "description": { "type": "string" }
+      }
+    },
+    "resourceDef": {
+      "description": "表/视图共用定义（tables 与 views 结构一致）",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "description": { "type": "string" },
+        "keys": { "$ref": "#/$defs/keysDef" },
+        "columns": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/columnDef" }
+        }
+      }
+    },
+    "queryDef": {
+      "description": "命名查询定义：自定义 SQL + 结果集元数据",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sql"],
+      "properties": {
+        "description": { "type": "string" },
+        "sql": {
+          "description": "SQL 查询语句。支持 ${ENV_VAR} 和 ${LAST_SYNC_TIME} 变量替换",
+          "type": "string"
+        },
+        "keys": { "$ref": "#/$defs/keysDef" },
+        "columns": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/columnDef" }
+        }
+      }
+    },
+    "datasourceDef": {
+      "description": "数据源定义：类型、数据源名称、可选的表/视图/查询",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "connection"],
+      "properties": {
+        "type": {
+          "description": "数据源类型，当前仅 rdbms；预留 api/file/nosql",
+          "type": "string",
+          "const": "rdbms"
+        },
+        "description": { "type": "string" },
+        "connection": {
+          "description": "数据源引用：ontology-platform 登记的数据源 name（`npx aol-db connections` 可见）；名称全局唯一，不包含任何连接或凭证信息",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+        },
+        "tables": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/resourceDef" }
+        },
+        "views": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/resourceDef" }
+        },
+        "queries": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/queryDef" }
+        }
+      }
+    },
+    "classBindingDef": {
+      "description": "类绑定定义：数据源路径 + 实例标识 + 属性→列映射",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "mappings"],
+      "properties": {
+        "source": {
+          "description": "数据源点分路径：<datasource>.<type>.<name>",
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.(tables|views|queries)\\.[A-Za-z_][A-Za-z0-9_-]*$"
+        },
+        "description": { "type": "string" },
+        "keys": { "$ref": "#/$defs/keysDef" },
+        "mappings": {
+          "description": "属性名 → 列名映射。值为 null 表示显式排除该属性",
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "null"]
+          },
+          "minProperties": 1
+        }
+      }
+    },
+    "sourceTargetDef": {
+      "description": "关系绑定 source/target 端定义：类名 + 数据资源 + 主键 + 可选的 join 列",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["class", "datasource", "keys"],
+      "properties": {
+        "class": {
+          "description": "类名（必须匹配本体关系的 from/to）",
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z0-9_]*$"
+        },
+        "datasource": {
+          "description": "数据源点分路径：<datasource>.<type>.<name>",
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.(tables|views|queries)\\.[A-Za-z_][A-Za-z0-9_-]*$"
+        },
+        "keys": {
+          "description": "实例主键列（≥1）",
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        },
+        "joinOn": {
+          "description": "FK 列（参与 join 的列）。无 bridge 时必填，有 bridge 时不可出现。target.joinOn 可省略，默认 = keys",
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        }
+      }
+    },
+    "bridgeDef": {
+      "description": "M2M 中间表定义：数据资源 + 连接源表和目标表的列",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["datasource", "sourceJoinOn", "targetJoinOn"],
+      "properties": {
+        "datasource": {
+          "description": "中间表点分路径：<datasource>.<type>.<name>",
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.(tables|views|queries)\\.[A-Za-z_][A-Za-z0-9_-]*$"
+        },
+        "sourceJoinOn": {
+          "description": "中间表中连接源实例的列",
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        },
+        "targetJoinOn": {
+          "description": "中间表中连接目标实例的列",
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        }
+      }
+    },
+    "relationshipBindingDef": {
+      "description": "关系绑定定义：source+target+可选的 bridge（pairs 语法已移除）",
+      "$ref": "#/$defs/relationshipEndpointBindingDef"
+    },
+    "relationshipEndpointBindingDef": {
+      "description": "一条关系绑定：source+target+可选的 bridge",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "target"],
+      "properties": {
+        "source": { "$ref": "#/$defs/sourceTargetDef" },
+        "target": { "$ref": "#/$defs/sourceTargetDef" },
+        "bridge": { "$ref": "#/$defs/bridgeDef" },
+        "props": { "$ref": "#/$defs/propsDef" }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["bridge"] },
+          "then": {
+            "properties": {
+              "source": { "properties": { "joinOn": false } }
+            }
+          }
+        },
+        {
+          "if": { "not": { "required": ["bridge"] } },
+          "then": {
+            "properties": {
+              "source": { "required": ["joinOn"] }
+            }
+          }
+        }
+      ]
+    },
+    "propsDef": {
+      "description": "边属性列映射（A 类·同拓扑资源）：datasource 必须等于该关系绑定拓扑资源之一（bridge/source/target），语义由校验规则 B33 保证；mappings 的 key 必须是本体关系 properties 中声明的边属性名（B29）。独立边实体表的 joinOn 语法留待未来扩展。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["datasource", "mappings"],
+      "properties": {
+        "datasource": {
+          "description": "数据源点分路径：<datasource>.<type>.<name>",
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.(tables|views|queries)\\.[A-Za-z_][A-Za-z0-9_-]*$"
+        },
+        "mappings": {
+          "description": "边属性名 → 列名映射（值为列名字符串，不允许 null）",
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "minProperties": 1
+        }
+      }
+    }
+  }
+}

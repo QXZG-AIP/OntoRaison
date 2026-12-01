@@ -1,0 +1,57 @@
+# AOL 数据绑定骨架 — 填充后用 references/aol.binding.schema.json 校验
+# 命名：<ontology>.<env>.aol.binding.yaml
+# 顶层只有 7 个字段，请勿新增其他字段（additionalProperties: false）
+
+binding: <ontology>.<env>          # 必填。如 qxzg.erp.pg。正则 ^[A-Za-z_][A-Za-z0-9_.-]*$
+boundOntology: <ontology>          # 必填。必须与目标 .aol.yaml 的 ontology 值一致
+boundOntologyVersion: <version>    # 必填。必须等于目标本体的 version
+description: <一句话说明这份绑定>
+
+datasources:                       # 必填，≥1 个数据源
+  <datasource_name>:               # 数据源名，不含点。如 erp / hr
+    type: rdbms                    # v0.3 唯一合法值
+    description: <数据源说明>
+    connection: <datasource_name>   # ontology-platform 数据源 name（`aol-db connections`）；凭证在平台侧
+    tables:                        # 可选；tables/views/queries 三类可并存
+      <table_name>:
+        keys:
+          primary: [<pk_col>]      # 可选，省略则从 DB metadata 发现
+        columns:                   # 可选，填写启用类型校验
+          <col_name>: { type: <aol_datatype>, description: <列说明> }
+    # views:                       # 结构同 tables，语义只读
+    #   <view_name>: { keys: {...}, columns: {...} }
+    # queries:                     # 必须显式给 sql；支持 ${LAST_SYNC_TIME} / ${ENV_VAR}
+    #   <query_name>:
+    #     sql: |
+    #       SELECT ...
+    #     keys: { primary: [<col>] }
+    #     columns: { ... }
+
+classBindings:                     # 必填，≥1 个。key 必须存在于本体 classes 中
+  <ClassName>:                     # 大驼峰类名
+    source: <ds>.<tables|views|queries>.<name>   # 三段点分路径，各段必须存在
+    description: <可选说明>
+    keys:                          # 可选，三层回退：类级 → 资源级 → DB metadata
+      primary: [<pk_col>]          #   列名（DB 侧），可单值或数组
+      display: <prop_name>         #   属性名（AOL 侧）
+      incremental: <col_name>      #   列名（DB 侧），增量同步用
+    mappings:                      # 必填，≥1 对。只映射数据属性（type 为 datatype 关键字）
+      <propName>: <col_name>       #   键 = AOL 属性名，值 = DB 列名
+      # someProp: ~                #   显式排除该属性（与不列出等价）
+
+# relationshipBindings:            # 可选。key 必须存在于本体 relationships 中
+#   <relationshipName>:
+#     source:
+#       class: <FromClass>         # 必须匹配关系的 from
+#       datasource: <ds>.<type>.<name>
+#       keys: [<pk_col>]           # ≥1
+#       joinOn: [<fk_col>]         # 无 bridge 时必填；有 bridge 时禁止
+#     target:
+#       class: <ToClass>           # 必须匹配关系的 to
+#       datasource: <ds>.<type>.<name>
+#       keys: [<pk_col>]
+#       # joinOn 省略时默认 = keys
+#     # bridge:                    # M2M 模式；与 source.joinOn 互斥
+#     #   datasource: <ds>.<type>.<name>
+#     #   sourceJoinOn: [<col>]    # 长度 = source.keys
+#     #   targetJoinOn: [<col>]    # 长度 = target.keys

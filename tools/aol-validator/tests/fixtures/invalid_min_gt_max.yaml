@@ -1,0 +1,10 @@
+# Invalid: min > max
+ontology: test.invalid
+
+classes:
+  Person:
+    properties:
+      age:
+        type: integer
+        min: 100
+        max: 50

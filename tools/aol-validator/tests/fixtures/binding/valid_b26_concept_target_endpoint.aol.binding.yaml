@@ -1,0 +1,33 @@
+# B26 removed: relationshipBinding target may be a concept class
+# (ConceptClass is instantiable: false) — edge is query-only, not materialized
+binding: test.b26.endpoint
+boundOntology: test.b26
+boundOntologyVersion: 1.0.0
+
+datasources:
+  db:
+    type: rdbms
+    connection: db
+    tables:
+      data:
+        keys: { primary: [id] }
+      concept:
+        keys: { primary: [id] }
+
+classBindings:
+  DataClass:
+    source: db.tables.data
+    mappings:
+      id: id
+
+relationshipBindings:
+  endpointToConcept:
+    source:
+      class: DataClass
+      datasource: db.tables.data
+      keys: [id]
+      joinOn: [id]
+    target:
+      class: ConceptClass
+      datasource: db.tables.concept
+      keys: [id]

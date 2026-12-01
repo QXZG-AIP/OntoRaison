@@ -1,0 +1,45 @@
+# AOL 示例本体 —— 与 spec/yaml.md §4 保持同步（单一事实来源）
+ontology: qxzg.example
+version: 1.0.0
+displayName: 组织与个人示例本体
+description: |
+  组织 / 个人示例本体：演示类、关系的基本写法。
+  与 spec/agent-ontology-language.md 的最小示例保持同步，作为 schemas/aol.schema.json
+  的回归示例之一。
+
+classes:
+  Person:
+    displayName: 个人
+    aliases: [人员, 员工]
+    description: |
+      自然人实体。
+    properties:
+      name: { type: string, required: true }
+      age: { type: integer, min: 0, max: 150 }
+      email: { type: string, pattern: '^[^@]+@[^@]+$', required: true }
+      nicknames: { type: array, items: { type: string }, unique: true }
+
+  Organization:
+    displayName: 组织
+    properties:
+      name: { type: string, required: true }
+    functions:
+      get_employee_count:
+        displayName: 获取员工数量
+        description: 返回组织当前在职员工总数
+        definition: |
+          # 获取员工总数
+          get_employee_count() -> integer
+
+relationships:
+  worksFor:
+    from: Person
+    to: Organization
+    cardinality: many-to-one
+    displayName: 受雇于
+    description: 雇佣关系
+    properties:
+      startTime: { type: datetime, description: 入职时间 }
+  friendOf:
+    from: Person
+    to: Person

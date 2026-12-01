@@ -1,0 +1,27 @@
+# 正例：两个指标共用别名「销量」。别名不进 R10 命名空间，跨术语重复合法。
+ontology: qxzg.alias-shared
+version: 1.0.0
+
+classes:
+  SalesOrder:
+    properties:
+      orderNo: { type: string, required: true }
+
+metrics:
+  standardSalesVolume:
+    displayName: 标准销量
+    aliases: [标销, 销量]
+    description: 按标准口径折算的销量
+    guidance: |
+      # 标准销量计算指南
+      按标准口径折算。
+    facts: [SalesOrder]
+
+  rawSalesVolume:
+    displayName: 原始销量
+    aliases: [销量]
+    description: 未折算的销量
+    guidance: |
+      # 原始销量计算指南
+      直接取单据数量。
+    facts: [SalesOrder]

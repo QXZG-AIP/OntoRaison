@@ -1,0 +1,199 @@
+# AOL 数据绑定示例 —— ERP PostgreSQL 生产环境绑定
+# 与 spec/data-binding.md §8 和 examples/erp.aol.yaml 配套
+# 演示：4 种资源类型（tables / views / queries）+ 5 个类绑定
+# 校验：ajv validate -s schemas/aol.binding.schema.json -d examples/erp.pg.aol.binding.yaml（需先转为 JSON）
+
+binding: qxzg.erp.pg
+boundOntology: qxzg.erp
+boundOntologyVersion: 1.0.0
+description: ERP 本体 PostgreSQL 生产环境数据绑定
+
+datasources:
+  erp:
+    type: rdbms
+    description: ERP 核心数据库
+    connection: erp_prod                # ontology-platform 登记的数据源 name
+    tables:
+      purchase_orders:
+        keys:
+          primary: [billno]
+        columns:
+          billno:
+            type: string
+            description: 订单编号
+          org_name:
+            type: string
+            description: 采购组织
+          material_number:
+            type: string
+            description: 物料编码
+          material_name:
+            type: string
+            description: 物料名称
+          quantity:
+            type: number
+            description: 订购数量
+          total_amount:
+            type: number
+            description: 订单总金额
+          order_date:
+            type: date
+            description: 订单日期
+          status:
+            type: string
+            description: 订单状态
+          is_urgent:
+            type: boolean
+            description: 是否紧急
+          updated_at:
+            type: datetime
+            description: 最后更新时间
+
+      suppliers:
+        keys:
+          primary: [supplier_code]
+        columns:
+          supplier_code:
+            type: string
+            description: 供应商编码
+          name:
+            type: string
+            description: 供应商名称
+          credit_code:
+            type: string
+            description: 统一社会信用代码
+          purchaser_name:
+            type: string
+            description: 采购员
+          payment_terms:
+            type: string
+            description: 付款条件
+          established_at:
+            type: date
+            description: 成立日期
+
+    views:
+      active_orders:
+        description: 有效采购订单视图（过滤已取消订单）
+        keys:
+          primary: [billno]
+        columns:
+          billno:
+            type: string
+            description: 订单编号
+          org_name:
+            type: string
+            description: 采购组织
+          material_name:
+            type: string
+            description: 物料名称
+          quantity:
+            type: number
+            description: 订购数量
+          order_date:
+            type: date
+            description: 订单日期
+          status:
+            type: string
+            description: 订单状态
+
+    queries:
+      supplier_order_summary:
+        description: 按供应商汇总采购订单数量和金额
+        sql: |
+          SELECT
+            s.supplier_code,
+            s.name AS supplier_name,
+            COUNT(po.billno) AS order_count,
+            SUM(po.total_amount) AS total_amount
+          FROM purchase_orders po
+          JOIN suppliers s ON po.supplier_code = s.supplier_code
+          GROUP BY s.supplier_code, s.name
+        keys:
+          primary: [supplier_code]
+        columns:
+          supplier_code:
+            type: string
+            description: 供应商编码
+          supplier_name:
+            type: string
+            description: 供应商名称
+          order_count:
+            type: integer
+            description: 订单数量
+          total_amount:
+            type: number
+            description: 订单总金额
+
+classBindings:
+  PurchaseOrder:
+    source: erp.tables.purchase_orders
+    keys:
+      primary: [billno]
+      display: billno
+      incremental: updated_at
+    mappings:
+      billno: billno
+      orgName: org_name
+      materialNumber: material_number
+      materialName: material_name
+      quantity: quantity
+      totalAmount: total_amount
+      orderDate: order_date
+      status: status
+      isUrgent: is_urgent
+      updatedAt: updated_at
+      # tags 未映射 → 实例化时为 null（非 required，无 warning）
+
+  ActiveOrder:
+    description: 有效订单（通过视图实例化，只读）
+    source: erp.views.active_orders
+    keys:
+      primary: [billno]
+      display: billno
+    mappings:
+      billno: billno
+      orgName: org_name
+      materialName: material_name
+      quantity: quantity
+      orderDate: order_date
+      status: status
+
+  Supplier:
+    source: erp.tables.suppliers
+    keys:
+      primary: [supplier_code]
+      display: name
+    mappings:
+      name: name
+      supplierCode: supplier_code
+      creditCode: credit_code
+      purchaserName: purchaser_name
+      paymentTerms: payment_terms
+      establishedAt: established_at
+
+  SupplierOrderSummary:
+    description: 供应商订单汇总（通过查询实例化，只读）
+    source: erp.queries.supplier_order_summary
+    keys:
+      primary: [supplier_code]
+      display: supplier_name
+    mappings:
+      supplierCode: supplier_code
+      supplierName: supplier_name
+      orderCount: order_count
+      totalAmount: total_amount
+
+  # Material 未在 classBindings 中 → 不参与实例化
+
+relationshipBindings:
+  suppliedBy:
+    source:
+      class: PurchaseOrder
+      datasource: erp.tables.purchase_orders
+      keys: [billno]
+      joinOn: [supplier_code]
+    target:
+      class: Supplier
+      datasource: erp.tables.suppliers
+      keys: [supplier_code]

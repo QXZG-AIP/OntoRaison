@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ontology Platform · 开源架构说明</title>
+    <script type="module">
+      import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+      mermaid.initialize({
+        startOnLoad: true,
+        theme: 'base',
+        themeVariables: {
+          primaryColor: '#dce8e2',
+          primaryTextColor: '#14201c',
+          primaryBorderColor: '#3d6b5c',
+          lineColor: '#4a635a',
+          secondaryColor: '#f3f1ea',
+          tertiaryColor: '#ffffff',
+          fontFamily: 'IBM Plex Sans, Noto Sans SC, sans-serif',
+        },
+        flowchart: { curve: 'basis', htmlLabels: true },
+        sequence: { actorMargin: 28, messageMargin: 36 },
+      });
+    </script>
+    <style>
+      :root {
+        --ink: #14201c;
+        --muted: #5a6b64;
+        --line: #d5ddd8;
+        --paper: #f7f5ef;
+        --card: #ffffff;
+        --accent: #2f6a56;
+        --accent-soft: #dce8e2;
+        --code: #1b2a25;
+        --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        --sans: 'IBM Plex Sans', 'Noto Sans SC', 'PingFang SC', sans-serif;
+        --display: 'Fraunces', 'Noto Serif SC', Georgia, serif;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background:
+          radial-gradient(1200px 500px at 10% -10%, #e7efe9 0%, transparent 55%),
+          radial-gradient(900px 400px at 100% 0%, #efe8d8 0%, transparent 50%),
+          var(--paper);
+        font-family: var(--sans);
+        line-height: 1.65;
+      }
+      a { color: var(--accent); }
+      .wrap { width: min(960px, calc(100% - 2rem)); margin: 0 auto; padding: 2.5rem 0 4rem; }
+      header.hero { padding: 1.5rem 0 2rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; }
+      .eyebrow {
+        display: inline-block; font-size: 0.75rem; letter-spacing: 0.12em;
+        text-transform: uppercase; color: var(--accent); font-weight: 600; margin-bottom: 0.75rem;
+      }
+      h1 {
+        font-family: var(--display); font-weight: 560;
+        font-size: clamp(1.8rem, 4vw, 2.5rem); line-height: 1.15;
+        margin: 0 0 0.75rem; letter-spacing: -0.02em;
+      }
+      .lede { font-size: 1.05rem; color: var(--muted); max-width: 42rem; margin: 0; }
+      nav.toc { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; margin-top: 1.5rem; }
+      nav.toc a {
+        text-decoration: none; font-size: 0.85rem; padding: 0.35rem 0.7rem;
+        border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink);
+      }
+      nav.toc a:hover { border-color: var(--accent); background: var(--accent-soft); }
+      section { margin: 2.5rem 0; }
+      h2 { font-family: var(--display); font-size: 1.4rem; margin: 0 0 0.75rem; letter-spacing: -0.015em; }
+      h3 { font-size: 1.05rem; margin: 1.4rem 0 0.5rem; }
+      p { margin: 0.6rem 0; }
+      .muted { color: var(--muted); }
+      .card {
+        background: var(--card); border: 1px solid var(--line);
+        border-radius: 14px; padding: 1.1rem 1.2rem; margin: 1rem 0;
+      }
+      .grid-2 {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.9rem;
+      }
+      table {
+        width: 100%; border-collapse: collapse; font-size: 0.92rem;
+        margin: 0.8rem 0 1.2rem; background: var(--card);
+        border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+      }
+      th, td { text-align: left; padding: 0.7rem 0.85rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+      th { background: var(--accent-soft); font-weight: 600; }
+      tr:last-child td { border-bottom: none; }
+      code { font-family: var(--mono); font-size: 0.86em; }
+      pre {
+        background: var(--code); color: #e8f0ec; border-radius: 12px;
+        padding: 1rem 1.1rem; overflow-x: auto; font-family: var(--mono);
+        font-size: 0.82rem; line-height: 1.55; margin: 0.8rem 0 1.2rem;
+      }
+      .mermaid {
+        background: var(--card); border: 1px solid var(--line);
+        border-radius: 14px; padding: 1rem; margin: 1rem 0 1.4rem; overflow-x: auto;
+      }
+      ul { margin: 0.5rem 0 1rem; padding-left: 1.25rem; }
+      li { margin: 0.3rem 0; }
+      footer {
+        margin-top: 3rem; padding-top: 1.25rem; border-top: 1px solid var(--line);
+        color: var(--muted); font-size: 0.85rem;
+      }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="hero">
+        <div class="eyebrow">Ontology Platform · Open Source</div>
+        <h1>开源架构说明</h1>
+        <p class="lede">
+          Ontology Platform 开源部分是一套<strong>本体编辑器</strong>：用画布与 YAML 维护本体模型，并通过 API
+          持久化。它不内置账号体系，也不强制使用 Agent——部署后即可编辑。
+        </p>
+        <nav class="toc" aria-label="目录">
+          <a href="#what">是什么</a>
+          <a href="#boundary">边界</a>
+          <a href="#structure">结构</a>
+          <a href="#runtime">运行方式</a>
+          <a href="#data">数据</a>
+          <a href="#access">访问控制</a>
+          <a href="#agent">Agent（可选）</a>
+          <a href="#api">API</a>
+        </nav>
+      </header>
+
+      <section id="what">
+        <h2>1. 是什么</h2>
+        <p>
+          开源 Ontology Platform 提供本体的可视化编辑与文本编辑能力，以及对应的后端存储接口。
+          典型用途包括：定义业务对象与关系、维护产品分组、配置可供查询的数据源。
+        </p>
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="margin-top:0">你得到的</h3>
+            <ul>
+              <li>Web 编辑器（列表、图谱、YAML）</li>
+              <li>本体校验与版本号（revision）</li>
+              <li>本体与数据源的 REST API</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3 style="margin-top:0">它不是</h3>
+            <ul>
+              <li>完整的 Chat / IM 产品</li>
+              <li>带注册登录的用户中心</li>
+              <li>业务图数据库或 Apply 流水线</li>
+              <li>强制绑定某一家 LLM 的 Agent 产品</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="boundary">
+        <h2>2. 开源边界</h2>
+        <div class="mermaid">
+          flowchart LR
+            subgraph OSS["开源 Ontology Platform"]
+              Editor["编辑器 UI"]
+              API["本体 / 数据源 API"]
+              Store["可插拔存储<br/>默认 SQLite"]
+              AgentOpt["Agent 协议<br/>（可选）"]
+            end
+
+            ExtAuth["外部访问控制<br/>（若需要）"]
+            ExtLLM["外部模型 / Agent<br/>（若需要）"]
+
+            Editor --> API
+            API --> Store
+            AgentOpt -.-> API
+            ExtAuth -.-> API
+            ExtLLM -.-> AgentOpt
+        </div>
+        <p class="muted">
+          身份认证、组织权限、具体大模型实现，都属于部署环境或集成方的事，不属于本仓核心的一部分。
+        </p>
+      </section>
+
+      <section id="structure">
+        <h2>3. 系统结构</h2>
+        <div class="mermaid">
+          flowchart TB
+            subgraph Web["Ontology Web"]
+              Workspace["Workspace<br/>列表 / Graph / YAML / 数据源"]
+            end
+
+            subgraph API["Ontology API"]
+              Ontos["/api/ontologies"]
+              Ds["/api/datasources"]
+              Valid["YAML 校验 + revision"]
+            end
+
+            DB[("SQLite 默认<br/>可选 MongoDB")]
+
+            Workspace --> Ontos
+            Workspace --> Ds
+            Ontos --> Valid
+            Valid --> DB
+            Ds --> DB
+        </div>
+
+        <p>
+          开源页面只做编辑器。外部客户端写库须走本平台本体 API（校验 + revision），
+          编辑器通过 revision 刷新感知变更。
+        </p>
+      </section>
+
+      <section id="runtime">
+        <h2>4. 运行方式</h2>
+        <p>开源部署通常包含三个部分：</p>
+        <table>
+          <thead>
+            <tr><th>组件</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Ontology Web</td>
+              <td>浏览器端编辑器；默认进入工作区，无登录门闸</td>
+            </tr>
+            <tr>
+              <td>Ontology API</td>
+              <td>提供本体与数据源接口；负责校验与持久化</td>
+            </tr>
+            <tr>
+              <td>存储</td>
+              <td>默认 SQLite 单文件（<code>data/ontology.db</code>），无需外部服务；设 <code>MONGO_URI</code> 即改用 MongoDB</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="mermaid">
+          flowchart LR
+            U([使用者]) --> Web["Ontology Web"]
+            Web --> API["Ontology API"]
+            API --> DB[("SQLite / MongoDB")]
+        </div>
+      </section>
+
+      <section id="data">
+        <h2>5. 数据模型（概念）</h2>
+        <table>
+          <thead>
+            <tr><th>集合 / 对象</th><th>内容</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>ontologies</code></td>
+              <td>本体元数据、YAML 内容、产品分组、<code>revision</code>、软删除标记</td>
+            </tr>
+            <tr>
+              <td><code>datasources</code></td>
+              <td>外部库连接配置（类型、地址、凭据等）</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          更新本体时携带期望的 <code>revision</code>：匹配则写入并递增，否则视为冲突。
+          保证多人或 Agent 与人工同时编辑时，不会静默覆盖。
+        </p>
+        <p class="muted">
+          开源核心<strong>不包含</strong>用户表。不把账号注册、密码、会话当作平台内置能力。
+        </p>
+      </section>
+
+      <section id="access">
+        <h2>6. 访问控制</h2>
+        <p>
+          开源形态下，平台本身<strong>不提供用户体系</strong>：没有注册、登录页，也不维护
+          <code>users</code> 集合。编辑器直接可用。
+        </p>
+        <div class="mermaid">
+          flowchart TB
+            U([使用者]) --> Web["打开编辑器"]
+            Web --> API["调用本体 API"]
+            API --> DB[(ontologies / datasources)]
+        </div>
+        <p>
+          若部署环境需要限制访问，由外部完成，例如：
+        </p>
+        <ul>
+          <li>内网 / VPN / 反向代理鉴权</li>
+          <li>反向代理在转发前做访问控制</li>
+          <li>统一身份提供方（SSO）颁发令牌后，再打开本编辑器</li>
+        </ul>
+        <p class="muted">
+          也就是说：<strong>谁可以进来</strong>由部署方决定；开源核心只负责<strong>进来之后如何编辑本体</strong>。
+        </p>
+      </section>
+
+      <section id="agent">
+        <h2>7. 自动化改本体（不在开源 UI 内）</h2>
+        <p>
+          开源发行以<strong>手动编辑器</strong>为主，不内置对话或其它自动化 UI。
+          集成方通过 Ontology API 写回（校验 + <code>revision</code>）；编辑器在 revision 变化时刷新。
+        </p>
+        <div class="mermaid">
+          flowchart LR
+            Editor["开源：编辑器"]
+            Client["外部客户端（可选）"]
+            API["本体 API"]
+            Editor --> API
+            Client -.->|写回| API
+            API -.->|刷新| Editor
+        </div>
+        <p class="muted">
+          本仓只交付编辑器与 API；更复杂的交互由集成方在各自代码库中实现。
+        </p>
+      </section>
+
+      <section id="api">
+        <h2>8. API 概览</h2>
+        <table>
+          <thead>
+            <tr><th>能力</th><th>路径</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>健康检查</td>
+              <td><code>GET /api/health</code></td>
+              <td>服务存活</td>
+            </tr>
+            <tr>
+              <td>本体</td>
+              <td><code>/api/ontologies</code></td>
+              <td>列表、创建、读写、软删</td>
+            </tr>
+            <tr>
+              <td>数据源</td>
+              <td><code>/api/datasources</code></td>
+              <td>连接配置与连通性测试</td>
+            </tr>
+            <tr>
+              <td>写回刷新</td>
+              <td>本体 CRUD + <code>revision</code></td>
+              <td>外部 Agent / 客户端经 API 写库后编辑器按 revision 刷新</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>配置示意</h3>
+        <pre># 开源默认：SQLite，无需外部数据库
+STORAGE_DRIVER=sqlite
+PORT=3088
+CORS_ORIGIN=http://localhost:3091
+
+# Agent 按需开启
+AGENT_ENABLED=false</pre>
+      </section>
+
+      <footer>
+        Ontology Platform 开源架构说明 · <code>docs/oss-architecture.html</code>
+      </footer>
+    </div>
+  </body>
+</html>

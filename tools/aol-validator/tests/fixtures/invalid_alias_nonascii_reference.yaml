@@ -1,0 +1,28 @@
+# 反例：拿中文别名当引用名。「标销」不合 refString 的 termName 正则 → SCHEMA 错误，
+# 且 schema 短路语义检查，不会走到 R53 / R58。别名可含中文，引用名不可。
+ontology: qxzg.alias-bad-ref-nonascii
+version: 1.0.0
+
+classes:
+  SalesOrder:
+    properties:
+      orderNo: { type: string, required: true }
+
+metrics:
+  standardSalesVolume:
+    displayName: 标准销量
+    aliases: [标销]
+    description: 按标准口径折算的销量
+    guidance: |
+      # 标准销量计算指南
+      按标准口径折算。
+    facts: [SalesOrder]
+
+  derivedVolume:
+    displayName: 折算销量
+    description: 由标准销量派生
+    guidance: |
+      # 折算销量计算指南
+      取标准销量再折算。
+    facts: [标销]
+    judgedBy: [标销]

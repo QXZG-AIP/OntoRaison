@@ -1,0 +1,108 @@
+import { DATASOURCE_DB_TYPES, type DatasourceDbType } from '@ontology/shared';
+
+export const DATASOURCE_TYPES = DATASOURCE_DB_TYPES;
+export type DatasourceType = DatasourceDbType;
+
+export const DATASOURCE_STATUSES = ['ok', 'error', 'untested'] as const;
+
+export type DatasourceStatus = (typeof DATASOURCE_STATUSES)[number];
+
+export const PASSWORD_MASK = '******';
+
+export const CIPHERTEXT_PREFIX = 'v1:';
+
+export type DatasourceConnectionPublic = {
+  host?: string;
+  port?: string;
+  database?: string;
+  schema?: string;
+  /** Always masked in API responses when present */
+  username?: typeof PASSWORD_MASK;
+  /** Always masked in API responses when present */
+  password?: typeof PASSWORD_MASK;
+  authSource?: string;
+  /** Always masked when present — URI may contain credentials */
+  uri?: typeof PASSWORD_MASK;
+};
+
+export type DatasourceConnectionInput = {
+  host?: string;
+  port?: string | number;
+  database?: string;
+  schema?: string;
+  username?: string;
+  password?: string;
+  authSource?: string;
+  uri?: string;
+};
+
+export type DatasourcePublic = {
+  id: string;
+  name: string;
+  description?: string;
+  dbtype: DatasourceType;
+  connection: DatasourceConnectionPublic;
+  status?: DatasourceStatus;
+  lastCheckedAt?: string;
+  updatedAt: string;
+};
+
+export type DatasourceInput = {
+  name: string;
+  description?: string;
+  dbtype: DatasourceType;
+  connection: DatasourceConnectionInput;
+};
+
+export type DecryptedConnectionConfig = {
+  type: DatasourceType;
+  host: string;
+  port: number;
+  dbname: string;
+  schema?: string;
+  username: string;
+  password: string;
+  authSource?: string;
+  uri?: string;
+  protocol?: string;
+};
+
+export type TestConnectionResult = {
+  ok: boolean;
+  message: string;
+  latencyMs?: number;
+};
+
+export type QueryRequest = {
+  sql?: string;
+  limit?: number;
+  timeoutSeconds?: number;
+  /** Public name for the service's `namespace` argument. */
+  schema?: string;
+};
+
+export type DatasourceErrorCode =
+  | 'NOT_CONFIGURED'
+  | 'MISSING_KEY'
+  | 'INVALID_INPUT'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'WRITE_FAILED'
+  | 'PLAINTEXT_CREDENTIAL'
+  | 'DECRYPT_FAILED'
+  | 'DRIVER_ERROR'
+  | 'READ_ONLY_VIOLATION'
+  | 'AMBIGUOUS_COLUMNS'
+  | 'INTERNAL_ERROR'
+  | 'DATASOURCE_DBTYPE_UNSUPPORTED';
+
+export class DatasourceError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code: DatasourceErrorCode,
+  ) {
+    super(message);
+    this.name = 'DatasourceError';
+  }
+}

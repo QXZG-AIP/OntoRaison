@@ -1,0 +1,70 @@
+# AOL 标准本体模板（YAML）
+# 包含所有 P1 区段，根据需要删除不用的部分
+
+ontology: <模块名>                  # 必填：本体名称，同时作为模块命名空间
+version: <1.0.0>                    # 可选：本体内容版本（semver 约定）
+aolVersion: <0.9.0>                 # 可选：面向的 AOL 核心规范版本（严格 semver，advisory）
+displayName: <本体显示名>           # 可选：人类可读显示名（可中文）
+
+imports:                            # 可选：依赖的其他 AOL 模块
+  # 短字符串形式（等价于 { module: <值> }）：
+  # - <模块名>
+  # 完整对象形式：
+  # - { module: <模块名>, version: ">=1.0.0", alias: <前缀>, url: <位置> }
+
+classes:                            # 可选：类定义
+  <UpperCamelCase>:                 # 类名（推荐大驼峰）
+    # instantiable: false          # 可选：概念类不物化（默认 true，无需显式）
+    displayName: <类显示名>         # 可选：显示名（缺省回退用类名）
+    # aliases: [别名1, 别名2]       # 可选：同义词/简称，仅检索与呈现，不可作引用名（仅类与指标可用）
+    description: <类描述>           # 可选：文字描述（任意长度）
+    properties:                     # 可选：属性约束
+      # 数据属性（type 必填，只能是数据类型关键字）：
+      # <localDataProp>: { type: string, required: true }
+      # 带基数约束：
+      # <propWithCard>: { type: string, maxCount: 1 }
+    functions:                      # 可选：函数定义（类暴露给智能体的接口说明）
+      <functionName>:               # 函数名（推荐小驼峰）
+        displayName: <函数显示名>    # 必填：人类可读显示名（非空）
+        description: <函数描述>      # 必填：简要描述
+        definition: |               # 必填：多行 Markdown 功能定义
+          # 功能定义说明            # 承载调用类型 / 接口签名 / 调用说明 / 约束
+          <functionSignature>       # 如：get_count() -> integer
+
+relationships:                      # 可选：关系（类间关系）
+  <lowerCamelCase>:                 # 关系名（推荐小驼峰）
+    from: <类名>                    # 必填：源类（单值 refString；跨模块用 Prefix:Term）
+    to: <类名>                      # 必填：目标类（单值 refString；跨模块用 Prefix:Term）
+    cardinality: many-to-many      # 可选：one-to-one | one-to-many | many-to-one | many-to-many
+    displayName: <关系显示名>       # 可选
+    description: <关系描述>         # 可选
+    properties:                     # 可选：边属性
+      # <propName>: { type: <类型> }
+
+metrics:                            # 可选：分析指标（本体顶层；与 classes / relationships / standards 同一命名空间）
+  <metricName>:                     # 指标名（推荐名词，如 throughput）
+    displayName: <指标显示名>        # 必填：人类可读显示名（非空）
+    # aliases: [别名1, 别名2]       # 可选：同义词/简称，仅检索与呈现，不可作引用名（仅类与指标可用）
+    description: <指标描述>          # 必填：这个量是什么
+    facts: [<事实类名>]              # 必填：从哪些业务过程计算（至少 1 个类）
+    dimensions: [<类名>, <类名>.<属性名>]  # 可选：封闭维度列表（date/datetime 属性自动支持年/季/月/周/日[/小时]）
+    derivedFrom: [<基础指标名>]      # 可选：复合指标的基础指标
+    guidance: |                     # 必填：Markdown 计算指南
+      # 计算指南
+      ## 回答什么问题
+      ## 计算方法
+      ## 分析维度
+      ## 约束或注意事项             # 比率 / 平均值类指标写明不可加
+      ## 例子
+    judgedBy: [<标准名>]             # 可选：引用顶层 standards 里的评判标准（跨模块用 Prefix:Term）
+
+standards:                          # 可选：评判标准注册表（本体顶层；怎么判好坏，不是怎么算）
+  <standardName>:                   # 标准名（推荐名词，如 gradeLevel）；一份定义可被多个指标 judgedBy 引用
+    displayName: <标准显示名>        # 必填：人类可读显示名（非空）
+    description: <标准描述>          # 必填：这套标准在判什么
+    definition: |                   # 必填：Markdown 评判规则（语言层不解析阈值）
+      # 评判规则
+      ## 适用范围                   # 这套口径适用于哪些指标 / 哪个层级
+      ## 分档
+      ## 边界与例外
+      ## 例子

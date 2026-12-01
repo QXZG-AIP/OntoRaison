@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>本体编辑器 · 结构与功能</title>
+    <style>
+      :root {
+        --ink: #14201c;
+        --muted: #5a6b64;
+        --line: #d5ddd8;
+        --paper: #f7f5ef;
+        --card: #ffffff;
+        --accent: #2f6a56;
+        --accent-soft: #dce8e2;
+        --warn-bg: #f8f1df;
+        --warn-line: #e2d3a8;
+        --code: #1b2a25;
+        --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+        --sans: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", sans-serif;
+        --display: "Fraunces", "Noto Serif SC", Georgia, serif;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background:
+          radial-gradient(1200px 500px at 10% -10%, #e7efe9 0%, transparent 55%),
+          radial-gradient(900px 400px at 100% 0%, #efe8d8 0%, transparent 50%),
+          var(--paper);
+        font-family: var(--sans);
+        line-height: 1.65;
+      }
+      a { color: var(--accent); }
+      .wrap { width: min(980px, calc(100% - 2rem)); margin: 0 auto; padding: 2.5rem 0 4rem; }
+      header.hero { padding: 1.5rem 0 2rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; }
+      .eyebrow {
+        display: inline-block;
+        font-size: 0.75rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--accent);
+        font-weight: 600;
+        margin-bottom: 0.75rem;
+      }
+      h1 {
+        font-family: var(--display);
+        font-weight: 560;
+        font-size: clamp(1.75rem, 4vw, 2.45rem);
+        line-height: 1.15;
+        margin: 0 0 0.75rem;
+        letter-spacing: -0.02em;
+      }
+      .lede { font-size: 1.05rem; color: var(--muted); max-width: 46rem; margin: 0; }
+      nav.toc { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; margin-top: 1.5rem; }
+      nav.toc a {
+        text-decoration: none;
+        font-size: 0.85rem;
+        padding: 0.35rem 0.7rem;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--card);
+        color: var(--ink);
+      }
+      nav.toc a:hover { border-color: var(--accent); background: var(--accent-soft); }
+      section { margin: 2.5rem 0; }
+      h2 { font-family: var(--display); font-size: 1.4rem; margin: 0 0 0.75rem; }
+      h3 { font-size: 1.05rem; margin: 0 0 0.4rem; }
+      p { margin: 0.55rem 0; }
+      .muted { color: var(--muted); }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 0.75rem;
+        margin: 1.25rem 0 0;
+      }
+      .stat {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 0.9rem 1rem;
+      }
+      .stat b {
+        display: block;
+        font-family: var(--display);
+        font-size: 1.45rem;
+        font-weight: 560;
+        line-height: 1.2;
+      }
+      .stat span { color: var(--muted); font-size: 0.88rem; }
+      .layout {
+        display: grid;
+        grid-template-columns: 0.85fr 1.4fr 0.95fr;
+        gap: 0.75rem;
+        margin: 1rem 0 1.2rem;
+      }
+      .pane {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 1rem 1.05rem;
+      }
+      .pane.center { background: #f3f7f5; }
+      .pane ul { margin: 0.35rem 0 0; padding-left: 1.1rem; }
+      .pane li { margin: 0.35rem 0; font-size: 0.92rem; }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.92rem;
+        margin: 0.8rem 0 1.2rem;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      th, td {
+        text-align: left;
+        padding: 0.7rem 0.85rem;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      th { background: var(--accent-soft); font-weight: 600; }
+      tr:last-child td { border-bottom: none; }
+      code { font-family: var(--mono); font-size: 0.86em; }
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 0.9rem;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 1.1rem 1.2rem;
+      }
+      .note {
+        background: var(--warn-bg);
+        border: 1px solid var(--warn-line);
+        border-radius: 14px;
+        padding: 0.95rem 1.1rem;
+        margin: 0.4rem 0 1rem;
+      }
+      .note strong { display: block; margin-bottom: 0.25rem; }
+      ul { margin: 0.5rem 0 1rem; padding-left: 1.25rem; }
+      li { margin: 0.3rem 0; }
+      footer {
+        margin-top: 3rem;
+        padding-top: 1.25rem;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+      @media (max-width: 760px) {
+        .layout { grid-template-columns: 1fr; }
+      }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="hero">
+        <div class="eyebrow">Ontology Editor</div>
+        <h1>本体编辑器的结构与功能</h1>
+        <p class="lede">
+          当前编辑器是一个工作台：左侧选本体和对象，中间画图或改 YAML，右侧改当前选中项。
+          编辑时的数据是内存里的一份 YAML 草稿，图和侧栏都从这份草稿解析出来；Mongo 只负责把草稿存下来。
+        </p>
+        <nav class="toc" aria-label="目录">
+          <a href="#entry">入口</a>
+          <a href="#layout">界面</a>
+          <a href="#model">YAML 对象</a>
+          <a href="#flow">文档怎么流动</a>
+          <a href="#graph">图谱操作</a>
+          <a href="#validate">两条校验</a>
+        </nav>
+        <div class="stats">
+          <div class="stat"><b>2</b><span>视图：图谱 / YAML</span></div>
+          <div class="stat"><b>7</b><span>可编辑对象</span></div>
+          <div class="stat"><b>2</b><span>保存：自动草稿 / 显式版本</span></div>
+          <div class="stat"><b>2</b><span>校验：按钮走后端，上传走本地</span></div>
+        </div>
+      </header>
+
+      <section id="entry">
+        <h2>入口</h2>
+        <p>
+          独立页面从 <code>App</code> 的 <code>/</code> 和 <code>/ontology</code> 进入，经过
+          <code>OntologyView</code>、<code>OntologyEditor</code>，落到 <code>OntologyWorkspace</code>。
+          数据源页由 <code>showDatasources</code> 控制；独立 SPA 默认展示，关闭时不渲染数据源 Tab。
+        </p>
+        <pre>App
+  OntologyView
+    OntologyEditor
+      OntologyWorkspace
+        左侧 EntitySidebar
+        中间 图谱 Graph / 文本 Monaco
+        右侧 SelectionInspectorRail</pre>
+      </section>
+
+      <section id="layout">
+        <h2>界面</h2>
+        <div class="layout">
+          <div class="pane">
+            <h3>左侧</h3>
+            <ul>
+              <li>本体列表：新建、重命名、删除。</li>
+              <li>实体目录按类、属性、关系、函数、指标、评判标准分组，可以搜索。</li>
+              <li>点指标或评判标准会切到指标层；再点同一项会取消选中，并回到数据层。</li>
+            </ul>
+          </div>
+          <div class="pane center">
+            <h3>中间</h3>
+            <ul>
+              <li>顶栏切换图谱和文本，并提供版本、导入、导出、校验、保存。</li>
+              <li>图谱工具栏有总览 / 全图、产品分组、新建类、指标、评判标准，以及数据层、指标层、全部指标。</li>
+              <li>画布用 AntV X6。两个类连线会打开关系弹框。文本模式是 Monaco 里的 YAML。</li>
+            </ul>
+          </div>
+          <div class="pane">
+            <h3>右侧</h3>
+            <ul>
+              <li>检查器跟着选中项变，高度跟着内容区，内部滚动。</li>
+              <li>可改名称、显示名、描述，以及各类对象自己的字段。</li>
+              <li>类还可以编辑数据绑定。删除需要确认；Backspace 和 Delete 走同一套确认。</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="model">
+        <h2>YAML 里的对象</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>对象</th>
+              <th>写在哪里</th>
+              <th>编辑器里怎么用</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>本体</td>
+              <td><code>ontology</code> / <code>version</code> / <code>displayName</code></td>
+              <td>顶栏元数据，右侧检查器编辑</td>
+            </tr>
+            <tr>
+              <td>类</td>
+              <td><code>classes</code> 映射的键</td>
+              <td>图上的节点。内部名在同一份文档里不能重复</td>
+            </tr>
+            <tr>
+              <td>属性</td>
+              <td>类下的 <code>properties</code></td>
+              <td>挂在类上，类型可以是基本类型或已定义的类</td>
+            </tr>
+            <tr>
+              <td>函数</td>
+              <td>类下的 <code>functions</code></td>
+              <td>挂在类上，需要显示名和定义</td>
+            </tr>
+            <tr>
+              <td>关系</td>
+              <td><code>relationships</code></td>
+              <td>连线，含基数、起点、终点。继承用 <code>subclassOf</code> 表示</td>
+            </tr>
+            <tr>
+              <td>指标</td>
+              <td><code>metrics</code></td>
+              <td>事实类、维度、派生、评判标准</td>
+            </tr>
+            <tr>
+              <td>评判标准</td>
+              <td><code>standards</code></td>
+              <td>被指标的 <code>judgedBy</code> 引用</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="muted">
+          产品分组不在 YAML 里，和 <code>content</code> 一起存在本体文档上。绑定是另一份文档，挂在类的检查器里。
+          显示名可以重复，内部名不行。
+        </p>
+      </section>
+
+      <section id="flow">
+        <h2>文档怎么流动</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>动作</th>
+              <th>结果</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>打开</td>
+              <td>列表接口取出文档，详情带上 YAML 和产品分组。</td>
+            </tr>
+            <tr>
+              <td>编辑</td>
+              <td>改的是内存里的草稿。图和侧栏用本地解析结果重画，输入过程中不请求校验接口。</td>
+            </tr>
+            <tr>
+              <td>自动保存</td>
+              <td>草稿变脏大约 800 毫秒后写入 Mongo，这次不记版本。</td>
+            </tr>
+            <tr>
+              <td>保存</td>
+              <td>显式保存才记下一个版本，同时做后端内容校验。</td>
+            </tr>
+            <tr>
+              <td>历史版本</td>
+              <td>只读查看。可以回到当前草稿，也可以把某个版本恢复成草稿。</td>
+            </tr>
+            <tr>
+              <td>撤销</td>
+              <td>图谱模式里可以撤销和重做，栈大约保留 50 步。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="graph">
+        <h2>图谱上能做的事</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>画布</h3>
+            <p>拖动画布、缩放、自动布局。类节点位置会保留，切换选中时尽量不重置视口。</p>
+            <p>从端口连线创建关系，取消新建会撤回这条关系。双击已有关系、指标、评判标准打开对应弹框。</p>
+          </div>
+          <div class="card">
+            <h3>图层和分组</h3>
+            <p>全图下可在数据层、指标层、全部指标之间切换。总览按产品分组看子图。</p>
+            <p>圈选类可以收成一个产品分组。选中节点后按 Backspace 或 Delete，会先弹出和检查器相同的删除确认。</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="validate">
+        <h2>两条校验</h2>
+        <div class="note">
+          <strong>按钮和上传不是同一套规则。</strong>
+          校验按钮调用 <code>POST /api/ontologies/validate</code>，使用保存时的后端规则，返回全部问题，不写库。
+          上传和合并使用前端 <code>validateOntology</code>，额外包含指标、函数和跨类型重名。
+          两个类不会共用同一个内部名：YAML 键重复会在上传解析时直接失败。
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>后端：校验按钮和保存</h3>
+            <p>
+              本体标识、版本、显示名、类显示名、属性类型、枚举值、继承目标、关系端点与基数、YAML 语法、2 MiB 上限。
+            </p>
+          </div>
+          <div class="card">
+            <h3>前端：上传和合并</h3>
+            <p>
+              包含上面重叠的结构检查，再加上函数字段、指标与评判标准字段、事实、维度、派生环，以及类、关系、指标、标准之间的重名。
+            </p>
+            <p>
+              当前草稿里已经有内容时，和文件里重名的类、关系会进入冲突处理，可以选择替换或重命名后再合并。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <footer>
+        依据当前本体编辑器实现整理。主要代码在
+        <code>apps/web/src/components/Ontology/Workspace.tsx</code>、
+        <code>Graph.tsx</code>、<code>model.ts</code>，以及
+        <code>apps/api/src/modules/ontology/validate.ts</code>。
+      </footer>
+    </div>
+  </body>
+</html>

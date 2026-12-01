@@ -1,0 +1,7 @@
+ontology: qxzg.test.schema.subclassof
+version: 1.0.0
+classes:
+  Person:
+    subclassOf: Thing
+    properties:
+      name: { type: string }

@@ -1,0 +1,92 @@
+{
+  "$comment": "本体驱动数据分析结构化结果模板（兼容并组合 aol-virtual-abox 的 metric-report / edgeset / instance 形态）。",
+  "question": "分析各产线产量达标情况，并对异常工位下钻定位超节拍设备与平均节拍",
+  "ontology": "qxzg.production-line@1.0.0",
+  "binding": "qxzg.production-line.pg",
+  "connection": "production_line",
+  "dialect": "postgresql",
+  "summary": {
+    "headline": "产线 L01 自然月好品产量为 2；下钻工位 ST-02 累计超节拍 35.0 分钟（严重），主要由计件设备 AS-03（平均节拍 68.4 秒）导致。",
+    "anomalies": [
+      {
+        "identity": "qxzg.production-line@1.0.0:Station/station_id=ST-02",
+        "metric": "qxzg.production-line:overCycleMinutes",
+        "value": 35.0,
+        "standard": "overCycleSeverity",
+        "grade": "严重"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "step": 1,
+      "intent": "metric-slice",
+      "recipe": "R3b",
+      "metricReport": {
+        "metric": "qxzg.production-line:throughput",
+        "binding": "qxzg.production-line.pg",
+        "dimensions": ["Line", "month(Cycle.starttime)"],
+        "rows": [
+          { "line_id": "L01", "month": "2026-09-01", "throughput": 2 }
+        ],
+        "provenance": {
+          "path": "guidance-fallback",
+          "reason": "facts 类 Cycle 无 classBindings 条目（V1）",
+          "guidance": "产量统计好品数（modeltype 为 GOOD 的 Cycle）；产线按其 PayPoint Station（hasStationPaypoint）汇总",
+          "deviations": [
+            "月粒度属业务日历，guidance 要求用 Shift.shiftdate；Shift 类与 producedIn 关系在本绑定不可达 → 降级为自然月 Cycle.starttime（spec §4.3 偏差注记义务）"
+          ],
+          "explored": ["cycles(asset_id, starttime, modeltype) 来自 aol-db schema 探查"],
+          "fromBinding": ["lines←stations←assets JOIN 键来自 hasStationPaypoint/hasAssetPaypoint"]
+        },
+        "judgement": {
+          "standard": "attainmentGrade",
+          "perRow": [
+            {
+              "line_id": "L01",
+              "month": "2026-09-01",
+              "grade": null,
+              "reason": "不出等级：attainmentGrade 评判对象是班次粒度达成率（需目标产量），本行为（产线 × 自然月）聚合，不在适用对象内"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "intent": "hierarchy-drilldown",
+      "recipe": "R2a+R3b",
+      "traversalPath": ["Line —hasStationPaypoint→ Station", "Station —hasAssetPaypoint→ Asset"],
+      "metrics": [
+        "qxzg.production-line:overCycleMinutes",
+        "qxzg.production-line:avgCycleSeconds"
+      ],
+      "nonAdditiveGuard": "avgCycleSeconds 从工位下钻到设备或从设备汇总到工位时，均回到 cycles 事实表按 COUNT/SUM 重算，不对设备级平均值再取平均",
+      "rows": [
+        {
+          "station_id": "ST-02",
+          "asset_id": "AS-03",
+          "over_cycle_minutes": 35.0,
+          "avg_cycle_seconds": 68.4,
+          "over_cycle_grade": "严重"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "intent": "external-function-handoff",
+      "track": "Track-C",
+      "targetClass": "Asset",
+      "targetIdentity": "qxzg.production-line@1.0.0:Asset/asset_id=AS-03",
+      "function": "get_top_takt_problems(shift: Shift, k: integer) -> [Group]",
+      "reason": "动作组级 Top-K 节拍问题与堵料/缺料/空挡时长（timeDistribution / idleMinutes）声明由外部统计库 external-metrics 提供，不虚构 SQL"
+    }
+  ],
+  "evidence": [
+    {
+      "step": 1,
+      "command": "aol-db query \"SELECT l.line_id AS line_id, date_trunc('month', c.starttime) AS month, COUNT(*) AS throughput FROM cycles c JOIN assets a ON c.asset_id = a.asset_id JOIN stations s ON s.asset_id = a.asset_id JOIN lines l ON l.station_id = s.station_id WHERE c.modeltype = 'GOOD' GROUP BY l.line_id, date_trunc('month', c.starttime) ORDER BY l.line_id, month LIMIT 1000;\" --connection production_line --limit 1000",
+      "exitCode": 0
+    }
+  ]
+}

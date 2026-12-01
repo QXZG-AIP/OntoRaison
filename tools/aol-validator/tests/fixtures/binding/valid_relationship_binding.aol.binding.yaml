@@ -1,0 +1,81 @@
+# Valid relationship binding with simple FK and bridge modes
+binding: test.validrel
+boundOntology: test.binding
+boundOntologyVersion: 1.0.0
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+    tables:
+      employees:
+        keys:
+          primary: [employee_id]
+        columns:
+          employee_id:
+            type: string
+          name:
+            type: string
+          org_id:
+            type: string
+          manager_id:
+            type: string
+      organizations:
+        keys:
+          primary: [id]
+        columns:
+          id:
+            type: string
+          name:
+            type: string
+      management:
+        keys:
+          primary: [manager_id, subordinate_id]
+        columns:
+          manager_id:
+            type: string
+          subordinate_id:
+            type: string
+
+classBindings:
+  Employee:
+    source: testdb.tables.employees
+    keys:
+      primary: [employee_id]
+    mappings:
+      employeeId: employee_id
+      name: name
+
+  Organization:
+    source: testdb.tables.organizations
+    keys:
+      primary: [id]
+    mappings:
+      name: name
+      orgId: id
+
+relationshipBindings:
+  worksFor:
+    source:
+      class: Employee
+      datasource: testdb.tables.employees
+      keys: [employee_id]
+      joinOn: [org_id]
+    target:
+      class: Organization
+      datasource: testdb.tables.organizations
+      keys: [id]
+
+  manages:
+    bridge:
+      datasource: testdb.tables.management
+      sourceJoinOn: [manager_id]
+      targetJoinOn: [subordinate_id]
+    source:
+      class: Employee
+      datasource: testdb.tables.employees
+      keys: [employee_id]
+    target:
+      class: Employee
+      datasource: testdb.tables.employees
+      keys: [employee_id]

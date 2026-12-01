@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/QXZG-AIP/OntoRaison/blob/main/SECURITY.md
+    about: Please do not file public issues for security problems.
+  - name: Documentation
+    url: https://github.com/QXZG-AIP/OntoRaison/blob/main/docs/DEVELOPMENT.md
+    about: Setup, architecture, and development guide.

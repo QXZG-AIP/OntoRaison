@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ontology · 整体架构</title>
+    <script type="module">
+      import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+      mermaid.initialize({
+        startOnLoad: true,
+        theme: 'base',
+        themeVariables: {
+          primaryColor: '#dce8e2',
+          primaryTextColor: '#14201c',
+          primaryBorderColor: '#3d6b5c',
+          lineColor: '#4a635a',
+          secondaryColor: '#f3f1ea',
+          tertiaryColor: '#ffffff',
+          fontFamily: 'IBM Plex Sans, Noto Sans SC, sans-serif',
+        },
+        flowchart: { curve: 'basis', htmlLabels: true },
+        sequence: { actorMargin: 28, messageMargin: 36 },
+      });
+    </script>
+    <style>
+      :root {
+        --ink: #14201c;
+        --muted: #5a6b64;
+        --line: #d5ddd8;
+        --paper: #f7f5ef;
+        --card: #ffffff;
+        --accent: #2f6a56;
+        --accent-soft: #dce8e2;
+        --code: #1b2a25;
+        --mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+        --sans: 'IBM Plex Sans', 'Noto Sans SC', 'PingFang SC', sans-serif;
+        --display: 'Fraunces', 'Noto Serif SC', Georgia, serif;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0; color: var(--ink);
+        background:
+          radial-gradient(1200px 500px at 10% -10%, #e7efe9 0%, transparent 55%),
+          radial-gradient(900px 400px at 100% 0%, #efe8d8 0%, transparent 50%),
+          var(--paper);
+        font-family: var(--sans); line-height: 1.65;
+      }
+      a { color: var(--accent); }
+      .wrap { width: min(980px, calc(100% - 2rem)); margin: 0 auto; padding: 2.5rem 0 4rem; }
+      header.hero { padding: 1.5rem 0 2rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; }
+      .eyebrow {
+        display: inline-block; font-size: 0.75rem; letter-spacing: 0.12em;
+        text-transform: uppercase; color: var(--accent); font-weight: 600; margin-bottom: 0.75rem;
+      }
+      h1 {
+        font-family: var(--display); font-weight: 560;
+        font-size: clamp(1.75rem, 4vw, 2.45rem); line-height: 1.15;
+        margin: 0 0 0.75rem; letter-spacing: -0.02em;
+      }
+      .lede { font-size: 1.05rem; color: var(--muted); max-width: 46rem; margin: 0; }
+      nav.toc { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; margin-top: 1.5rem; }
+      nav.toc a {
+        text-decoration: none; font-size: 0.85rem; padding: 0.35rem 0.7rem;
+        border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink);
+      }
+      nav.toc a:hover { border-color: var(--accent); background: var(--accent-soft); }
+      section { margin: 2.5rem 0; }
+      h2 { font-family: var(--display); font-size: 1.4rem; margin: 0 0 0.75rem; }
+      h3 { font-size: 1.05rem; margin: 1.4rem 0 0.5rem; }
+      p { margin: 0.55rem 0; }
+      .muted { color: var(--muted); }
+      .card {
+        background: var(--card); border: 1px solid var(--line);
+        border-radius: 14px; padding: 1.1rem 1.2rem; margin: 1rem 0;
+      }
+      table {
+        width: 100%; border-collapse: collapse; font-size: 0.92rem;
+        margin: 0.8rem 0 1.2rem; background: var(--card);
+        border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+      }
+      th, td { text-align: left; padding: 0.7rem 0.85rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+      th { background: var(--accent-soft); font-weight: 600; }
+      tr:last-child td { border-bottom: none; }
+      code { font-family: var(--mono); font-size: 0.86em; }
+      pre {
+        background: var(--code); color: #e8f0ec; border-radius: 12px;
+        padding: 1rem 1.1rem; overflow-x: auto; font-family: var(--mono);
+        font-size: 0.82rem; line-height: 1.55; margin: 0.8rem 0 1.2rem;
+      }
+      .mermaid {
+        background: var(--card); border: 1px solid var(--line);
+        border-radius: 14px; padding: 1rem; margin: 1rem 0 1.4rem; overflow-x: auto;
+      }
+      ul { margin: 0.5rem 0 1rem; padding-left: 1.25rem; }
+      li { margin: 0.3rem 0; }
+      footer {
+        margin-top: 3rem; padding-top: 1.25rem; border-top: 1px solid var(--line);
+        color: var(--muted); font-size: 0.85rem;
+      }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="hero">
+        <div class="eyebrow">Overall Architecture</div>
+        <h1>整体架构：Ontology Platform</h1>
+        <p class="lede">
+          本仓库维护编辑器 UI、Ontology API 与共享类型；默认以独立 SPA + API 的方式自托管运行。
+        </p>
+        <nav class="toc" aria-label="目录">
+          <a href="#model">组成</a>
+          <a href="#packages">包结构</a>
+          <a href="#runtime">运行方式</a>
+          <a href="#version">YAML / 版本</a>
+          <a href="#scope">改动范围</a>
+          <a href="#oss">开源交付</a>
+        </nav>
+      </header>
+
+      <section id="model">
+        <h2>1. 本仓组成</h2>
+        <div class="mermaid">
+          flowchart TB
+            PWeb["@ontology/web<br/>编辑器 UI"]
+            PApi["apps/api<br/>CRUD + validate"]
+            PShared["@ontology/shared<br/>schema / types"]
+            PWeb --> PShared
+            PApi --> PShared
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0">职责</h3>
+          <ul>
+            <li>画布 / YAML / 校验 / 数据源</li>
+            <li>Ontology API（持久化 + revision）</li>
+            <li>默认无用户体系、无对话产品</li>
+            <li>工具链：AOL 校验、<code>aol-db</code>、技能与练习案例</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="packages">
+        <h2>2. 目录与包（概念）</h2>
+        <pre>ontology-platform/
+  apps/web          → @ontology/web     编辑器 SPA / 库构建入口
+  apps/api          → HTTP API           本体与数据源
+    src/storage     → 存储端口 + sqlite / mongo 两个 driver
+  packages/shared   → @ontology/shared  类型与常量（无 mongoose）
+  docs/             → 架构与使用说明</pre>
+
+        <table>
+          <thead>
+            <tr><th>包</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>@ontology/web</code></td>
+              <td>开发态 :3091；生产构建产出静态站点与编辑器包</td>
+            </tr>
+            <tr>
+              <td><code>apps/api</code></td>
+              <td>默认 :3088；HTTP 服务监听可配置 <code>PORT</code></td>
+            </tr>
+            <tr>
+              <td><code>@ontology/shared</code></td>
+              <td>前后端与 CLI 共用类型、存储端口定义</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="runtime">
+        <h2>3. 运行方式</h2>
+        <div class="mermaid">
+          flowchart LR
+            W["Ontology Web :3091"]
+            A["Ontology API :3088"]
+            DB[("SQLite 默认<br/>可选 MongoDB")]
+            W --> A
+            A --> DB
+        </div>
+
+        <table>
+          <thead>
+            <tr><th>入口</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>./start.sh</code></td>
+              <td>本地并排 API + Web；端口占用时自动递增，写入 <code>.dev.local.ports</code></td>
+            </tr>
+            <tr>
+              <td><code>docker compose up</code></td>
+              <td>容器化同样栈；默认 SQLite 卷</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="version">
+        <h2>4. YAML 与 revision</h2>
+        <p>有版本相关能力，但不是 Git 式完整历史。当前模型：</p>
+
+        <table>
+          <thead>
+            <tr><th>概念</th><th>是什么</th><th>用途</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>metadata.version</code></td>
+              <td>YAML 里的业务版本号（如 <code>1.0.0</code>）</td>
+              <td>人类可读的本体版本标记；保存时写入文档</td>
+            </tr>
+            <tr>
+              <td><code>revision</code></td>
+              <td>存储上的整数，每次成功写库 +1</td>
+              <td>PUT 带 <code>expectedRevision</code>；前端与外部客户端感知并发写</td>
+            </tr>
+            <tr>
+              <td>当前 YAML 正文</td>
+              <td>文档里一份最新 <code>content</code></td>
+              <td>编辑器与 API 的单一事实来源</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="mermaid">
+          flowchart LR
+            Edit["保存 / API 写回"] --> V["校验 YAML"]
+            V --> R{"expectedRevision<br/>匹配?"}
+            R -->|是| W["写入 content<br/>revision+1"]
+            R -->|否| C["409 冲突"]
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0">当前没有（可选增强）</h3>
+          <ul>
+            <li>每次保存的完整历史快照列表（类 Git commit）</li>
+            <li>分支 / merge / blame</li>
+            <li>按版本号自动打 tag 的发布流水线</li>
+          </ul>
+          <p class="muted" style="margin-bottom:0">
+            若需要可回滚的 YAML 历史，可在 API 增加 <code>ontology_revisions</code> 快照表，
+            仍只在本仓实现一次。
+          </p>
+        </div>
+      </section>
+
+      <section id="scope">
+        <h2>5. 改动落在本仓的事</h2>
+        <table>
+          <thead>
+            <tr><th>改什么</th><th>主要位置</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>画布、属性面板、YAML 校验、布局持久化</td>
+              <td><code>apps/web</code> / <code>@ontology/web</code></td>
+            </tr>
+            <tr>
+              <td>本体 CRUD、revision、数据源、存储驱动</td>
+              <td><code>apps/api</code></td>
+            </tr>
+            <tr>
+              <td>共享类型、AOL 工具与技能</td>
+              <td><code>packages/shared</code>、<code>tools/</code>、<code>skills/</code></td>
+            </tr>
+            <tr>
+              <td>YAML 历史快照（若做）</td>
+              <td>API + 可选编辑器 UI</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="oss">
+        <h2>6. 开源交付</h2>
+        <ul>
+          <li>仓库公开：编辑器 + API + shared；文档说明无内置用户 / 无对话产品。</li>
+          <li>默认打开即用编辑器，无内置用户体系。</li>
+          <li>可选：反向代理鉴权；<code>STORAGE_DRIVER=mongo</code> 接外部 MongoDB。</li>
+        </ul>
+
+        <p class="muted">
+          更细的开源边界见 <a href="./oss-architecture.html">oss-architecture.html</a>；
+          运行时与 API 见 <a href="./architecture.md">architecture.md</a>。
+        </p>
+      </section>
+
+      <footer>
+        整体架构说明 · <code>docs/overall-architecture.html</code>
+      </footer>
+    </div>
+  </body>
+</html>

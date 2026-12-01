@@ -1,0 +1,915 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import path from 'node:path';
+import { satisfies } from 'semver';
+import { ensureEnvFile, renderLauncher } from './install.mjs';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const INSTALL = path.join(ROOT, 'scripts', 'install.mjs');
+const ONTOLOGY = path.join(
+  ROOT,
+  'skills',
+  'agent-ontology-language',
+  'references',
+  'production-line.aol.yaml',
+);
+const SKILLS = [
+  'aol-creator',
+  'aol-analyzer',
+  'aol-use',
+  'agent-ontology-language',
+  'aol-data-binding',
+  'aol-db',
+  'aol-virtual-abox',
+  'aol-guide',
+];
+
+function layout() {
+  const base = mkdtempSync(path.join(tmpdir(), 'ontology-install-'));
+  return {
+    base,
+    claude: path.join(base, 'claude'),
+    hermes: path.join(base, 'hermes'),
+    cursor: path.join(base, 'cursor'),
+    workbuddy: path.join(base, 'workbuddy'),
+    dsh: path.join(base, 'dsh'),
+    agents: path.join(base, 'agents'),
+    gemini: path.join(base, 'gemini'),
+    copilot: path.join(base, 'copilot'),
+    trae: path.join(base, 'trae'),
+    traeCn: path.join(base, 'trae-cn'),
+    qwenwork: path.join(base, 'qwenwork'),
+    qwenworkIntl: path.join(base, 'qwenwork-intl'),
+    bin: path.join(base, 'bin'),
+  };
+}
+
+function run(args, dirs, env = {}) {
+  return spawnSync(process.execPath, [INSTALL, ...args], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      CLAUDE_CONFIG_DIR: dirs.claude,
+      HERMES_HOME: dirs.hermes,
+      CURSOR_CONFIG_DIR: dirs.cursor,
+      WORKBUDDY_CONFIG_DIR: dirs.workbuddy,
+      DSH_HOME: dirs.dsh,
+      AGENTS_HOME: dirs.agents,
+      GEMINI_HOME: dirs.gemini,
+      COPILOT_HOME: dirs.copilot,
+      TRAE_HOME: dirs.trae,
+      TRAE_CN_HOME: dirs.traeCn,
+      QWENWORK_HOME: dirs.qwenwork,
+      QWENWORK_INTL_HOME: dirs.qwenworkIntl,
+      ONTOLOGY_BIN_DIR: dirs.bin,
+      ONTOLOGY_INSTALL_SKIP_DEPS: '1',
+      ...env,
+    },
+  });
+}
+
+function skillFile(host, name) {
+  return path.join(host, 'skills', name, 'SKILL.md');
+}
+
+test('first install writes .env with a generated datasource key', () => {
+  const base = mkdtempSync(path.join(tmpdir(), 'ontology-env-'));
+  try {
+    writeFileSync(
+      path.join(base, '.env.example'),
+      'PORT=3088\n# DATASOURCE_ENCRYPTION_KEY=\n',
+    );
+
+    assert.equal(ensureEnvFile(base), true);
+
+    const text = readFileSync(path.join(base, '.env'), 'utf8');
+    assert.match(text, /^DATASOURCE_ENCRYPTION_KEY=[0-9a-f]{64}$/m);
+    assert.doesNotMatch(text, /^# DATASOURCE_ENCRYPTION_KEY=/m);
+    assert.equal(ensureEnvFile(base), false);
+    assert.equal(readFileSync(path.join(base, '.env'), 'utf8'), text);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('usage errors exit 2', () => {
+  const dirs = layout();
+  const cases = [
+    ['--foo'],
+    ['--tool'],
+    ['--tool', 'windsurf'],
+    ['--tool', 'codebuddy'],
+    ['--tool', 'deepseek'],
+    ['--no-skills', '--tool', 'hermes'],
+    ['--no-skills', '--uninstall'],
+  ];
+  for (const args of cases) {
+    const result = run(args, dirs);
+    assert.equal(result.status, 2, `${args.join(' ')}: ${result.stderr}`);
+  }
+});
+
+test('--help exits 0', () => {
+  const dirs = layout();
+  const result = run(['--help'], dirs);
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /Usage:/);
+  assert.match(result.stdout, /cursor-agent/);
+  assert.match(result.stdout, /workbuddy/);
+  assert.match(result.stdout, /deepseek-harness/);
+  assert.match(result.stdout, /agents/);
+  assert.match(result.stdout, /trae-cn/);
+  assert.match(result.stdout, /qwenwork-intl/);
+  assert.match(result.stdout, /--hosts-json/);
+});
+
+test('--hosts-json prints the host registry', () => {
+  const dirs = layout();
+  const result = run(['--hosts-json'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  const hosts = JSON.parse(result.stdout);
+  assert.equal(Array.isArray(hosts), true);
+  assert.equal(hosts.length, 12);
+  const ids = hosts.map((host) => host.id);
+  for (const id of [
+    'claudecode', 'hermes', 'cursor', 'workbuddy', 'dsh',
+    'agents', 'gemini', 'copilot', 'trae', 'trae-cn', 'qwenwork', 'qwenwork-intl',
+  ]) {
+    assert.equal(ids.includes(id), true, id);
+  }
+  const agents = hosts.find((host) => host.id === 'agents');
+  assert.deepEqual(agents.overlaps, ['dsh', 'gemini']);
+  assert.equal(agents.root, '.agents');
+});
+
+test('--tool claudecode copies skills, skips tests, writes the marker and launchers', () => {
+  const dirs = layout();
+  const result = run(['--tool', 'claudecode'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /首次使用建议先跟着案例走一遍。.*【带我做案例】/);
+  for (const name of SKILLS) {
+    assert.equal(existsSync(skillFile(dirs.claude, name)), true, name);
+  }
+  assert.equal(
+    existsSync(
+      path.join(dirs.claude, 'skills', 'aol-virtual-abox', 'references', 'sql-recipes.md'),
+    ),
+    true,
+  );
+  assert.equal(
+    existsSync(
+      path.join(dirs.claude, 'skills', 'aol-analyzer', 'references', 'analysis-patterns.md'),
+    ),
+    true,
+  );
+  assert.equal(
+    existsSync(path.join(dirs.claude, 'skills', 'aol-creator', 'scripts', 'aol-eq.test.mjs')),
+    false,
+  );
+  assert.equal(
+    readFileSync(path.join(dirs.claude, 'skills', 'aol-creator', '.ontology-checkout'), 'utf8').trim(),
+    ROOT,
+  );
+  for (const cmd of ['aol-validate', 'aol-db', 'aol-eq']) {
+    const file = path.join(dirs.bin, process.platform === 'win32' ? `${cmd}.cmd` : cmd);
+    assert.match(readFileSync(file, 'utf8'), /managed-by: ontology-skills-installer/);
+  }
+  assert.equal(existsSync(dirs.hermes), false);
+  assert.equal(existsSync(dirs.cursor), false);
+  assert.equal(existsSync(dirs.workbuddy), false);
+  assert.equal(existsSync(dirs.dsh), false);
+});
+
+test('--tool claude and --tool=hermes install both hosts once', () => {
+  const dirs = layout();
+  const result = run(['--tool', 'claude', '--tool=hermes'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol-db')), true);
+  assert.equal(existsSync(skillFile(dirs.hermes, 'aol-db')), true);
+});
+
+test('--no-skills does not create a host directory or launchers', () => {
+  const dirs = layout();
+  const result = run(['--no-skills'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stdout, /带我做案例/);
+  assert.equal(existsSync(dirs.bin), false);
+  assert.equal(existsSync(dirs.claude), false);
+  assert.equal(existsSync(dirs.cursor), false);
+  assert.equal(existsSync(dirs.workbuddy), false);
+  assert.equal(existsSync(dirs.dsh), false);
+});
+
+test('autodetect installs only an existing host root', () => {
+  const none = layout();
+  const skipped = run([], none);
+  assert.equal(skipped.status, 0, skipped.stderr);
+  assert.match(skipped.stdout, /未检测到任何已存在的智能体宿主目录/);
+  assert.match(skipped.stdout, /~\//);
+  assert.match(skipped.stdout, /--hosts-json/);
+  assert.equal(existsSync(none.bin), false);
+
+  const hermesOnly = layout();
+  mkdirSync(hermesOnly.hermes);
+  const detected = run([], hermesOnly);
+  assert.equal(detected.status, 0, detected.stderr);
+  assert.equal(existsSync(skillFile(hermesOnly.hermes, 'aol-creator')), true);
+  assert.equal(existsSync(hermesOnly.claude), false);
+  assert.equal(existsSync(hermesOnly.cursor), false);
+  assert.equal(existsSync(hermesOnly.workbuddy), false);
+  assert.equal(existsSync(hermesOnly.dsh), false);
+
+  const both = layout();
+  mkdirSync(both.claude);
+  mkdirSync(both.hermes);
+  const installed = run([], both);
+  assert.equal(installed.status, 0, installed.stderr);
+  assert.equal(existsSync(skillFile(both.claude, 'aol-db')), true);
+  assert.equal(existsSync(skillFile(both.hermes, 'aol-db')), true);
+});
+
+test('launchers run from a directory that is not the checkout', () => {
+  const dirs = layout();
+  assert.equal(run(['--tool', 'claudecode'], dirs).status, 0);
+  const work = mkdtempSync(path.join(tmpdir(), 'ontology-work-'));
+  const env = { ...process.env, PATH: `${dirs.bin}${path.delimiter}${process.env.PATH ?? ''}` };
+  delete env.ONTOLOGY_REPO_ROOT;
+  const suffix = process.platform === 'win32' ? '.cmd' : '';
+  const validate = path.join(dirs.bin, `aol-validate${suffix}`);
+  const db = path.join(dirs.bin, `aol-db${suffix}`);
+  const eq = path.join(dirs.bin, `aol-eq${suffix}`);
+  if (process.platform === 'win32') {
+    // cmd launchers cannot be asserted by executing them from a POSIX test run.
+    assert.match(readFileSync(validate, 'utf8'), /bin\.js/);
+    rmSync(work, { recursive: true, force: true });
+    return;
+  }
+  const validated = spawnSync(validate, [ONTOLOGY], { cwd: work, encoding: 'utf8', env });
+  assert.equal(validated.status, 0, validated.stderr);
+  const version = spawnSync(db, ['--version'], { cwd: work, encoding: 'utf8', env });
+  assert.equal(version.status, 0, version.stderr);
+  assert.match(version.stdout, /aol-db v0\.1\.0/);
+  const compared = spawnSync(eq, ['--kind', 'ontology', ONTOLOGY, ONTOLOGY], {
+    cwd: work,
+    encoding: 'utf8',
+    env,
+  });
+  assert.equal(compared.status, 0, compared.stderr);
+  assert.equal(compared.stdout.trim(), 'EQUAL');
+  const copied = path.join(dirs.claude, 'skills', 'aol-creator', 'scripts', 'aol-eq.mjs');
+  const direct = spawnSync(process.execPath, [copied, '--kind', 'ontology', ONTOLOGY, ONTOLOGY], {
+    cwd: work,
+    encoding: 'utf8',
+    env,
+  });
+  assert.equal(direct.status, 0, direct.stderr);
+  assert.equal(direct.stdout.trim(), 'EQUAL');
+  rmSync(work, { recursive: true, force: true });
+});
+
+test('an unmanaged command is kept unless --force is set', () => {
+  const dirs = layout();
+  mkdirSync(dirs.bin);
+  const file = path.join(dirs.bin, process.platform === 'win32' ? 'aol-validate.cmd' : 'aol-validate');
+  writeFileSync(file, 'echo foreign\n');
+  const blocked = run(['--tool', 'hermes'], dirs);
+  assert.equal(blocked.status, 1, blocked.stderr);
+  assert.equal(readFileSync(file, 'utf8'), 'echo foreign\n');
+  assert.equal(existsSync(skillFile(dirs.hermes, 'aol-db')), false);
+  const forced = run(['--tool', 'hermes', '--force'], dirs);
+  assert.equal(forced.status, 0, forced.stderr);
+  assert.match(readFileSync(file, 'utf8'), /managed-by: ontology-skills-installer/);
+});
+
+test('uninstalling one host keeps launchers the other host still needs', () => {
+  const dirs = layout();
+  assert.equal(run(['--tool', 'claudecode', '--tool', 'hermes'], dirs).status, 0);
+  mkdirSync(path.join(dirs.hermes, 'skills', 'my-custom-skill'), { recursive: true });
+  writeFileSync(path.join(dirs.hermes, 'skills', 'my-custom-skill', 'SKILL.md'), '# mine\n');
+  const other = path.join(dirs.bin, 'other-tool');
+  writeFileSync(other, 'echo other\n');
+
+  const dropHermes = run(['--uninstall', '--tool', 'hermes'], dirs);
+  assert.equal(dropHermes.status, 0, dropHermes.stderr);
+  assert.equal(existsSync(skillFile(dirs.hermes, 'aol-db')), false);
+  assert.equal(existsSync(path.join(dirs.hermes, 'skills', 'my-custom-skill', 'SKILL.md')), true);
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol-db')), true);
+  const launcher = path.join(dirs.bin, process.platform === 'win32' ? 'aol-db.cmd' : 'aol-db');
+  assert.equal(existsSync(launcher), true);
+
+  const dropClaude = run(['--uninstall', '--tool', 'claudecode'], dirs);
+  assert.equal(dropClaude.status, 0, dropClaude.stderr);
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol-db')), false);
+  assert.equal(existsSync(launcher), false);
+  assert.equal(readFileSync(other, 'utf8'), 'echo other\n');
+});
+
+test('renderLauncher quotes a repo path that contains spaces', () => {
+  const text = renderLauncher('aol-db', { platform: 'linux', repoRoot: '/tmp/my repo' });
+  assert.match(text, /managed-by: ontology-skills-installer/);
+  assert.match(text, /ONTOLOGY_REPO_ROOT='\/tmp\/my repo'/);
+  assert.match(text, /'\/tmp\/my repo\/tools\/aol-db\/dist\/bin\.js'/);
+  const cmd = renderLauncher('aol-validate', { platform: 'win32', repoRoot: 'C:\\ontology-platform' });
+  assert.match(cmd, /rem managed-by: ontology-skills-installer/);
+  assert.doesNotMatch(cmd, /ONTOLOGY_REPO_ROOT/);
+  assert.match(cmd, /aol-validator/);
+});
+
+test('cursor host root defaults to the home .cursor directory', async () => {
+  const { hostRoot } = await import('./install.mjs');
+  const home = path.join(homedir(), '.cursor');
+  assert.equal(hostRoot('cursor', {}), home);
+  assert.equal(hostRoot('cursor', { CURSOR_CONFIG_DIR: '   ' }), home);
+  assert.equal(hostRoot('cursor', { CURSOR_CONFIG_DIR: '/tmp/cursor-root' }), '/tmp/cursor-root');
+  assert.equal(hostRoot('claudecode', {}), path.join(homedir(), '.claude'));
+  assert.equal(hostRoot('hermes', {}), path.join(homedir(), '.hermes'));
+});
+
+test('--tool cursor and --tool cursor-agent install the cursor host once', () => {
+  const dirs = layout();
+  const result = run(['--tool', 'cursor', '--tool', 'cursor-agent'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  for (const name of SKILLS) {
+    assert.equal(existsSync(skillFile(dirs.cursor, name)), true, name);
+  }
+  const hits = result.stdout.split('\n').filter((line) => line.includes('已安装技能到'));
+  assert.equal(hits.length, 1);
+  assert.match(hits[0], /[/\\]cursor[/\\]skills$/);
+  assert.equal(existsSync(dirs.claude), false);
+  assert.equal(existsSync(dirs.hermes), false);
+  assert.equal(existsSync(dirs.workbuddy), false);
+  assert.equal(existsSync(dirs.dsh), false);
+  for (const cmd of ['aol-validate', 'aol-db', 'aol-eq']) {
+    const file = path.join(dirs.bin, process.platform === 'win32' ? `${cmd}.cmd` : cmd);
+    assert.match(readFileSync(file, 'utf8'), /managed-by: ontology-skills-installer/);
+  }
+});
+
+test('--tool claude --tool hermes --tool cursor installs all three hosts', () => {
+  const dirs = layout();
+  const result = run(['--tool', 'claude', '--tool', 'hermes', '--tool', 'cursor'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol-db')), true);
+  assert.equal(existsSync(skillFile(dirs.hermes, 'aol-db')), true);
+  assert.equal(existsSync(skillFile(dirs.cursor, 'aol-db')), true);
+});
+
+test('autodetect installs cursor when only its root exists', () => {
+  const dirs = layout();
+  mkdirSync(dirs.cursor);
+  const result = run([], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(skillFile(dirs.cursor, 'aol-creator')), true);
+  assert.equal(existsSync(dirs.claude), false);
+  assert.equal(existsSync(dirs.hermes), false);
+  assert.equal(existsSync(dirs.workbuddy), false);
+  assert.equal(existsSync(dirs.dsh), false);
+
+  const all = layout();
+  mkdirSync(all.claude);
+  mkdirSync(all.hermes);
+  mkdirSync(all.cursor);
+  const installed = run([], all);
+  assert.equal(installed.status, 0, installed.stderr);
+  assert.equal(existsSync(skillFile(all.claude, 'aol-db')), true);
+  assert.equal(existsSync(skillFile(all.hermes, 'aol-db')), true);
+  assert.equal(existsSync(skillFile(all.cursor, 'aol-db')), true);
+});
+
+test('cursor install and uninstall leave skills-cursor alone', () => {
+  const dirs = layout();
+  const builtin = path.join(dirs.cursor, 'skills-cursor', 'x');
+  mkdirSync(path.dirname(builtin), { recursive: true });
+  writeFileSync(builtin, 'builtin\n');
+  assert.equal(run(['--tool', 'cursor'], dirs).status, 0);
+  assert.equal(readFileSync(builtin, 'utf8'), 'builtin\n');
+  assert.equal(existsSync(skillFile(dirs.cursor, 'aol-db')), true);
+
+  const dropped = run(['--uninstall', '--tool', 'cursor'], dirs);
+  assert.equal(dropped.status, 0, dropped.stderr);
+  assert.equal(existsSync(skillFile(dirs.cursor, 'aol-db')), false);
+  assert.equal(readFileSync(builtin, 'utf8'), 'builtin\n');
+});
+
+test('uninstalling cursor keeps launchers while another host still has skills', () => {
+  const dirs = layout();
+  assert.equal(run(['--tool', 'claudecode', '--tool', 'cursor'], dirs).status, 0);
+  const custom = path.join(dirs.cursor, 'skills', 'my-custom-skill', 'SKILL.md');
+  mkdirSync(path.dirname(custom), { recursive: true });
+  writeFileSync(custom, '# mine\n');
+
+  const dropped = run(['--uninstall', '--tool', 'cursor'], dirs);
+  assert.equal(dropped.status, 0, dropped.stderr);
+  assert.equal(existsSync(skillFile(dirs.cursor, 'aol-db')), false);
+  assert.equal(readFileSync(custom, 'utf8'), '# mine\n');
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol-db')), true);
+  const launcher = path.join(dirs.bin, process.platform === 'win32' ? 'aol-db.cmd' : 'aol-db');
+  assert.equal(existsSync(launcher), true);
+});
+
+test('uninstall with no --tool removes managed skills from every host', () => {
+  const dirs = layout();
+  assert.equal(
+    run(
+      ['--tool', 'claudecode', '--tool', 'hermes', '--tool', 'cursor', '--tool', 'workbuddy', '--tool', 'dsh'],
+      dirs,
+    ).status,
+    0,
+  );
+  const custom = path.join(dirs.dsh, 'skills', 'my-custom-skill', 'SKILL.md');
+  mkdirSync(path.dirname(custom), { recursive: true });
+  writeFileSync(custom, '# mine\n');
+
+  const dropped = run(['--uninstall'], dirs);
+  assert.equal(dropped.status, 0, dropped.stderr);
+  assert.match(
+    dropped.stdout,
+    /claudecode, hermes, cursor, workbuddy, dsh, agents, gemini, copilot, trae, trae-cn, qwenwork, qwenwork-intl/,
+  );
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol-db')), false);
+  assert.equal(existsSync(skillFile(dirs.hermes, 'aol-db')), false);
+  assert.equal(existsSync(skillFile(dirs.cursor, 'aol-db')), false);
+  assert.equal(existsSync(skillFile(dirs.workbuddy, 'aol-db')), false);
+  assert.equal(existsSync(skillFile(dirs.dsh, 'aol-db')), false);
+  assert.equal(readFileSync(custom, 'utf8'), '# mine\n');
+  const launcher = path.join(dirs.bin, process.platform === 'win32' ? 'aol-db.cmd' : 'aol-db');
+  assert.equal(existsSync(launcher), false);
+});
+
+test('workbuddy host root defaults to the home .workbuddy directory', async () => {
+  const { hostRoot } = await import('./install.mjs');
+  const home = path.join(homedir(), '.workbuddy');
+  assert.equal(hostRoot('workbuddy', {}), home);
+  assert.equal(hostRoot('workbuddy', { WORKBUDDY_CONFIG_DIR: '   ' }), home);
+  assert.equal(hostRoot('workbuddy', { WORKBUDDY_CONFIG_DIR: '/tmp/workbuddy-root' }), '/tmp/workbuddy-root');
+});
+
+test('--tool workbuddy installs the workbuddy host and writes launchers', () => {
+  const dirs = layout();
+  const result = run(['--tool', 'workbuddy'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  const recommendation = result.stdout.indexOf('首次使用建议先跟着案例走一遍。');
+  const pathHint = result.stdout.search(/请将 .* 加入.*PATH/);
+  assert.ok(recommendation > result.stdout.indexOf('已安装技能到'));
+  assert.ok(pathHint > recommendation, result.stdout);
+  assert.match(result.stdout, /新的智能体对话里发送【带我做案例】/);
+  for (const name of SKILLS) {
+    assert.equal(existsSync(skillFile(dirs.workbuddy, name)), true, name);
+  }
+  const hits = result.stdout.split('\n').filter((line) => line.includes('已安装技能到'));
+  assert.equal(hits.length, 1);
+  assert.match(hits[0], /[/\\]workbuddy[/\\]skills$/);
+  assert.equal(existsSync(dirs.claude), false);
+  assert.equal(existsSync(dirs.cursor), false);
+  assert.equal(existsSync(dirs.dsh), false);
+  for (const cmd of ['aol-validate', 'aol-db', 'aol-eq']) {
+    const file = path.join(dirs.bin, process.platform === 'win32' ? `${cmd}.cmd` : cmd);
+    assert.match(readFileSync(file, 'utf8'), /managed-by: ontology-skills-installer/);
+  }
+});
+
+test('--tool codebuddy is an unknown host and exits 2', () => {
+  const dirs = layout();
+  const result = run(['--tool', 'codebuddy'], dirs);
+  assert.equal(result.status, 2, result.stderr);
+  assert.equal(existsSync(dirs.workbuddy), false);
+});
+
+test('--tool claude --tool hermes --tool cursor --tool workbuddy installs all four hosts', () => {
+  const dirs = layout();
+  const result = run(
+    ['--tool', 'claude', '--tool', 'hermes', '--tool', 'cursor', '--tool', 'workbuddy'],
+    dirs,
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol-db')), true);
+  assert.equal(existsSync(skillFile(dirs.hermes, 'aol-db')), true);
+  assert.equal(existsSync(skillFile(dirs.cursor, 'aol-db')), true);
+  assert.equal(existsSync(skillFile(dirs.workbuddy, 'aol-db')), true);
+});
+
+test('autodetect installs workbuddy when only its root exists', () => {
+  const dirs = layout();
+  mkdirSync(dirs.workbuddy);
+  const result = run([], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(skillFile(dirs.workbuddy, 'aol-creator')), true);
+  assert.equal(existsSync(dirs.claude), false);
+  assert.equal(existsSync(dirs.hermes), false);
+  assert.equal(existsSync(dirs.cursor), false);
+  assert.equal(existsSync(dirs.dsh), false);
+});
+
+test('workbuddy install and uninstall leave its other directories alone', () => {
+  const dirs = layout();
+  const plugin = path.join(dirs.workbuddy, 'plugins', 'x');
+  const marketplace = path.join(dirs.workbuddy, 'skills-marketplace', 'x');
+  for (const file of [plugin, marketplace]) {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, 'keep\n');
+  }
+  assert.equal(run(['--tool', 'workbuddy'], dirs).status, 0);
+  assert.equal(readFileSync(plugin, 'utf8'), 'keep\n');
+  assert.equal(readFileSync(marketplace, 'utf8'), 'keep\n');
+  assert.equal(existsSync(skillFile(dirs.workbuddy, 'aol-db')), true);
+
+  const dropped = run(['--uninstall', '--tool', 'workbuddy'], dirs);
+  assert.equal(dropped.status, 0, dropped.stderr);
+  assert.equal(existsSync(skillFile(dirs.workbuddy, 'aol-db')), false);
+  assert.equal(readFileSync(plugin, 'utf8'), 'keep\n');
+  assert.equal(readFileSync(marketplace, 'utf8'), 'keep\n');
+});
+
+test('uninstalling workbuddy keeps launchers while another host still has skills', () => {
+  const dirs = layout();
+  assert.equal(run(['--tool', 'claudecode', '--tool', 'workbuddy'], dirs).status, 0);
+  const custom = path.join(dirs.workbuddy, 'skills', 'my-custom-skill', 'SKILL.md');
+  mkdirSync(path.dirname(custom), { recursive: true });
+  writeFileSync(custom, '# mine\n');
+
+  const dropped = run(['--uninstall', '--tool', 'workbuddy'], dirs);
+  assert.equal(dropped.status, 0, dropped.stderr);
+  assert.equal(existsSync(skillFile(dirs.workbuddy, 'aol-db')), false);
+  assert.equal(readFileSync(custom, 'utf8'), '# mine\n');
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol-db')), true);
+  const launcher = path.join(dirs.bin, process.platform === 'win32' ? 'aol-db.cmd' : 'aol-db');
+  assert.equal(existsSync(launcher), true);
+});
+
+test('dsh host root defaults to the home .dsh directory', async () => {
+  const { hostRoot } = await import('./install.mjs');
+  const home = path.join(homedir(), '.dsh');
+  assert.equal(hostRoot('dsh', {}), home);
+  assert.equal(hostRoot('dsh', { DSH_HOME: '   ' }), home);
+  assert.equal(hostRoot('dsh', { DSH_HOME: '/tmp/dsh-root' }), '/tmp/dsh-root');
+});
+
+test('--tool dsh and --tool deepseek-harness install the dsh host once', () => {
+  const dirs = layout();
+  const result = run(['--tool', 'dsh', '--tool', 'deepseek-harness'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  for (const name of SKILLS) {
+    assert.equal(existsSync(skillFile(dirs.dsh, name)), true, name);
+  }
+  const hits = result.stdout.split('\n').filter((line) => line.includes('已安装技能到'));
+  assert.equal(hits.length, 1);
+  assert.match(hits[0], /[/\\]dsh[/\\]skills$/);
+  assert.equal(existsSync(dirs.claude), false);
+  assert.equal(existsSync(dirs.hermes), false);
+  assert.equal(existsSync(dirs.cursor), false);
+  assert.equal(existsSync(dirs.workbuddy), false);
+  for (const cmd of ['aol-validate', 'aol-db', 'aol-eq']) {
+    const file = path.join(dirs.bin, process.platform === 'win32' ? `${cmd}.cmd` : cmd);
+    assert.match(readFileSync(file, 'utf8'), /managed-by: ontology-skills-installer/);
+  }
+});
+
+test('--tool deepseek is an unknown host and exits 2', () => {
+  const dirs = layout();
+  const result = run(['--tool', 'deepseek'], dirs);
+  assert.equal(result.status, 2, result.stderr);
+  assert.equal(existsSync(dirs.dsh), false);
+});
+
+test('--tool claude --tool hermes --tool cursor --tool workbuddy --tool dsh installs all five hosts', () => {
+  const dirs = layout();
+  const result = run(
+    ['--tool', 'claude', '--tool', 'hermes', '--tool', 'cursor', '--tool', 'workbuddy', '--tool', 'dsh'],
+    dirs,
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol-db')), true);
+  assert.equal(existsSync(skillFile(dirs.hermes, 'aol-db')), true);
+  assert.equal(existsSync(skillFile(dirs.cursor, 'aol-db')), true);
+  assert.equal(existsSync(skillFile(dirs.workbuddy, 'aol-db')), true);
+  assert.equal(existsSync(skillFile(dirs.dsh, 'aol-db')), true);
+});
+
+test('autodetect installs dsh when only its root exists', () => {
+  const dirs = layout();
+  mkdirSync(dirs.dsh);
+  const result = run([], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(skillFile(dirs.dsh, 'aol-creator')), true);
+  assert.equal(existsSync(dirs.claude), false);
+  assert.equal(existsSync(dirs.hermes), false);
+  assert.equal(existsSync(dirs.cursor), false);
+  assert.equal(existsSync(dirs.workbuddy), false);
+});
+
+test('dsh install and uninstall leave its other directories alone', () => {
+  const dirs = layout();
+  const profile = path.join(dirs.dsh, 'profiles', 'x');
+  const storage = path.join(dirs.dsh, 'storages', 'x');
+  const foreign = path.join(dirs.dsh, 'skills', 'impeccable', 'SKILL.md');
+  for (const file of [profile, storage, foreign]) {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, 'keep\n');
+  }
+  assert.equal(run(['--tool', 'dsh'], dirs).status, 0);
+  assert.equal(readFileSync(profile, 'utf8'), 'keep\n');
+  assert.equal(readFileSync(storage, 'utf8'), 'keep\n');
+  assert.equal(readFileSync(foreign, 'utf8'), 'keep\n');
+  assert.equal(existsSync(skillFile(dirs.dsh, 'aol-db')), true);
+
+  const dropped = run(['--uninstall', '--tool', 'dsh'], dirs);
+  assert.equal(dropped.status, 0, dropped.stderr);
+  assert.equal(existsSync(skillFile(dirs.dsh, 'aol-db')), false);
+  assert.equal(readFileSync(profile, 'utf8'), 'keep\n');
+  assert.equal(readFileSync(storage, 'utf8'), 'keep\n');
+  assert.equal(readFileSync(foreign, 'utf8'), 'keep\n');
+});
+
+test('uninstalling dsh keeps launchers while another host still has skills', () => {
+  const dirs = layout();
+  assert.equal(run(['--tool', 'claudecode', '--tool', 'dsh'], dirs).status, 0);
+  const custom = path.join(dirs.dsh, 'skills', 'my-custom-skill', 'SKILL.md');
+  mkdirSync(path.dirname(custom), { recursive: true });
+  writeFileSync(custom, '# mine\n');
+
+  const dropped = run(['--uninstall', '--tool', 'dsh'], dirs);
+  assert.equal(dropped.status, 0, dropped.stderr);
+  assert.equal(existsSync(skillFile(dirs.dsh, 'aol-db')), false);
+  assert.equal(readFileSync(custom, 'utf8'), '# mine\n');
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol-db')), true);
+  const launcher = path.join(dirs.bin, process.platform === 'win32' ? 'aol-db.cmd' : 'aol-db');
+  assert.equal(existsSync(launcher), true);
+});
+
+test('renderCheckoutPointerFile keeps a path with spaces on its own line', async () => {
+  const { renderCheckoutPointerFile } = await import('./install.mjs');
+  const text = renderCheckoutPointerFile('/tmp/my repo');
+  assert.equal(text, '# managed-by: ontology-skills-installer\n/tmp/my repo\n');
+});
+
+test('install writes .ontology-checkout on every selected host', () => {
+  const dirs = layout();
+  const result = run(
+    ['--tool', 'claude', '--tool', 'hermes', '--tool', 'cursor', '--tool', 'workbuddy', '--tool', 'dsh'],
+    dirs,
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const expected = `# managed-by: ontology-skills-installer\n${ROOT}\n`;
+  for (const host of [dirs.claude, dirs.hermes, dirs.cursor, dirs.workbuddy, dirs.dsh]) {
+    assert.equal(readFileSync(path.join(host, '.ontology-checkout'), 'utf8'), expected);
+  }
+  assert.equal(
+    readFileSync(path.join(dirs.claude, 'skills', 'aol-creator', '.ontology-checkout'), 'utf8').trim(),
+    ROOT,
+  );
+});
+
+test('install replaces a managed .ontology-checkout with this checkout', () => {
+  const dirs = layout();
+  mkdirSync(dirs.workbuddy);
+  const pointer = path.join(dirs.workbuddy, '.ontology-checkout');
+  writeFileSync(pointer, '# managed-by: ontology-skills-installer\n/old/checkout\n');
+  const result = run(['--tool', 'workbuddy'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(pointer, 'utf8'), `# managed-by: ontology-skills-installer\n${ROOT}\n`);
+});
+
+test('--no-skills does not write or remove .ontology-checkout', () => {
+  const dirs = layout();
+  mkdirSync(dirs.dsh);
+  const pointer = path.join(dirs.dsh, '.ontology-checkout');
+  writeFileSync(pointer, '# managed-by: ontology-skills-installer\n/old/checkout\n');
+  const result = run(['--no-skills'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(pointer, 'utf8'), '# managed-by: ontology-skills-installer\n/old/checkout\n');
+  assert.equal(existsSync(dirs.bin), false);
+});
+
+test('no detected host does not create .ontology-checkout', () => {
+  const dirs = layout();
+  const result = run([], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  for (const host of [dirs.claude, dirs.hermes, dirs.cursor, dirs.workbuddy, dirs.dsh]) {
+    assert.equal(existsSync(path.join(host, '.ontology-checkout')), false);
+  }
+});
+
+test('a foreign .ontology-checkout is kept unless --force is set', () => {
+  const dirs = layout();
+  mkdirSync(dirs.dsh);
+  const pointer = path.join(dirs.dsh, '.ontology-checkout');
+  writeFileSync(pointer, 'user note\n');
+  const blocked = run(['--tool', 'dsh'], dirs);
+  assert.equal(blocked.status, 1);
+  assert.equal(readFileSync(pointer, 'utf8'), 'user note\n');
+  assert.equal(existsSync(skillFile(dirs.dsh, 'aol-db')), false);
+  assert.equal(existsSync(dirs.bin), false);
+  assert.match(blocked.stderr, /--force/);
+  assert.equal(blocked.stderr.includes(pointer), true);
+
+  const forced = run(['--tool', 'dsh', '--force'], dirs);
+  assert.equal(forced.status, 0, forced.stderr);
+  assert.equal(readFileSync(pointer, 'utf8'), `# managed-by: ontology-skills-installer\n${ROOT}\n`);
+  assert.equal(existsSync(skillFile(dirs.dsh, 'aol-guide')), true);
+});
+
+test('foreign pointers block every selected host', () => {
+  const dirs = layout();
+  mkdirSync(dirs.claude);
+  mkdirSync(dirs.dsh);
+  const claudePointer = path.join(dirs.claude, '.ontology-checkout');
+  const dshPointer = path.join(dirs.dsh, '.ontology-checkout');
+  writeFileSync(claudePointer, 'mine\n');
+  writeFileSync(dshPointer, 'also mine\n');
+  const blocked = run(['--tool', 'claudecode', '--tool', 'dsh', '--tool', 'workbuddy'], dirs);
+  assert.equal(blocked.status, 1);
+  assert.equal(readFileSync(claudePointer, 'utf8'), 'mine\n');
+  assert.equal(readFileSync(dshPointer, 'utf8'), 'also mine\n');
+  assert.equal(blocked.stderr.includes(claudePointer), true);
+  assert.equal(blocked.stderr.includes(dshPointer), true);
+  assert.equal(existsSync(dirs.workbuddy), false);
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol-db')), false);
+  assert.equal(existsSync(skillFile(dirs.dsh, 'aol-db')), false);
+  assert.equal(existsSync(dirs.bin), false);
+});
+
+test('uninstall removes only the managed pointer of the targeted host', () => {
+  const dirs = layout();
+  assert.equal(run(['--tool', 'workbuddy', '--tool', 'dsh'], dirs).status, 0);
+  const workbuddy = path.join(dirs.workbuddy, '.ontology-checkout');
+  const dsh = path.join(dirs.dsh, '.ontology-checkout');
+  const dropped = run(['--uninstall', '--tool', 'dsh'], dirs);
+  assert.equal(dropped.status, 0, dropped.stderr);
+  assert.equal(existsSync(dsh), false);
+  assert.equal(existsSync(workbuddy), true);
+  assert.equal(existsSync(skillFile(dirs.workbuddy, 'aol-db')), true);
+  const launcher = path.join(dirs.bin, process.platform === 'win32' ? 'aol-db.cmd' : 'aol-db');
+  assert.equal(existsSync(launcher), true);
+});
+
+test('uninstall leaves a foreign .ontology-checkout in place', () => {
+  const dirs = layout();
+  mkdirSync(dirs.dsh);
+  const pointer = path.join(dirs.dsh, '.ontology-checkout');
+  writeFileSync(pointer, 'user note\n');
+  const dropped = run(['--uninstall', '--tool', 'dsh'], dirs);
+  assert.equal(dropped.status, 0, dropped.stderr);
+  assert.equal(readFileSync(pointer, 'utf8'), 'user note\n');
+});
+
+test('aol-guide reads the host pointer from the skill directory', () => {
+  const text = readFileSync(path.join(ROOT, 'skills', 'aol-guide', 'SKILL.md'), 'utf8');
+  assert.match(text, /不要从当前工作目录猜这些文件/);
+  assert.match(text, /当前工作目录同时有 `skills\/aol-creator\/SKILL\.md` 和 `scripts\/install\.mjs`/);
+  assert.match(text, /本技能目录往上两级的 `\.ontology-checkout`/);
+  assert.match(text, /跳过空行和去掉首尾空白（含回车）后以 `#` 开头的行/);
+  assert.match(text, /剩下的第一行去掉首尾空白（含回车），整行当作路径/);
+  assert.match(text, /该行必须是绝对路径/);
+  assert.match(
+    text,
+    /`<路径>\/skills\/aol-creator\/SKILL\.md` 和 `<路径>\/scripts\/install\.mjs` 都必须存在/,
+  );
+  assert.match(text, /失败原因只写实际发生的一种：文件不存在、文件读不到、路径不是绝对路径、路径下缺少那两个文件/);
+  assert.match(text, /列出案例之前，先按「仓库」一节确定仓库根/);
+  assert.match(text, /使用选案时确定的仓库根/);
+  assert.match(text, /打开 OntoRaison 仓库根目录后再开始/);
+  assert.doesNotMatch(text, /只在 OntoRaison 仓库根目录工作/);
+});
+
+test('aol-editor delegates model edits to aol-creator', () => {
+  const editor = readFileSync(path.join(ROOT, 'skills', 'aol-editor', 'SKILL.md'), 'utf8');
+  const creator = readFileSync(path.join(ROOT, 'skills', 'aol-creator', 'SKILL.md'), 'utf8');
+  assert.match(editor, /aol-creator`? §2\.1/);
+  assert.doesNotMatch(editor, /保存编辑基线/);
+  assert.match(creator, /### 2\.1 编辑模式/);
+  assert.match(creator, /默认只存草稿/);
+  assert.match(creator, /#### 7\.7\.5 保存草稿与发布/);
+  assert.match(creator, /\/ontologies\/\$ID\/draft/);
+});
+
+test('aol-editor resolves its checkout once before starting', () => {
+  const editor = readFileSync(path.join(ROOT, 'skills', 'aol-editor', 'SKILL.md'), 'utf8');
+  assert.match(editor, /\.ontology-checkout/);
+  assert.match(editor, /WorkBuddy 的宿主根是/);
+  assert.match(editor, /45 秒/);
+  assert.doesNotMatch(editor, /最长 90 秒/);
+  assert.doesNotMatch(editor, /focus=<ClassName>/);
+  assert.doesNotMatch(editor, /npx aol-validate <file>/);
+});
+
+test('hostRoot reads the registry root for every added host', async () => {
+  const { hostRoot } = await import('./install.mjs');
+  const cases = [
+    ['agents', 'AGENTS_HOME', '.agents'],
+    ['gemini', 'GEMINI_HOME', '.gemini'],
+    ['copilot', 'COPILOT_HOME', '.copilot'],
+    ['trae', 'TRAE_HOME', '.trae'],
+    ['trae-cn', 'TRAE_CN_HOME', '.trae-cn'],
+    ['qwenwork', 'QWENWORK_HOME', '.qwenworkcn'],
+    ['qwenwork-intl', 'QWENWORK_INTL_HOME', '.qwenwork'],
+  ];
+  for (const [id, envVar, root] of cases) {
+    assert.equal(hostRoot(id, {}), path.join(homedir(), root), id);
+    assert.equal(hostRoot(id, { [envVar]: '   ' }), path.join(homedir(), root), id);
+    assert.equal(hostRoot(id, { [envVar]: `/tmp/${id}` }), `/tmp/${id}`, id);
+  }
+});
+
+test('--tool aliases install each added host once', () => {
+  const pairs = [
+    [['agents', 'agent-skills', 'codex', 'codex-cli'], 'agents'],
+    [['gemini', 'gemini-cli'], 'gemini'],
+    [['copilot', 'github-copilot'], 'copilot'],
+    [['trae'], 'trae'],
+    [['trae-cn', 'traecn'], 'traeCn'],
+    [['qwenwork', 'qwenworkcn'], 'qwenwork'],
+    [['qwenwork-intl', 'qwenwork-global'], 'qwenworkIntl'],
+  ];
+  for (const [aliases, key] of pairs) {
+    const dirs = layout();
+    const args = aliases.flatMap((alias) => ['--tool', alias]);
+    const result = run(args, dirs);
+    assert.equal(result.status, 0, `${aliases.join('/')}: ${result.stderr}`);
+    for (const name of SKILLS) {
+      assert.equal(existsSync(skillFile(dirs[key], name)), true, `${aliases[0]}/${name}`);
+    }
+    const hits = result.stdout.split('\n').filter((line) => line.includes('已安装技能到'));
+    assert.equal(hits.length, 1, aliases.join('/'));
+    assert.equal(existsSync(skillFile(dirs.claude, 'aol-db')), false);
+  }
+});
+
+test('autodetect installs agents when only its root exists', () => {
+  const dirs = layout();
+  mkdirSync(dirs.agents);
+  const result = run([], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(skillFile(dirs.agents, 'aol-creator')), true);
+  assert.equal(existsSync(skillFile(dirs.dsh, 'aol-creator')), false);
+  assert.equal(existsSync(skillFile(dirs.gemini, 'aol-creator')), false);
+});
+
+test('autodetect skips agents when dsh or gemini is also present', () => {
+  for (const key of ['dsh', 'gemini']) {
+    const dirs = layout();
+    mkdirSync(dirs.agents);
+    mkdirSync(dirs[key]);
+    const result = run([], dirs);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(existsSync(skillFile(dirs[key], 'aol-creator')), true, key);
+    assert.equal(existsSync(skillFile(dirs.agents, 'aol-creator')), false, key);
+  }
+});
+
+test('an explicit --tool agents installs even when a shared host is present', () => {
+  const dirs = layout();
+  mkdirSync(dirs.dsh);
+  const result = run(['--tool', 'agents'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(skillFile(dirs.agents, 'aol-db')), true);
+  assert.equal(existsSync(skillFile(dirs.dsh, 'aol-db')), false);
+});
+
+test('autodetect installs trae, trae-cn and the qwenwork hosts', () => {
+  const dirs = layout();
+  for (const key of ['trae', 'traeCn', 'qwenwork', 'qwenworkIntl']) mkdirSync(dirs[key]);
+  const result = run([], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  for (const key of ['trae', 'traeCn', 'qwenwork', 'qwenworkIntl']) {
+    assert.equal(existsSync(skillFile(dirs[key], 'aol-db')), true, key);
+  }
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol-db')), false);
+});
+
+function nodeFloor(file) {
+  const text = readFileSync(path.join(ROOT, file), 'utf8');
+  const shell = text.match(/^REQUIRED_NODE="(\d+\.\d+)"/m);
+  if (shell) return shell[1];
+  const major = text.match(/^set "REQUIRED_MAJOR=(\d+)"/m);
+  const minor = text.match(/^set "REQUIRED_MINOR=(\d+)"/m);
+  if (major && minor) return `${major[1]}.${minor[1]}`;
+  throw new Error(`no Node floor in ${file}`);
+}
+
+test('every gate accepts the documented Node floor and the required dependencies accept it too', () => {
+  const files = ['install.sh', 'start.sh', 'install.bat', 'start.bat'];
+  const floors = files.map(nodeFloor);
+  assert.deepEqual(
+    floors,
+    files.map(() => floors[0]),
+    `Node floor drift between ${files.join(', ')}: ${floors.join(', ')}`,
+  );
+
+  const floor = `${floors[0]}.0`;
+  const lock = JSON.parse(readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8'));
+  const offenders = Object.entries(lock.packages)
+    // Optional dependencies are installed even when their engines reject the runtime
+    // and npm does not warn about them, so they do not constrain the gate.
+    .filter(([key, pkg]) => key && !pkg.optional && pkg.engines?.node)
+    .filter(([, pkg]) => !satisfies(floor, pkg.engines.node, { includePrerelease: true }))
+    .map(([key, pkg]) => `${key}@${pkg.version} requires node ${pkg.engines.node}`);
+
+  assert.deepEqual(
+    offenders,
+    [],
+    `Node ${floor} passes the install gate but npm warns EBADENGINE for:\n${offenders.join('\n')}`,
+  );
+});

@@ -1,0 +1,15 @@
+# B6: source path does not resolve within datasources
+binding: test.b6
+boundOntology: test.binding
+boundOntologyVersion: 1.0.0
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+
+classBindings:
+  Person:
+    source: testdb.tables.nonexistent_table    # table does not exist
+    mappings:
+      name: name

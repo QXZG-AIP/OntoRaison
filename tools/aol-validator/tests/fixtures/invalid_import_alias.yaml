@@ -1,0 +1,11 @@
+# Invalid: duplicate import alias
+ontology: test.invalid
+
+imports:
+  - module: ext.module1
+    alias: SAME
+  - module: ext.module2
+    alias: SAME
+
+classes:
+  Thing: {}

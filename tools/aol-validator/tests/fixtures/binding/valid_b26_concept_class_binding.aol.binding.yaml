@@ -1,0 +1,22 @@
+# Legal: concept class (instantiable: false, non-abstract) may appear in
+# classBindings for query-only binding — zero B3/B26 errors expected.
+binding: test.b26.concept
+boundOntology: test.b26
+boundOntologyVersion: 1.0.0
+
+datasources:
+  db:
+    type: rdbms
+    connection: db
+    tables:
+      concept:
+        keys: { primary: [id] }
+        columns:
+          id: { type: string }
+
+classBindings:
+  ConceptClass:
+    source: db.tables.concept
+    keys: { primary: [id] }
+    mappings:
+      id: id

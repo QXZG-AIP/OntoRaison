@@ -1,0 +1,52 @@
+{
+  "ontology": "<模块名>",
+  "version": "<1.0.0>",
+  "displayName": "<本体显示名>",
+  "imports": [
+    "<模块名>",
+    { "module": "<模块名>", "version": ">=1.0.0", "alias": "<前缀>", "url": "<位置>" }
+  ],
+  "classes": {
+    "<UpperCamelCase>": {
+      "displayName": "<类显示名>",
+      "description": "<类描述>",
+      "properties": {
+        "<propName>": { "type": "<数据类型>", "required": true }
+      },
+      "functions": {
+        "<functionName>": {
+          "displayName": "<函数显示名>",
+          "description": "<函数描述>",
+          "definition": "# 功能定义说明\n<functionSignature>"
+        }
+      }
+    }
+  },
+  "relationships": {
+    "<lowerCamelCase>": {
+      "from": "<类名>",
+      "to": "<类名>",
+      "cardinality": "many-to-many",
+      "displayName": "<关系显示名>",
+      "description": "<关系描述>"
+    }
+  },
+  "metrics": {
+    "<metricName>": {
+      "displayName": "<指标显示名>",
+      "description": "<指标描述>",
+      "facts": ["<事实类名>"],
+      "dimensions": ["<类名>", "<类名>.<属性名>"],
+      "derivedFrom": ["<基础指标名>"],
+      "guidance": "# 计算指南\n## 回答什么问题\n## 计算方法\n## 分析维度\n## 约束或注意事项\n## 例子",
+      "judgedBy": ["<标准名>"]
+    }
+  },
+  "standards": {
+    "<standardName>": {
+      "displayName": "<标准显示名>",
+      "description": "<标准描述>",
+      "definition": "# 评判规则\n## 适用范围\n## 分档\n## 边界与例外\n## 例子"
+    }
+  }
+}

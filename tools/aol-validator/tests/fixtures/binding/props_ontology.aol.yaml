@@ -1,0 +1,28 @@
+# 边属性绑定规则（B28–B33）专用本体夹具
+ontology: test.props
+version: 1.0.0
+
+classes:
+  Employee:
+    properties:
+      employeeId: { type: string, required: true }
+      name: { type: string }
+  Organization:
+    properties:
+      orgId: { type: string, required: true }
+      name: { type: string }
+
+relationships:
+  worksFor:
+    from: Employee
+    to: Organization
+    cardinality: many-to-one
+    properties:
+      since: { type: date }
+      role: { type: string, required: true }
+  manages:
+    from: Employee
+    to: Employee
+    cardinality: many-to-many
+    properties:
+      since: { type: date }

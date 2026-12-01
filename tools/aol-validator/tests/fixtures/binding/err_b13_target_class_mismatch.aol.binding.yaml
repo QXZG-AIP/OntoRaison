@@ -1,0 +1,29 @@
+# B13: target.class does not match relationship to
+binding: test.errb13
+boundOntology: test.binding
+boundOntologyVersion: 1.0.0
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+    tables:
+      employees: {}
+
+classBindings:
+  Employee:
+    source: testdb.tables.employees
+    mappings:
+      employeeId: employee_id
+
+relationshipBindings:
+  worksFor:
+    source:
+      class: Employee
+      datasource: testdb.tables.employees
+      keys: [employee_id]
+      joinOn: [org_id]
+    target:
+      class: Person
+      datasource: testdb.tables.employees
+      keys: [employee_id]

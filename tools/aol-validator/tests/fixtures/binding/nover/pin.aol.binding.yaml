@@ -1,0 +1,14 @@
+binding: test.nover.pg
+boundOntology: test.nover
+boundOntologyVersion: 1.0.0
+
+datasources:
+  db:
+    type: rdbms
+    connection: db
+
+classBindings:
+  Thing:
+    source: db.tables.t
+    mappings:
+      name: name
