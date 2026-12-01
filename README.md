@@ -34,38 +34,12 @@
 
 ## 使用步骤
 
-<table width="100%">
-  <tr><th width="60%">步骤</th><th width="40%">操作视频</th></tr>
-  <tr>
-    <td width="60%" valign="middle">
-      <strong>1. 安装 OntoRaison</strong>
-      <p>将下方的<a href="#安装提示词">安装提示词</a>发给 AI 助手。</p>
-      <p>手动安装见 <a href="docs/DEVELOPMENT.md">开发者文档</a>。</p>
-    </td>
-    <td width="40%" align="center" valign="middle"><a href="Assets/demo-install.gif"><img src="Assets/demo-install.gif" alt="在 WorkBuddy 中使用 README 提示词安装 OntoRaison 和配套技能" width="220" /></a></td>
-  </tr>
-  <tr>
-    <td width="60%" valign="middle">
-      <strong>2. 建立本体</strong>
-      <p>用 <code>/aol-creator</code> 描述业务并生成草稿，在编辑器中校验后发布。</p>
-    </td>
-    <td width="40%" align="center" valign="middle"><a href="Assets/demo-ontology.gif"><img src="Assets/demo-ontology.gif" alt="在编辑器中校验并发布产线本体" width="220" /></a></td>
-  </tr>
-  <tr>
-    <td width="60%" valign="middle">
-      <strong>3. 连接数据源</strong>
-      <p>在编辑器中打开「数据源」，添加数据库连接并保存，再选择「测试连接」。</p>
-    </td>
-    <td width="40%" align="center" valign="middle"><a href="Assets/demo-datasource.gif"><img src="Assets/demo-datasource.gif" alt="添加 SQLite 示例数据源并测试连接" width="220" /></a></td>
-  </tr>
-  <tr>
-    <td width="60%" valign="middle">
-      <strong>4. 开始使用</strong>
-      <p>用 <code>/aol-analyzer</code> 提出业务问题，智能体会按本体定义的口径分析数据。</p>
-    </td>
-    <td width="40%" valign="middle"></td>
-  </tr>
-</table>
+| 步骤 | 演示与练习 |
+| :--- | :---: |
+| **1. 安装 OntoRaison**<br>将[下方提示词](#安装提示词)发给 AI 助手，或按[指引手动安装](docs/DEVELOPMENT.md)。 | [<img src="Assets/demo-install.gif" alt="在 WorkBuddy 中使用 README 提示词安装 OntoRaison 和配套技能" width="128" />](Assets/demo-install.gif) |
+| **2. 建立本体**<br>用 `/aol-creator` 描述业务并生成草稿，在编辑器中校验后发布。 | [<img src="Assets/demo-ontology.gif" alt="观看在编辑器中校验并发布产线本体的演示" width="128" />](Assets/demo-ontology.gif) |
+| **3. 连接数据源**<br>在编辑器的「数据源」中保存数据库连接，再选择「测试连接」。 | [<img src="Assets/demo-datasource.gif" alt="观看添加 SQLite 示例数据源并测试连接的演示" width="128" />](Assets/demo-datasource.gif) |
+| **4. 开始分析**<br>用 `/aol-analyzer` 提出业务问题，智能体会按本体定义的口径分析数据。 | [**体验电商渠道复盘 →**](#上手体验电商渠道复盘案例) |
 
 ### 安装提示词
 
@@ -73,7 +47,8 @@
 请帮我安装 OntoRaison 和配套技能。
 https://github.com/QXZG-AIP/OntoRaison
 
-请先阅读仓库根目录的 AGENTS.md，按说明安装。装好后，请先推荐我跟着案例走一遍，告诉我在新对话里发送【带我做案例】。
+请先阅读仓库根目录的 AGENTS.md，按说明安装。
+装好后，请先推荐我跟着案例走一遍，告诉我在新对话里发送【带我做案例】。
 ```
 
 ## 开源版能做什么
@@ -96,8 +71,6 @@ https://github.com/QXZG-AIP/OntoRaison
 ## 上手体验：电商渠道复盘案例
 
 在装好技能的智能体对话里说【带我做案例】，再选【电商渠道复盘】。向导会准备本地平台和只读 SQLite 练习库，先直接查订单回答一组复盘问题。接着你可以看公司怎么算业绩、打开工作区里的本体，再按同一组问题重算。看完对照，你可以沿商品、订单和渠道之间的关系自由探索数据，并且始终不偏离你在本体中定义好的业务口径。
-
-已有 SQLite 文件时，在本体编辑器的「数据源」里选择 SQLite，并填写 API 服务端 `data/datasources` 目录中的文件路径。
 
 想自己动手时，可以从[案例简报](examples/ecom-channel-review/brief/brief.md)开始，做完再看[带参考答案的手把手指南](examples/ecom-channel-review/guide.md)。
 
@@ -163,22 +136,10 @@ https://github.com/QXZG-AIP/OntoRaison
 - **共建，才能共享：** 本体不是一个人的事，全公司一起建、一起用。
 
 <p align="center">
-  <img src="Assets/edition-comparison.svg" alt="电商案例：本体定义买家、订单和商品的关系，业务事实实例化为张三、具体订单和蓝牙耳机" width="960" />
+  <img src="Assets/edition-comparison.svg" alt="电商案例：本体定义买家、订单和商品的关系，业务事实实例化为张三、具体订单和蓝牙耳机" width="720" />
 </p>
 
 **商业版：** 提供在线本体共享与版本管理、更准确的检索查询、企业级本体存储，以及更精确的智能化本体构建和更新服务。详情请访问 [qxzg-ai.com](https://qxzg-ai.com)。
-
-## 卸载 OntoRaison
-
-把下面的提示词复制给你的 AI 助手，或按[卸载指引](docs/UNINSTALL.md)自行操作。
-
-```text
-请帮我卸载当前 AI 助手的用户级 OntoRaison 技能。
-https://github.com/QXZG-AIP/OntoRaison
-
-请找到原来的 OntoRaison 安装目录，按仓库中的 docs/UNINSTALL.md 执行卸载。
-保留本地仓库、配置和本体数据，完成后告诉我卸载了哪些内容。
-```
 
 ## 开发与社区
 
