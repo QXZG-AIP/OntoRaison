@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "~/*": ["src/*"],
+      "@librechat/client": ["src/shims/librechat-client.tsx"],
+      "librechat-data-provider": ["src/shims/data-provider.ts"],
+      "@ontology/aol-validator/browser": ["../../tools/aol-validator/src/browser.ts"]
+    }
+  },
+  "include": ["src", "vitest.setup.ts"]
+}

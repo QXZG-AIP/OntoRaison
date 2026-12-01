@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 700" width="1280" height="700">
   <!--
-    OntoRatio —— Ontology Layer & Semantic Layer Architecture (English)
+    OntoRaison —— Ontology Layer & Semantic Layer Architecture (English)
     Mirror of ontology_semantic_architecture.svg (Chinese, default).
     Keep both SVG files in sync on every change.
   -->
@@ -54,7 +54,7 @@
   <rect width="1280" height="700" rx="20" fill="#FFFFFF"/>
   <rect x=".5" y=".5" width="1279" height="699" rx="19.5" fill="none" stroke="#E2E8F0"/>
 
-  <text x="640" y="43" text-anchor="middle" font-family="Inter,'PingFang SC','Noto Sans CJK SC',sans-serif" font-size="17" font-weight="800" letter-spacing="2" fill="url(#titleGrad)">ontoRatio</text>
+  <text x="640" y="43" text-anchor="middle" font-family="Inter,'PingFang SC','Noto Sans CJK SC',sans-serif" font-size="17" font-weight="800" letter-spacing="2" fill="url(#titleGrad)">OntoRaison</text>
   <text x="640" y="79" text-anchor="middle" font-family="Inter,'PingFang SC','Noto Sans CJK SC',sans-serif" font-size="26" font-weight="900" fill="#1D4E7E">Ontology Layer &amp; Semantic Layer Architecture</text>
   <text x="640" y="104" text-anchor="middle" font-family="Inter,'PingFang SC','Noto Sans CJK SC',sans-serif" font-size="14" fill="#3A7CBD">Mapping business forms to data structures and semantic definitions</text>
   <rect x="48" y="122" width="1184" height="2" rx="1" fill="url(#dividerGrad)"/>

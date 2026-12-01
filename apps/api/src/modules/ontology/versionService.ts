@@ -1,0 +1,114 @@
+import { randomBytes } from 'node:crypto';
+import type { OntologyProductGroup, OntologyVersionSource } from '@ontology/shared';
+import { StorageNotInitializedError, isUniqueViolation } from '../../storage/errors.js';
+import { getStore } from '../../storage/index.js';
+import type { Storage, VersionMetaRecord, VersionRecord } from '../../storage/ports.js';
+
+export type OntologyVersionListItem = {
+  versionNumber: number;
+  source: OntologyVersionSource;
+  createdAt: string;
+};
+
+export type OntologyVersionDetail = OntologyVersionListItem & {
+  content: string;
+  products: OntologyProductGroup[];
+  bindingSnapshot: {
+    bindingKey: string;
+    content: string;
+    sourceBindingId?: string;
+    sourceBindingRevision?: number;
+  } | null;
+};
+
+/** Replaces the old model-registry guard so the thrown message stays identical. */
+function requireStore(): Storage {
+  try {
+    return getStore();
+  } catch (error) {
+    if (error instanceof StorageNotInitializedError) {
+      throw new Error('OntologyVersion model is not registered.');
+    }
+    throw error;
+  }
+}
+
+function toListItem(doc: VersionMetaRecord): OntologyVersionListItem {
+  return {
+    versionNumber: doc.versionNumber,
+    source: doc.source,
+    createdAt: (doc.createdAt ?? new Date()).toISOString(),
+  };
+}
+
+function toDetail(doc: VersionRecord): OntologyVersionDetail {
+  return {
+    ...toListItem(doc),
+    content: doc.content,
+    products: Array.isArray(doc.products) ? doc.products : [],
+    bindingSnapshot: doc.bindingSnapshot ?? null,
+  };
+}
+
+export async function listOntologyVersions(ontologyId: string): Promise<{
+  versions: OntologyVersionListItem[];
+  head: OntologyVersionDetail | null;
+}> {
+  const store = requireStore();
+  const metas = await store.versions.listMeta(ontologyId);
+  const versions = metas.map(toListItem);
+  const head = metas.length > 0 ? await store.versions.head(ontologyId) : null;
+  return { versions, head: head ? toDetail(head) : null };
+}
+
+/** Latest snapshot only, so callers never load every version body. */
+export async function getHeadOntologyVersion(
+  ontologyId: string,
+): Promise<OntologyVersionDetail | null> {
+  const head = await requireStore().versions.head(ontologyId);
+  return head ? toDetail(head) : null;
+}
+
+export async function getOntologyVersion(
+  ontologyId: string,
+  versionNumber: number,
+): Promise<OntologyVersionDetail | null> {
+  const found = await requireStore().versions.get(ontologyId, versionNumber);
+  return found ? toDetail(found) : null;
+}
+
+export async function recordOntologyVersion(input: {
+  ontologyId: string;
+  content: string;
+  products: OntologyProductGroup[];
+  source?: OntologyVersionSource;
+  actorId?: string;
+  bindingSnapshot?: OntologyVersionDetail['bindingSnapshot'];
+  publishedVersion?: string;
+}): Promise<OntologyVersionDetail> {
+  const store = requireStore();
+  const maxAttempts = 3;
+  for (let attempt = 1; ; attempt += 1) {
+    const floor = await store.versions.maxVersionNumber(input.ontologyId);
+    const versionNumber = await store.sequence.allocate(input.ontologyId, floor);
+    try {
+      const created = await store.versions.append({
+        id: `ov_${randomBytes(8).toString('hex')}`,
+        ontologyId: input.ontologyId,
+        versionNumber,
+        publishedVersion: input.publishedVersion,
+        content: input.content,
+        products: input.products,
+        source: input.source ?? 'manual',
+        bindingSnapshot: input.bindingSnapshot ?? null,
+        createdBy: input.actorId,
+      });
+      return toDetail(created);
+    } catch (error) {
+      // (ontologyId, versionNumber) stays unique as a backstop if the counter ever lags.
+      if (!isUniqueViolation(error) || attempt >= maxAttempts) {
+        throw error;
+      }
+    }
+  }
+}

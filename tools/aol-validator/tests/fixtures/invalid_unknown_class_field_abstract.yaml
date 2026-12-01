@@ -1,0 +1,7 @@
+ontology: qxzg.test.schema.abstract
+version: 1.0.0
+classes:
+  Agent:
+    abstract: true
+    properties:
+      name: { type: string }

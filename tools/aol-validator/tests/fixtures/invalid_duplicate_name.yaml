@@ -1,0 +1,11 @@
+# Invalid: same name used as both class and relationship
+ontology: test.invalid
+
+classes:
+  worksFor:
+    description: This name is also used as a relationship
+
+relationships:
+  worksFor:
+    from: worksFor
+    to: worksFor

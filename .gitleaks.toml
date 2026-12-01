@@ -1,0 +1,9 @@
+title = "OntoRaison gitleaks config"
+
+# Deterministic placeholder credentials used by specs. They are not secrets.
+[[allowlists]]
+description = "Test fixtures with placeholder datasource credentials"
+paths = [
+  '''apps/api/src/modules/datasource/service\.spec\.ts''',
+  '''apps/api/vitest\.config\.ts''',
+]

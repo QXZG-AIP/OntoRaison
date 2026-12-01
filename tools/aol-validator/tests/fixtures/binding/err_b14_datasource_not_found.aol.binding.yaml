@@ -1,0 +1,29 @@
+# B14: relationship binding datasource path does not resolve
+binding: test.errb14
+boundOntology: test.binding
+boundOntologyVersion: 1.0.0
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+    tables:
+      employees: {}
+
+classBindings:
+  Employee:
+    source: testdb.tables.employees
+    mappings:
+      employeeId: employee_id
+
+relationshipBindings:
+  worksFor:
+    source:
+      class: Employee
+      datasource: testdb.tables.nonexistent_table
+      keys: [employee_id]
+      joinOn: [org_id]
+    target:
+      class: Organization
+      datasource: testdb.tables.employees
+      keys: [id]

@@ -1,0 +1,41 @@
+# B22 ERROR: relationship target named query does not project the joinOn column
+binding: test.b22q3
+boundOntology: test.binding
+boundOntologyVersion: 1.0.0
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+    tables:
+      employees:
+        keys: { primary: [employee_id] }
+        columns:
+          employee_id: { type: string }
+          org_id: { type: string }
+    queries:
+      orgs_q:
+        sql: SELECT org_code FROM organizations
+        keys: { primary: [org_code] }
+        columns:
+          org_code: { type: string }
+
+classBindings:
+  Employee:
+    source: testdb.tables.employees
+    keys: { primary: [employee_id] }
+    mappings:
+      employeeId: employee_id
+
+relationshipBindings:
+  worksFor:
+    source:
+      class: Employee
+      datasource: testdb.tables.employees
+      keys: [employee_id]
+      joinOn: [org_id]
+    target:
+      class: Organization
+      datasource: testdb.queries.orgs_q
+      keys: [org_code]
+      joinOn: [org_id]

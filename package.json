@@ -1,0 +1,51 @@
+{
+  "name": "ontology-platform",
+  "private": true,
+  "version": "0.3.0",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/QXZG-AIP/OntoRaison.git"
+  },
+  "bugs": {
+    "url": "https://github.com/QXZG-AIP/OntoRaison/issues"
+  },
+  "homepage": "https://github.com/QXZG-AIP/OntoRaison#readme",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w @ontology/api",
+    "dev:web": "npm run dev -w @ontology/web",
+    "build:api": "npm run build:shared && npm run build:validator && npm run build -w @ontology/api",
+    "build:shared": "npm run build -w @ontology/shared",
+    "build:validator": "npm run build -w @ontology/aol-validator",
+    "build:aol-db": "npm run build -w @ontology/aol-db",
+    "build:web": "npm run build:shared && npm run build -w @ontology/web",
+    "build": "npm run build:api && npm run build:web && npm run build:aol-db",
+    "test": "npm run test:api && npm run test:web && npm run test:validator && npm run test:shared && npm run test:aol-db && npm run test:install && npm run test:examples",
+    "test:api": "npm run build:shared && npm run build:validator && vitest run --config apps/api/vitest.config.ts",
+    "test:web": "vitest run --config apps/web/vitest.config.ts",
+    "test:validator": "vitest run --config tools/aol-validator/vitest.config.ts",
+    "test:shared": "vitest run --config packages/shared/vitest.config.ts",
+    "test:aol-db": "npm run build:shared && vitest run --config tools/aol-db/vitest.config.ts",
+    "test:install": "npm run build:shared && npm run build:validator && npm run build:aol-db && node --test scripts/install.test.mjs scripts/dev-ready.test.mjs skills/aol-creator/scripts/aol-eq.test.mjs",
+    "test:examples": "node --test examples/practice-database.test.mjs examples/assembly-line-sim/tests/dataset.test.mjs examples/assembly-line-sim/tests/sql.test.mjs examples/assembly-line-sim/tests/case.test.mjs examples/ecom-channel-review/tests/dataset.test.mjs examples/ecom-channel-review/tests/sql.test.mjs examples/ecom-channel-review/tests/case.test.mjs",
+    "install:skills": "node scripts/install.mjs",
+    "dev": "npm run dev:api"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "fflate": "^0.8.3",
+    "semver": "^7.8.6",
+    "vitest": "^3.2.7"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "esbuild@0.25.12": true
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "$comment": "R3 指标报表：数值 + 口径注记（guidance 出处 / 回退声明 / 偏差声明）+ judgedBy 分档解读（先核对标准的适用对象，不适用则不出等级）。",
+  "metric": "qxzg.production-line:throughput",
+  "binding": "qxzg.production-line.pg",
+  "dimensions": ["Line", "month(Cycle.starttime)"],
+  "rows": [
+    { "lineid": "L01", "month": "2026-09-01", "value": 2 }
+  ],
+  "provenance": {
+    "path": "guidance-fallback",
+    "reason": "facts 类 Cycle 无 classBindings 条目（V1）",
+    "guidance": "产量统计好品数（modeltype 为 GOOD 的 Cycle）；产线按其 PayPoint Station（hasStationPaypoint）汇总；时间口径：业务日历（日/周/月/季/年）用 Shift.shiftdate，自然时刻（含每小时）用 Cycle.starttime",
+    "deviations": ["月粒度属业务日历，guidance 要求用 Shift.shiftdate；Shift 类与 producedIn 关系在本绑定不可达 → 降级为自然月 Cycle.starttime（spec §4.3 偏差注记义务）"],
+    "explored": ["cycles(asset_id, starttime, modeltype) 来自 aol-db schema 探查"],
+    "fromBinding": ["lines←stations←assets JOIN 键来自 hasStationPaypoint/hasAssetPaypoint"]
+  },
+  "judgement": {
+    "standard": "attainmentGrade",
+    "perRow": [
+      { "lineid": "L01", "month": "2026-09-01", "grade": null, "reason": "不出等级：attainmentGrade 评判对象是班次粒度达成率（需目标产量），本行为（产线 × 自然月）聚合，不在适用对象内；如需分档先下钻到 Shift 粒度并联合目标产量" }
+    ]
+  },
+  "notes": [
+    "judgedBy 分档为文本解读，未进 SQL（spec §4.3）；分档前必须核对标准的适用对象，不适用则 grade = null 并注明原因",
+    "口径注记覆盖全部采用的口径：聚合表达式（GOOD/PayPoint）、时间口径偏差（Shift.shiftdate 不可达 → Cycle.starttime）、数据来源（探查/绑定）"
+  ]
+}

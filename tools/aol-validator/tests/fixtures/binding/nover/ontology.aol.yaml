@@ -1,0 +1,6 @@
+ontology: test.nover
+
+classes:
+  Thing:
+    properties:
+      name: { type: string }

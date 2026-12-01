@@ -1,0 +1,27 @@
+id: assembly-line-sim
+title: 装配车间
+summary: 2026 年 11 月 2 日至 13 日，哪些产线和班次没有完成计划产量？各差多少？
+intro: 你是装配厂的生产主管，要复盘 2026 年 11 月 2 日至 13 日的生产表现。库里有两条线的班次计划、工位产量、周期和停机记录。
+brief: examples/assembly-line-sim/brief/brief.md
+scenarios: examples/assembly-line-sim/brief/scenarios.md
+datasource: assembly-line-sim
+setup:
+  - description: 生成 SQLite 文件并登记数据源 assembly-line-sim
+    command: examples/assembly-line-sim/up.sh
+    windows: examples/assembly-line-sim/up.bat
+analysis:
+  questions:
+    - 2026 年 11 月 2 日至 13 日，哪些产线和班次没有完成计划产量？各差多少？
+    - 如果有未达标的班次，哪个工位最能解释产量缺口？它的平均节拍是多少？
+    - 该班次停机时间最长的是哪个工位？这能解释产量缺口吗？
+checklist:
+  reportCovers:
+    - 哪条线没有完成计划产量
+    - 哪个班次没有完成计划产量
+    - 产量损失来自哪个工位，以及数据如何说明该工位的问题
+    - 同一班次停机时间最长的工位及其与缺口的关系
+    - 平均节拍是否按分子和分母重新计算
+followUps:
+  - 这次复盘期间，两条产线各自的早班和晚班累计合格产量分别是多少？
+  - 有逐件加工记录的班次里，哪个班次超过目标节拍的工件占比最高？
+  - 哪些工位的早班和晚班平均节拍差得最多？

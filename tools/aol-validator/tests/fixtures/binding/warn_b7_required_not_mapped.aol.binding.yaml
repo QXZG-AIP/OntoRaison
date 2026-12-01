@@ -1,0 +1,21 @@
+# B7: required data property not listed in mappings
+binding: test.b7
+boundOntology: test.binding
+boundOntologyVersion: 1.0.0
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+    tables:
+      persons:
+        keys:
+          primary: [id]
+
+classBindings:
+  Person:
+    source: testdb.tables.persons
+    mappings:
+      age: age
+      email: email
+      # name is required but not mapped → B7 warning

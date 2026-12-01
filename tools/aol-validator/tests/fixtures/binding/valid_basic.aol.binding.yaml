@@ -1,0 +1,76 @@
+# Valid minimal binding file
+binding: test.binding.pg
+boundOntology: test.binding
+boundOntologyVersion: 1.0.0
+description: Valid basic binding for testing
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+    tables:
+      persons:
+        keys:
+          primary: [id]
+        columns:
+          id:
+            type: string
+          name:
+            type: string
+          age:
+            type: integer
+          email:
+            type: string
+      employees:
+        keys:
+          primary: [employee_id]
+        columns:
+          employee_id:
+            type: string
+          name:
+            type: string
+          age:
+            type: integer
+          salary:
+            type: number
+          department:
+            type: string
+    views:
+      active_employees:
+        keys:
+          primary: [employee_id]
+    queries:
+      employee_summary:
+        sql: SELECT employee_id, name, COUNT(*) AS cnt FROM employees GROUP BY employee_id, name
+        keys:
+          primary: [employee_id]
+        columns:
+          employee_id:
+            type: string
+          name:
+            type: string
+          cnt:
+            type: integer
+
+classBindings:
+  Person:
+    source: testdb.tables.persons
+    keys:
+      primary: [id]
+      display: name
+    mappings:
+      name: name
+      age: age
+      email: email
+
+  Employee:
+    source: testdb.tables.employees
+    keys:
+      primary: [employee_id]
+      display: name
+    mappings:
+      name: name
+      age: age
+      employeeId: employee_id
+      salary: salary
+      department: department

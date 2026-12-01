@@ -1,0 +1,16 @@
+# B4: mappings key is not a property of the target class
+binding: test.b4
+boundOntology: test.binding
+boundOntologyVersion: 1.0.0
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+
+classBindings:
+  Person:
+    source: testdb.tables.persons
+    mappings:
+      nonexistentProperty: some_column    # not a property of Person
+      name: name

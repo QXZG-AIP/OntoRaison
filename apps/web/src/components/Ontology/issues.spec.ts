@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import en from '../../locales/en/translation.json';
+import zh from '../../locales/zh-Hans/translation.json';
+import {
+  formatLocatedIssue,
+  localizeOntologyApiError,
+  localizeOntologyIssue,
+} from './issues';
+
+const localize = (key: string, options?: Record<string, string | number>): string =>
+  options ? `${key}:${JSON.stringify(options)}` : key;
+
+describe('localizeOntologyApiError', () => {
+  it('reports a duplicate ontology name as a name conflict', () => {
+    expect(
+      localizeOntologyApiError(
+        localize,
+        {
+          response: {
+            data: { code: 'CONFLICT', message: 'An ontology named “2” already exists.' },
+          },
+        },
+        'com_ui_ontology_create_error',
+      ),
+    ).toBe('com_ui_ontology_api_conflict_display_name:{"name":"2"}');
+  });
+
+  it('keeps slug conflicts on the slug message', () => {
+    expect(
+      localizeOntologyApiError(
+        localize,
+        {
+          response: {
+            data: { code: 'CONFLICT', message: 'Ontology slug “demo” already exists.' },
+          },
+        },
+        'com_ui_ontology_create_error',
+      ),
+    ).toBe('com_ui_ontology_api_conflict_slug:{"slug":"demo"}');
+  });
+});
+
+describe('localizeOntologyIssue', () => {
+  it('maps the duplicate name message outside the API error wrapper as well', () => {
+    expect(localizeOntologyIssue(localize, 'An ontology named “2” already exists.')).toBe(
+      'com_ui_ontology_api_conflict_display_name:{"name":"2"}',
+    );
+  });
+
+  it('maps AJV enum wording to a locale key', () => {
+    expect(localizeOntologyIssue(localize, 'must be equal to one of the allowed values')).toBe(
+      'com_ui_ontology_issue_schema_enum',
+    );
+  });
+
+  it('turns a REST schema path prefix into named identifier guidance', () => {
+    expect(
+      localizeOntologyIssue(
+        localize,
+        'classes: must match pattern "^[A-Za-z_][A-Za-z0-9_-]*$"',
+      ),
+    ).toBe(
+      'com_ui_ontology_issue_with_label:{"label":"com_ui_ontology_entity_class","detail":"com_ui_ontology_identifier_invalid"}',
+    );
+    expect(
+      localizeOntologyIssue(
+        localize,
+        'classes.Order.properties.code: must match pattern "^[A-Za-z_][A-Za-z0-9_-]*$"',
+      ),
+    ).toBe(
+      'com_ui_ontology_issue_with_target:{"label":"com_ui_ontology_entity_property","name":"Order.code","detail":"com_ui_ontology_identifier_invalid"}',
+    );
+  });
+
+  it('keeps the module-name rule for a prefixed ontology path', () => {
+    expect(
+      localizeOntologyIssue(
+        localize,
+        'ontology: must match pattern "^[A-Za-z_][A-Za-z0-9_.-]*$"',
+      ),
+    ).toBe(
+      'com_ui_ontology_issue_with_label:{"label":"com_ui_ontology_entity_ontology","detail":"com_ui_ontology_module_name_invalid"}',
+    );
+  });
+
+  it('maps aol-validator single-quoted metric fact messages', () => {
+    expect(
+      localizeOntologyIssue(
+        localize,
+        "Metric 'BadMetric' fact 'MissingClass' does not reference a declared class.",
+      ),
+    ).toBe(
+      'com_ui_ontology_issue_metric_fact_undefined:{"name":"BadMetric","ref":"MissingClass"}',
+    );
+  });
+});
+
+describe('formatLocatedIssue', () => {
+  it.each([['en', en, 'Choose'], ['zh', zh, '请选择']] as const)(
+    'keeps the exact field and allowed values in %s',
+    (_language, dict, action) => {
+      const translate = (key: string, params?: Record<string, string | number>) =>
+        ((dict as Record<string, string>)[key] ?? key).replace(/\{\{(\w+)\}\}/g,
+          (_, name: string) => String(params?.[name] ?? ''));
+      const message = formatLocatedIssue(translate, {
+        severity: 'error', targetKind: 'property', targetName: 'amount', ownerClass: 'Order',
+        message: 'must be equal to one of the allowed values', ruleId: 'SCHEMA',
+        diagnostic: {
+          path: ['classes', 'Order', 'properties', 'amount', 'type'],
+          keyword: 'enum', params: { actual: 'decimal', allowedValues: ['number', 'integer'] },
+        },
+      });
+      for (const part of ['classes.Order.properties.amount.type', 'decimal', 'number', 'integer', action]) {
+        expect(message).toContain(part);
+      }
+    },
+  );
+
+  it('shows a named property enum error in summaries', () => {
+    expect(
+      formatLocatedIssue(
+        localize,
+        {
+          severity: 'error',
+          targetKind: 'property',
+          targetName: 'name',
+          ownerClass: 'Device',
+          classTab: 'properties',
+          message: 'must be equal to one of the allowed values',
+        },
+        { includeTarget: true },
+      ),
+    ).toBe('com_ui_ontology_issue_schema_enum_property:{"name":"name"}');
+  });
+
+  it('keeps the short enum wording on the property row', () => {
+    expect(
+      formatLocatedIssue(
+        localize,
+        {
+          severity: 'error',
+          targetKind: 'property',
+          targetName: 'name',
+          ownerClass: 'Device',
+          classTab: 'properties',
+          message: 'must be equal to one of the allowed values',
+        },
+        { includeTarget: false },
+      ),
+    ).toBe('com_ui_ontology_issue_schema_enum');
+  });
+});

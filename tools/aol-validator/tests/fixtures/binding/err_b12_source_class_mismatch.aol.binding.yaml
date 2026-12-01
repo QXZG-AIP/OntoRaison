@@ -1,0 +1,31 @@
+# B12: source.class does not match relationship from
+binding: test.errb12
+boundOntology: test.binding
+boundOntologyVersion: 1.0.0
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+    tables:
+      persons:
+        keys:
+          primary: [id]
+
+classBindings:
+  Person:
+    source: testdb.tables.persons
+    mappings:
+      name: name
+
+relationshipBindings:
+  worksFor:
+    source:
+      class: Person
+      datasource: testdb.tables.persons
+      keys: [id]
+      joinOn: [org_id]
+    target:
+      class: Organization
+      datasource: testdb.tables.persons
+      keys: [id]

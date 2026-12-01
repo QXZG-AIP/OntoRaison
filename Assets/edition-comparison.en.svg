@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 472" width="1080" height="472" role="img" aria-labelledby="diagramTitle diagramDesc">
+  <title id="diagramTitle">E-commerce ontology and instances</title>
+  <desc id="diagramDesc">The ontology defines buyers placing orders and orders containing products. Alice places order 20240001, which contains wireless earbuds. The instance layer shows these three instances and their relationships.</desc>
+  <defs>
+    <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#64748B" flood-opacity=".08"/>
+    </filter>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M1 1 L7 4 L1 7 Z" fill="#6AAAD8"/>
+    </marker>
+    <style>
+      text{font-family:"Inter","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+      .edge{fill:none;stroke:none;stroke-width:2.3;marker-end:url(#arrow)}
+      .flow{fill:none;stroke:#6AAAD8;stroke-width:2.3;stroke-dasharray:7 5;animation:flow .9s linear infinite;pointer-events:none}
+      .ontology-boxes rect{animation:borderFlow 1.8s linear infinite}
+      .relation{font-size:14px;fill:#345271;text-anchor:middle}
+      .node{font-size:25px;font-weight:600;text-anchor:middle}
+      @keyframes flow{to{stroke-dashoffset:-12}}
+      @keyframes borderFlow{to{stroke-dashoffset:-14}}
+      @media(prefers-reduced-motion:reduce){.flow,.ontology-boxes rect{animation:none}}
+    </style>
+  </defs>
+  <rect width="1080" height="472" fill="#FFFFFF"/>
+  <rect x="27" y="14" width="1026" height="144" rx="15" fill="#F6FAFF" stroke="#DCE8F4" stroke-width="2"/>
+  <text x="54" y="42" font-size="14" font-weight="600" letter-spacing="2" fill="#345271">ONTOLOGY</text>
+  <g class="ontology-boxes" filter="url(#softShadow)" fill="#FFFFFF" stroke-width="2.5" stroke-dasharray="8 6">
+    <rect x="135" y="57" width="203" height="89" rx="12" stroke="#2B83B6"/>
+    <rect x="438" y="57" width="203" height="89" rx="12" stroke="#8B73B7"/>
+    <rect x="742" y="57" width="203" height="89" rx="12" stroke="#609B5C"/>
+  </g>
+  <text x="236.5" y="111" class="node" fill="#2B83B6">Buyer</text>
+  <text x="539.5" y="111" class="node" fill="#8B73B7">Order</text>
+  <text x="843.5" y="111" class="node" fill="#609B5C">Product</text>
+  <path class="edge" d="M344 102 H431"/>
+  <path class="edge" d="M648 102 H735"/>
+  <path class="flow" d="M344 102 H421"/>
+  <path class="flow" d="M648 102 H725"/>
+  <rect x="353" y="66" width="70" height="27" rx="13.5" fill="#DCECF8"/>
+  <rect x="657" y="66" width="70" height="27" rx="13.5" fill="#DCECF8"/>
+  <text x="388" y="85" class="relation">places</text>
+  <text x="692" y="85" class="relation">contains</text>
+
+  <path class="edge" d="M540 165 V209"/>
+  <path class="flow" d="M540 165 V199"/>
+  <text x="561" y="194" font-size="18" fill="#345271">Ontology guides fact extraction</text>
+  <text x="540" y="246" text-anchor="middle" font-size="23" fill="#262626">"<tspan fill="#2B83B6" font-weight="600">Alice</tspan><tspan> places </tspan><tspan fill="#8B73B7" font-weight="600">order #20240001</tspan><tspan>, which contains </tspan><tspan fill="#609B5C" font-weight="600">wireless earbuds</tspan><tspan>."</tspan></text>
+  <path class="edge" d="M540 264 V301"/>
+  <path class="flow" d="M540 264 V291"/>
+  <text x="561" y="288" font-size="18" fill="#345271">Facts become linked instances</text>
+
+  <rect x="27" y="307" width="1026" height="151" rx="15" fill="#FFFFFF" stroke="#D9DFE5" stroke-width="2"/>
+  <text x="54" y="336" font-size="14" font-weight="600" letter-spacing="2" fill="#345271">INSTANCES</text>
+  <g filter="url(#softShadow)" stroke-width="2.5">
+    <rect x="135" y="350" width="203" height="89" rx="12" fill="#F2F8FC" stroke="#2B83B6"/>
+    <rect x="438" y="350" width="203" height="89" rx="12" fill="#F7F4FB" stroke="#8B73B7"/>
+    <rect x="742" y="350" width="203" height="89" rx="12" fill="#F4F9F3" stroke="#609B5C"/>
+  </g>
+  <text x="236.5" y="404" class="node" fill="#262626">Alice</text>
+  <text x="539.5" y="404" class="node" fill="#262626">#20240001</text>
+  <text x="843.5" y="404" text-anchor="middle" font-size="22" font-weight="600" fill="#262626">Wireless earbuds</text>
+  <path class="edge" d="M344 395 H431"/>
+  <path class="edge" d="M648 395 H735"/>
+  <path class="flow" d="M344 395 H421"/>
+  <path class="flow" d="M648 395 H725"/>
+  <rect x="353" y="359" width="70" height="27" rx="13.5" fill="#DCECF8"/>
+  <rect x="657" y="359" width="70" height="27" rx="13.5" fill="#DCECF8"/>
+  <text x="388" y="378" class="relation">places</text>
+  <text x="692" y="378" class="relation">contains</text>
+</svg>

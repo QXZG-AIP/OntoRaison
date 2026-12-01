@@ -1,0 +1,8 @@
+# Invalid: type enum without values
+ontology: test.invalid
+
+classes:
+  Status:
+    properties:
+      state:
+        type: enum

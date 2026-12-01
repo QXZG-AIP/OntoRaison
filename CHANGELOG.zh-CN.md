@@ -1,0 +1,168 @@
+# 变更日志
+
+本仓库的所有重要变更都记录在此。
+格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
+
+English version: [CHANGELOG.md](CHANGELOG.md)
+
+## [Unreleased]
+
+### 新增
+
+- **GitHub 开源规范**：官方仓库为 [QXZG-AIP/OntoRaison](https://github.com/QXZG-AIP/OntoRaison)；补充 CONTRIBUTING、CODE_OF_CONDUCT、SECURITY、开源自检与依赖许可证文档，以及 GitHub Actions CI、Issue/PR 模板。
+- **支持 `aolVersion`**：本体文件可声明可选的 AOL 核心规范版本（严格 semver，advisory）。两份内置 schema 副本都接受该字段并校验格式，`@ontology/aol-validator` 把它暴露为 `AolDocument.aolVersion`，语言技能文档同步说明。该字段不进入本体 REST 元数据，不参与绑定与推理。
+- **工作区支持别名**：类和指标的别名（AOL v0.9）现在可查看、可编辑。侧边栏在名称下以标签显示别名，侧边栏搜索可命中别名，详情面板用标签输入框编辑（回车、逗号或失焦添加；退格或 ✕ 删除；自动去除空白和重复项）。别名清空时会删除 `aliases` 字段，因为 AOL 不接受 `aliases: []`；外部类和旧版指标文档下面板为只读。新建实体和指标的弹窗在基本信息里也有同样的别名输入框。
+
+### 变更
+
+- **技能启动改用宿主后台任务**：各技能统一按 `aol-editor` §0.2 的 `node "<仓库根>/scripts/dev.mjs" local` 命令启动，并交给宿主的受管后台任务执行；不再用 `Start-Process` / `nohup` 包装，也不依赖裸写 `start.bat`。启动后另起命令探活。
+- **本机回环地址与监听地址对齐**：`aol-db`、Vite `/api` 代理与技能回退地址改用 `http://127.0.0.1:<port>`，不再用 `localhost`。避免 Windows 把 `localhost` 先解析到 `::1`，而 API 只监听 IPv4 回环。
+- **编辑器技能启动路径收敛**：`aol-editor` 先按 `aol-guide` 的规则解析一次仓库根（当前目录或宿主根的 `.ontology-checkout`），再探测平台；禁止扫描磁盘、遍历各宿主技能目录或从 GitHub 查找仓库。已运行时直接打开页面，未运行才启动一次，健康检查改为 1 秒轮询、最多 45 秒；不再自动安装、构建或清缓存。
+- **编辑委托给 `aol-creator`**：`aol-editor` 对既有本体的模型改动改为加载 creator 的编辑模式，不再维护自己的基线、差异、写回与回读流程。草稿与发布写入、版本检查和回读由 creator 负责；editor 保留平台入口、对象定位、数据源管理与使用问答。
+- **草稿只写本地，服务端由显式保存触发**：编辑器不再每 800ms 自动 `PUT` 工作副本；未保存的 ontology、products 与 binding 草稿写入浏览器 `localStorage`。发布、Inspector 保存与 Ctrl+S 仍按原样写服务端。
+- **刷新与切换页面可恢复草稿**：切到聊天页、切到数据源、切换本体或整页刷新后，未保存草稿会从本地缓存恢复；如果远端 revision 也变了，弹出 `aol.yaml` / `binding.yaml` 差异，由用户选择远端或浏览器缓存版本。远端未变时静默恢复本地草稿。
+- **远端变化分流**：轮询同时比较 `revision` 与新增的 `bindingRevision`；本地无新编辑时静默应用远端，本地有编辑时只弹冲突窗，不再覆盖草稿。发布遇到 `409 REVISION_CONFLICT` 走同一弹窗，选本地时用最新 revision 只重试一次。
+- **布局与视口持久化**：按本体保存 `mode`、文本/绑定标签、视图/图层、当前 product 与指标层；按 `ontologyId + layer + product` 保存缩放平移；侧栏折叠状态持久化。节点坐标、侧栏宽度与 Inspector 宽度沿用现有 key。
+
+### 修复
+
+- **Docker 栈记录实际端口**：`start.sh docker` 现在写 `.dev.local.ports`，stop 时删除；未显式配置 API 地址时，`aol-db` 与技能也能跟随容器栈。
+- 修复切回聊天页或刷新后未保存修改丢失的问题。
+- 修复远端冲突只弹 toast、无法继续保存的问题。
+- 修复切换本体或文本/图形标签后画布视口被重置的问题。
+- 修复恢复浏览器草稿后发布会沿用旧绑定版本的问题：本体版本会高于已知远端版本递增，绑定 `boundOntologyVersion` 同步更新。
+- 冲突弹窗会先用编辑器格式归一化两侧本体再比较，纯格式差异不再显示为内容变更。
+
+## [0.3.0] - 2026-11-23
+
+第三个标记版本。每个产品视图都成为可编辑面；第二个可直接跑通的练习案例带上对照走查；一套宿主注册表驱动十二种智能体宿主的安装。编辑器有了自己的智能体技能，`aol-creator` 被调用时直接打开编辑器，本地栈也不再假定 3088 / 3091。
+
+### 新增
+
+- **`ecom-channel-review` 练习案例**：`examples/ecom-channel-review` 新增第二个打包案例——固定种子的电商数据集，重建 schema `ecom_sim`、灌数，并在平台上登记只读数据源 `ecom-channel-review`。`up.sh` / `up.bat` 在 `docker info` 成功时用 Docker `postgres:16`，否则用嵌入式 Postgres，监听 `127.0.0.1:55433`，并把本次引擎记入 `.engine` 供 `down.sh` / `down.bat` 使用；`ECOM_REVIEW_ENGINE=docker|embedded` 可强制指定。双语简报、场景与对照走查带参考答案；测试锁定故事：只有一个渠道未达标、退款率最高的渠道反而达标、缺口全部来自某个品类在月中开始的缺货、用下单毛额算销售额会掩盖缺口、表里现成的均价列不是结算客单价。两份 README 都对照了"没有本体"与"有本体"的答案。
+- **`aol-editor` 智能体技能**：OntoRaison 的使用与编辑入口。它回答平台是什么、怎么用，把用户带到正确的编辑器视图（`?ontology=`、`&focus=`、`?tab=datasources`），并且在用户明确授权、检查依赖并回读核验之后才修改已有本体、数据源与绑定。边界上把新本体交给 `aol-creator`、分析交给 `aol-analyzer`、只读查询交给 `aol-db`。`MANAGED_SKILLS` 现在共 8 个技能。
+- **宿主注册表**：`scripts/hosts.mjs` 成为每个宿主的用户级技能根目录的唯一事实来源，记录 id、别名、覆盖环境变量、重叠根目录与厂商文档地址。覆盖 `claudecode`、`hermes`、`cursor`、`workbuddy`、`dsh`、`agents`（Codex CLI，DSH 与 Gemini CLI 也读）、`gemini`、`copilot`、`trae`、`trae-cn`、`qwenwork` 与 `qwenwork-intl`。`--hosts-json` 输出整张表；自动检测遇到共享根目录时只装其中一个；`AGENTS.md` 要求仓库内智能体为表里没有的宿主追加一行。
+- **工作区首次引导**：空工作区提供练习案例、文件导入与从零创建三条入口。案例对话框读取 `examples/assembly-line-sim/case.yaml`，说明打开对话框不会启动练习库，并生成一段可复制的提示词，把案例交给已安装的技能。草稿现在会说明为什么还不能发布——本体 YAML 非法、绑定格式非法、绑定仍在加载，或没有可发布的改动——不再只是把按钮置灰。未选中本体时导入文件会新建本体并直接打开。
+- **产品视图可编辑**：视图是同一模型的过滤切片，因此与全图共用画布工具、选中检查器与键盘快捷键。视图打开时新建的实体自动加入该视图；成员关系跟随重命名，并在删除、撤销或导入导致实体消失时清理；选中已在视图中的目标不会再跳回全图。指标层只保留该视图自己的类，孤立的指标与标准节点不再堆在画布角落。应用 logo 作为 favicon、本体侧栏标题与折叠栏的小标记发布。
+- **画布工具与总览**：自动布局、适配与缩放收进画布右下角的紧凑工具簇；指标层与添加改为顶栏图标按钮，添加会展开 `+ 实体` / `+ 指标` / `+ 标准` 一行；右键菜单始终提供同样三项，点击外部或按 Escape 关闭。All Views 中用珊瑚色圆环标记已覆盖实体，横幅获得与单视图相同的控件，进入时清空实体选中，画布不再只读。
+- **自动布局质量**：布局按连线交叉数给候选排位，让不连通节点靠近主图，并留出间距使分支散开而不是折回；新增布局测试会比较选中结果与被淘汰的候选。
+- **工作区配色与可读性**：低饱和 Morandi 令牌表与 CSS 变量统一了画布、实体侧栏、发布按钮、状态徽标、表单、对话框、登录页与数据源页。侧栏名称保留更多宽度，英文后缀收缩，被截断的名称悬停显示全文。本体信息入口改为本体选择器旁的图标按钮。
+- **本地栈端口发现**：3088 或 3091 被占用时，`./start.sh` 从默认端口起最多向后扫描 60 个端口，把选定的 API / Web 端口写入 `.dev.local.ports`，并注入 `DEV_API_PORT` / `DEV_WEB_PORT`。API、Vite 代理、`aol-db` 与示例脚本都跟随这份文件，`./stop.sh` 会删除它。
+- **面向用户的文档**：双语 README、本体与实例的动画图、三段录屏走查（安装、本体、数据源）、可复制的 OntoRaison 安装提示词与智能体交接说明、宿主表、端口回退约定，以及"认知层"的定位说明。
+
+### 变更
+
+- `./install.sh` / `install.bat` 改为由 `scripts/hosts.mjs` 驱动，不再按宿主写分支。`--tool codex` 与 `--tool agents` 都装到 `~/.agents/skills`；`--tool traecn`、`--tool qwenworkcn`、`--tool qwenwork-global` 是对应宿主的别名；每个宿主的根目录可用表里的环境变量覆盖。非交互检测会给所有已存在的宿主目录安装技能，但当另一个读取同一目录的宿主也在时，跳过带 `overlaps` 的宿主。
+- `aol-creator` 升到 3.3.0：每次调用都会先拉起平台并在建模前打开编辑器页面，优先使用宿主自带的预览 / 标签页能力，其次用系统浏览器，最后才给可点击链接；API 与 Web 端口复用 `.dev.local.ports` 约定。
+- 全部 8 个技能的 `description` 改写为"是什么 / 何时用 / 不要用于"的结构——不加引号、不含冒号加空格、不含尖括号——流程文字移回技能正文。
+- 未设置显式 API 地址或 `API_GATEWAY_BASE_URL` 时，`aol-db` 先读 `.dev.local.ports` 的 API 端口，再回退到 `http://localhost:3088/api`，因此能跟随端口后移的平台。
+- 新建指标、标准、类与关系对话框使用本地化占位提示，不再预填内容。指标创建在引用的事实类缺失时回退到第一个实体类，完全没有实体类时报错。保存状态移入版本选择器并支持截断与悬停提示，侧栏的本体文字操作改为图标按钮。
+- Web 测试的 `jsdom` 由 `^30.1.3`（engines `^22.22.2 || ^24.15.0 || >=26.0.0`）降到 `^29.1.1`（engines `^20.19.0 || ^22.13.0 || >=24.0.0`），与安装脚本强制的 Node 门槛（`22.13`）一致；Node 22.13–22.21 / 24.0–24.14 上 `npm install` 不再对 `jsdom`、`@asamuzakjp/css-color`、`@asamuzakjp/dom-selector`、`w3c-xmlserializer` 报 `EBADENGINE`，web vitest 用例在 Node 22.13.0 与 24.14.1 上通过。
+- `scripts/install.test.mjs` 现在会在 `install.sh` / `start.sh` / `install.bat` / `start.bat` 声明的 Node 门槛不一致，或 `package-lock.json` 里非可选依赖的 `engines.node` 不接受该门槛时失败——门槛不能再放行 npm 会报警的 Node 版本。
+- `npm run test:examples` 覆盖两个练习案例，包括电商案例的数据集、SQL、环境、引擎、登记与案例测试。
+
+### 修复
+
+- 浮动提示在滚动与缩放时重新定位并保持跟锚点关联；点击即关闭，不再等失焦。搜索激活时禁用全部折叠，外部链接集中管理，折叠侧栏复用默认宽度。
+- 窄屏下画布工具栏保持单行可滚动并使用紧凑控件；纯图标文件与画布操作有悬停提示；数据源名称在中英文下统一。
+- Web 类型检查在测试与 `d3-force` 下通过：补齐 shim 与 hook 的导出类型，修正 mutation `onError` 签名、关系绑定面板的守卫与 `classNameFromSelection` 的联合类型处理。
+- Studio 模拟本体不再带有已废弃的 `subclassOf` 键。
+- 删除无人使用的产品缩略图生成链，并简化图的视觉模型与视图计数辅助函数。
+- `assembly-line-sim` 从 `.dev.local.ports` 读取后移的 API 端口，不再硬编码 3088。
+
+## [0.2.0] - 2026-11-19
+
+第二个标记版本。本体现在与随之上线的绑定内容一起发布；工作区在图旁直接编辑数据绑定；统一安装入口把整套技能驱动的工作流装到任意宿主——TypeScript AOL 校验器、只读数据源 CLI、虚拟 ABox 查询、分析技能，以及一个打包好的练习案例。
+
+### 新增
+
+- **AOL 校验器（`@ontology/aol-validator`）**：`ontology-specification` 仓库 Python aol-validator（包 0.1.0，AOL spec v0.9.0 / 数据绑定 v0.7.0）的 TypeScript 移植——内置 JSON Schema 2020-12 结构校验、42 条语义规则（19 条本体 `R*` + 23 条绑定 `B*`）、`aol-validate` CLI（`text` / `json` 输出）与库 API：路径版入口与 Python 工具对等，内存版（`validateContent` / `validatePairContent`）服务进程内使用、永不读写磁盘。与 Python 源为手动同步；规则清单与已知的消息文本级差异见 `tools/aol-validator/README.md`。
+- **数据源 CLI（`@ontology/aol-db`）**：`aol-db` 命令面（`connections`、`tables`、`views`、`schema`、`query`、`test`、`config set|list|show|delete`）、发请求前就拒绝写语句的只读门禁、服务端行数与超时上限及 `warning: RESULT_TRUNCATED` 告警、库 API（`createClient`），以及 `skills/aol-db` 智能体技能。
+- 数据源 API 新增四个端点：`GET /api/datasources/:id/tables`、`GET /api/datasources/:id/views`、`GET /api/datasources/:id/columns`、`POST /api/datasources/:id/query`。根 `npm test` / `npm run build` 带上 `@ontology/aol-db`。
+- **草稿与发布端点**：`PUT /api/ontologies/:id/draft`、`POST /api/ontologies/:id/publish`。发布会记录一个版本：`publishedVersion` 为本体版本，不可变的 `bindingSnapshot` 保存随版本一起上线的绑定内容（两种存储驱动都持久化该快照，SQLite 会就地迁移已有文件）。
+- **工作区数据绑定**（编辑器增强，分三批发布）：
+  - 截至 `d8d5cb6`：本体工作区可在图旁编辑数据绑定——按类的绑定编辑器、属性→列同步、绑定导入预览，以及重做的侧栏 / 检查器 / 选中栏。
+  - `d8d5cb6..2d21855`：类或关系的绑定来源可以是表、视图或命名查询；关系绑定可在图上编辑；本体侧栏可拖拽调宽，添加操作更简单。
+  - `2d21855..a5c1d60`：编辑器读取 AOL v0.9 的别名、关系属性，以及关系绑定的 bridge / props；关系属性对照实时列检查；类属性 YAML 写成块级多行；工作区可以更换绑定表，并在保存时清理无用绑定。结构校验仍走 `@ontology/aol-validator`。
+- **绑定写入校验**：每个映射列都与真实数据源（`listTableColumns`）核对——数据源/表/列不存在或类型族不匹配时拒绝保存，错误信息中的连接信息已脱敏。
+- 数据源连接支持可选 `schema`（PostgreSQL `search_path`）：API 返回、驱动使用，PostgreSQL 内省在未配置时走 `current_schemas(false)`，不再硬编码 `public`。
+- **Web 深链**：工作区按页面地址里的本体名直接打开，发布链接因此能落在刚发布的本体上。
+- **宿主仓库指针**：安装技能时在每个宿主根目录写入 `.ontology-checkout`，内容是本仓库的绝对路径。`aol-guide` 在业务项目里读取这份文件，用来找到 OntoRaison 仓库。
+- **统一安装入口**：`./install.sh` / `install.bat` 负责 Node `>= 22.13` 引导、`npm install`、`shared` / `aol-validator` / `aol-db` 构建和 `.env` 初始化。`--tool claudecode`（别名 `claude`）、`--tool hermes`、`--tool cursor`（别名 `cursor-agent`）、`--tool workbuddy` 与 `--tool dsh`（别名 `deepseek-harness`）把 `aol-creator`、`aol-analyzer`、`agent-ontology-language`、`aol-data-binding`、`aol-db`、`aol-virtual-abox` 装进对应用户技能目录，并在用户 bin 目录写入 `aol-validate`、`aol-db`、`aol-eq`。未传 `--tool` 时只给已经存在的 `~/.claude`、`~/.hermes`、`~/.cursor`、`~/.workbuddy` 或 `~/.dsh` 安装。Windows 上 Cursor 的技能目录是 `%USERPROFILE%\.cursor\skills`，WorkBuddy 的是 `%USERPROFILE%\.workbuddy\skills`，DeepSeek Harness 的是 `%USERPROFILE%\.dsh\skills`（`DSH_HOME` 会覆盖这个根目录）。`--uninstall` 只删除带安装器标记的技能和命令，一边宿主仍在使用时保留共享命令，并删除自己写入的 `.ontology-checkout`；不是它写入的指针会保留，除非加 `--force`。
+- **`assembly-line-sim` 练习包**：`examples/assembly-line-sim` 提供学习者简报、场景、固定种子的装配线数据集和一键练习库。`up.sh` / `up.bat` 在 `docker info` 成功时用 Docker `postgres:16`，否则用嵌入式 Postgres，重建 schema `assembly_sim`、灌入种子数据，并在平台上登记只读数据源 `assembly-line-sim`；`down.sh` / `down.bat` 停掉引擎、保留数据源。测试锁定故事本身——只有一条线、一个班次没完成计划产量，原因能从数据追到，另有一个干扰工位。
+- **`aol-guide` 智能体技能**：按打包案例带用户从零走一遍。它发现 `examples/*/case.yaml`，在用户同意后准备本地平台，再把简报交给 `aol-creator`、把分析问题交给 `aol-analyzer`。第一个案例是 `assembly-line-sim`。`MANAGED_SKILLS` 现在共 7 个技能。
+- **`aol-virtual-abox` 智能体技能（移植自 `ontology-specification`）**：不物化实例的虚拟 ABox / OBDA 式查询。完全跑在本仓上——本体与绑定来自本地文件或平台 REST（`GET /api/ontologies/:id`、`/:id/bindings`、版本的 `bindingSnapshot`），生成的 SQL 只读并经 `aol-db` 执行，结果行按三份模板解读为虚拟实例。SQL 配方（R1a–R3b）按本仓 CLI 重写：无参数绑定（`:name` / `%(name)s` / `?` 会原样发给数据库并以 `DRIVER_ERROR` 失败）、`LIMIT` 必须写进 SQL（`--limit` 只是截断）、JOIN 的每个投影列都要单独起别名（重名输出列随后端被改写或直接拒绝）。方言表去掉 SQLite，改为 PostgreSQL / MySQL / ClickHouse / SQL Server。`MANAGED_SKILLS` 现在共 5 个技能。
+- **`aol-analyzer` 智能体技能**：基于 AOL 本体与数据绑定的多步业务数据分析与下钻归因技能，编排 `agent-ontology-language`、`aol-virtual-abox` 与 `aol-db`。定义四阶段分析流程（本体语义对齐与轨道分流 → V1–V6 前置校验与 G1–G5 口径铁律 → Pattern A1–A4 多步虚拟 ABox 执行 → Markdown/JSON 结构化归因报告），同时支持显式顶层 `metrics`/`standards` 与无 `metrics` 本体的即席类聚合，内置不可加指标（如均值/比率）上卷重算守卫、多指标 CTE 防扇出膨胀，以及类级 `functions`/外部统计库（Track C）的调用边界交接。`MANAGED_SKILLS` 现在共 6 个技能。
+
+### 变更
+
+- `./start.sh` / `start.bat` 不再安装 Node、依赖或 `.env`。缺 Node 或缺构建产物时提示先运行 `./install.sh` / `install.bat`。
+- 技能文档里的校验、探查和语义比对命令改为可在任意目录执行的 `aol-validate`、`aol-db`、`aol-eq`；仓库内未安装全局命令时仍可用 `npx`。
+- **`aol-creator` 智能体技能**：五阶段领域建模流程（收集 → 探查 → 本体草稿 → 迭代 → 条件式数据绑定）完全跑在本仓库上。校验用 `npx aol-validate`（42 条规则），数据源探查用 `npx aol-db connections|tables|views|schema|query`，产物写到 `ontologies/`；Stage 5 使用 `POST /api/ontologies/:id/publish` 将本体与绑定一次固化为不可变版本。与已发布版本的比对由 `skills/aol-creator/scripts/aol-eq.mjs` 完成。`aol-data-binding` 配套技能说明边属性 `props` 规则（B28–B33）、声明 `B26` 已删除，并描述平台数据源登记。
+- **AOL 校验器**同步 `ontology-specification` Python 源（核心规范 v0.9.0 / 数据绑定 v0.7.0）：`relationshipBindings.<rel>.props` 边属性映射现在可解析并校验（B28–B33），B26 已删除（关系端点允许 `instantiable: false` 概念类），规则总数 42（19 `R*` + 23 `B*`）。移植夹具上的规则 ID、级别、消息、context 与 location 与 Python 校验器逐字一致。
+- API 本体/绑定校验改由 `@ontology/aol-validator` 执行（validate 接口与创建/保存路径），并跑满 42 条 AOL 语义规则，不再只是此前的结构性子集；过去能通过的创建/保存现在可能失败。根 `npm test` 在 api、web 之外加入校验器测试套件。
+- 阻断面收窄到 error 级（U6）：`warning` 级发现（如 R22 array 未指定 items、B7 required 属性未映射）随 `issues` 返回且 `ok: true`，创建/保存不再 400。
+- 类级 `displayName` 服务端不再强制——内置 schema 视其为可选，与校验器源规范一致。
+- 由中文等非 ASCII displayName 创建的本体，content 内的 `ontology:` 模块键改为 ASCII 归一形态（含重名重试），保证生成的文档始终结构合法。
+- 新规则消息与配对跳过 warning 文案暂无 Web 本地化映射，界面按英文原文直显。
+- 数据源凭据写入现在要求 `DATASOURCE_ENCRYPTION_KEY`（或 `DATASOURCE_ENCRYPTION_KEY_FILE`）：凭据以 `v1:` AES-256-GCM 密文存储，复用未修改的值必须已是密文（否则 `PLAINTEXT_CREDENTIAL`），密钥缺失或非法时以 `503 MISSING_KEY` 拒绝写入。
+- 并发创建数据源改为串行分配行内推导的 `data-source-NNN` 编号，避免两个请求拿到同一 id。
+- `test:api` 提供默认 `DATASOURCE_ENCRYPTION_KEY`；断言缺失/非法密钥的用例仍自行清除该变量。
+- 内置绑定 schema 中 `datasources.<D>.connection` 的描述改为指向本平台数据源登记（仅改描述文本——`type`、`minLength`、`pattern` 均未变，`connection` 契约测试仍全通过）。相对上游 schema 的措辞差异见 `tools/aol-validator/README.md`。
+- Web 包构建强制 `NODE_ENV=production`。本仓仍用 `workflow: when: never` 关掉全部流水线。
+- 同批同步带来属性自动导入的方案文档。
+
+### 修复
+
+- aol-db 按真实 ClickHouse、MySQL 8.4、PostgreSQL 16 实例复检后的加固：
+  - `SHOW` / `DESCRIBE` / `DESC` / `EXPLAIN` / `PRAGMA` 原先在允许列表里，却因为限行包装器把它们塞进子查询而必然语法报错；现在这类语句不经过包装器，`SELECT` / `WITH` 照旧包装。
+  - 限行包装器先剥注释，结尾写 `-- note` 不会再吃掉右括号。
+  - PostgreSQL 的 `schema` 在拼进 `options=-c search_path=…` 前先按普通标识符校验；此前 `--schema` 里一个空格就能追加任意服务端设置。
+  - ClickHouse 查询中途出错（例如超时）会以 `{"exception": …}` 数据行的形式返回；现在转成 `502 DRIVER_ERROR`，不再当作成功结果、把垃圾行当数据。
+  - 输出列重名现在报 `400 AMBIGUOUS_COLUMNS`。此前 PostgreSQL 静默只留最后一列、MySQL 报自家驱动错误，同一条查询在不同后端行为不一致。
+  - `POST /datasources/:id/query` 的 `sql` 不是字符串时返回 `400 INVALID_INPUT` 而非 `500`；数据源的其他意外失败改用 `INTERNAL_ERROR`，不再误报 `WRITE_FAILED`。
+  - aol-db 的 HTTP 超时现在会长于 `--timeout`（此前超过 30 秒的查询会被误报成 `API_UNREACHABLE`），真正的本地超时是独立的 `API_TIMEOUT`。
+  - aol-db `--format table` 不再对查询结果打码（`--format json` 本来就没有），`--limit` 超过 5000 会打 `warning: LIMIT_CLAMPED 5000`，管道接 `head` 提前关闭时退出 0 而不再崩 `EPIPE`。
+  - `aol-db test` 探活失败现在退出 1，与设计 M10「运行时错误 → 1」一致；脚本不必再从 stdout 里匹配 `failed:`。
+  - `aol-db config set --uri` 对 `mongodb` 以外的类型直接按用法错误拒绝（退出 2），不再拖到后面报误导性的 `INVALID_INPUT Host is required.`；`--help` 与 README 已写清两种可用形式。
+  - `skills/aol-db/SKILL.md` 已对着构建出的 CLI 逐条复验：补齐完整命令面（`views`、`test`、`config list|delete`）、真实退出码、`--limit` 夹取规则、`--json` 对 `query` 无效，并记录两处实测确认的缺口——带点表名（ClickHouse `.inner_id.<uuid>`）无法用 `schema` 寻址，`schema` 查不到表时无输出且退出 0。
+- PostgreSQL 驱动改为先走 SSL，只有当服务端拒绝 SSL 或规则拒绝加密客户端时才回退明文。此前 `pg_hba.conf` 只放行 `hostssl` 的服务端，即使账号和库都正确，连接测试与 schema 读取也会以 "no encryption" 失败；认证失败等其他错误不会二次重试。
+- 发布语义保持正确：`aol-creator` 技能会发布 Stage-4 修订，被拒绝的本体链接会被保留，发布失败时回滚未发布的版本号自增。
+- 列表请求失败或刚删除某行时，工作区不再丢失当前选中的本体及其链接；新建本体在列表行加载期间也保持选中。
+- 评判标准弹窗打开时不再塌缩，尺寸与占位文本保持稳定。
+- 工作区数据绑定落地后，编辑器各处的 Tailwind 与组件样式重新对齐。
+
+## [0.1.0] - 2026-11-11
+
+第一个标记版本。本体平台以独立、可自托管的 monorepo 发布，并在下面的 0.x 孵化期内逐步补齐了存储驱动与一键交付能力。
+
+### 新增
+
+- **本体 API**（`apps/api`）：Express + TypeScript 服务，提供 `/api/ontologies`、`/api/datasources`、本体版本/绑定接口，以及 AOL 实例化（`/v1/aol/instantiate`、`/v1/aol/jobs/:id`）。
+- **本体工作区**（`apps/web`，React SPA）：图编辑器（类/属性/关系创建对话框）、与工作副本分离的版本快照、供绑定对齐的固定本体版本（按 YAML 版本）、数据源管理、应用后自动实例化并轮询任务。
+- **可插拔存储层**：共享存储端口（`packages/shared`）+ 两个可互换驱动——默认 SQLite（Node 内置 `node:sqlite`，零外部服务，数据落在 `data/ontology.db`）；MongoDB 驱动使用 `ontologies` / `datasources` 集合。各驱动的重复键错误统一映射。
+- **跨平台一键启停**：`start.sh` / `stop.sh`（Linux/macOS）与 `start.bat` / `stop.bat`（Windows），共用 `scripts/dev.mjs`，支持 `local` 与 `docker` 两种模式。干净机器无需预装 Node——脚本自动引导安装（Linux 按 `.nvmrc` 用 nvm；Windows 用 winget，缺失时回退官方 MSI）。
+- **Docker 交付**：`docker-compose.yml` 加 `Dockerfile`、`Dockerfile.web`，SQLite 直接跑 API 和 Web，不依赖外部数据库。
+- **测试**：API（存储契约、版本管理）与 Web 的 Vitest 套件。
+
+### 变更
+
+- Node 版本下限提到 **>= 22.13**（`node:sqlite` 要求）；`.nvmrc` 与 Docker 镜像钉 24.16.0。
+- 编辑器措辞面向业务用户简化，本体保存错误已本地化。
+- 草稿处理重构：编辑器不再因每次草稿变更而重建。
+- 本体、版本、绑定、数据源接口不再要求登录令牌。
+
+### 修复
+
+- 其他写入者推进本体版本后画布自动重载；视口保持用户停留的位置。
+- 绘制新关系时不再弹出检查器。
+- 产品分组对话框的"创建"按钮保持可见、可点击。
+- 编辑器远端同步的错误处理得到加固。
+
+### 已知限制
+
+- SQLite 是单写者：单机多进程安全（WAL + `busy_timeout`），多副本部署请改用 mongo 驱动。
+- `node:sqlite` 在当前受支持的 Node 大版本里仍是 RC 级 API。
+- `data/ontology.db` 中数据源凭据为明文（mongo 侧同样如此，API 只在读取时打码）。该文件已被 `.gitignore` 排除，切勿提交或分享。
+- 版本快照与本体文档分两次写入、不在同一事务：崩溃可能留下"快照已写、文档未更新"的中间态（mongo 形态一致）。
+- 公开 CI 走 GitHub Actions；mongo 驱动等价性验证依赖本地测试库（`MONGO_TEST_URI`）。

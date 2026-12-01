@@ -1,0 +1,993 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>数据属性一键导入与数据绑定方案</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f6f3;
+      --surface: #ffffff;
+      --surface-muted: #ecefe9;
+      --text: #1e2522;
+      --muted: #5e6a64;
+      --border: #d7ddd7;
+      --accent: #1f6f5c;
+      --accent-soft: #e3f0eb;
+      --warn: #8a5a16;
+      --warn-soft: #f7ecd9;
+      --danger: #9a3e3e;
+      --danger-soft: #f6e6e6;
+      --code: #18211d;
+      --code-text: #e8f0ec;
+      --radius: 14px;
+      --content: 1180px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #151a18;
+        --surface: #1d2421;
+        --surface-muted: #262f2b;
+        --text: #edf2ef;
+        --muted: #aebbb5;
+        --border: #36423d;
+        --accent: #73c5aa;
+        --accent-soft: #203a32;
+        --warn: #e2b66d;
+        --warn-soft: #3a3021;
+        --danger: #e79a9a;
+        --danger-soft: #3c2626;
+        --code: #0d1210;
+        --code-text: #dbe8e2;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family:
+        -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Microsoft YaHei", sans-serif;
+      line-height: 1.65;
+    }
+
+    a {
+      color: var(--accent);
+    }
+
+    code,
+    pre {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+
+    .page {
+      width: min(calc(100% - 32px), var(--content));
+      margin: 0 auto;
+      padding: 40px 0 72px;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) minmax(260px, 0.8fr);
+      gap: 36px;
+      align-items: end;
+      padding: 22px 0 34px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .kicker {
+      margin: 0 0 10px;
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 650;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      max-width: 760px;
+      margin: 0;
+      font-size: clamp(30px, 4.8vw, 52px);
+      line-height: 1.12;
+      letter-spacing: -0.035em;
+    }
+
+    .hero p {
+      max-width: 720px;
+      margin: 18px 0 0;
+      color: var(--muted);
+      font-size: 17px;
+    }
+
+    .hero-meta {
+      border-left: 1px solid var(--border);
+      padding-left: 24px;
+    }
+
+    .hero-meta dt {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .hero-meta dd {
+      margin: 2px 0 16px;
+      font-weight: 600;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 210px minmax(0, 1fr);
+      gap: 48px;
+      margin-top: 36px;
+    }
+
+    .toc {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+    }
+
+    .toc strong {
+      display: block;
+      margin-bottom: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .toc a {
+      display: block;
+      border-left: 2px solid var(--border);
+      padding: 6px 0 6px 13px;
+      color: var(--muted);
+      font-size: 13px;
+      text-decoration: none;
+    }
+
+    .toc a:hover,
+    .toc a:focus-visible {
+      border-color: var(--accent);
+      color: var(--accent);
+      outline: none;
+    }
+
+    main {
+      min-width: 0;
+    }
+
+    section {
+      scroll-margin-top: 24px;
+      margin-bottom: 54px;
+    }
+
+    section > h2 {
+      margin: 0 0 18px;
+      font-size: 25px;
+      line-height: 1.3;
+      letter-spacing: -0.02em;
+    }
+
+    h3 {
+      margin: 24px 0 10px;
+      font-size: 17px;
+    }
+
+    p {
+      margin: 10px 0;
+    }
+
+    .lede {
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--border);
+    }
+
+    .summary-item {
+      background: var(--surface);
+      padding: 22px;
+    }
+
+    .summary-item span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .summary-item strong {
+      display: block;
+      margin-top: 5px;
+      font-size: 18px;
+    }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+      margin: 20px 0 18px;
+    }
+
+    .flow-step {
+      position: relative;
+      min-height: 132px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: var(--surface);
+      padding: 16px 14px;
+    }
+
+    .flow-step:not(:last-child)::after {
+      position: absolute;
+      top: 28px;
+      right: -11px;
+      z-index: 2;
+      width: 12px;
+      height: 1px;
+      background: var(--border);
+      content: "";
+    }
+
+    .step-number {
+      display: inline-flex;
+      width: 25px;
+      height: 25px;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .flow-step strong {
+      display: block;
+      margin: 10px 0 4px;
+      font-size: 14px;
+    }
+
+    .flow-step p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .decision {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .decision div {
+      border-left: 3px solid var(--accent);
+      background: var(--surface);
+      padding: 14px 16px;
+    }
+
+    .decision strong {
+      display: block;
+      font-size: 14px;
+    }
+
+    .decision span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .two-column {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .panel {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      padding: 22px;
+    }
+
+    .panel h3 {
+      margin-top: 0;
+    }
+
+    .panel ul {
+      margin: 10px 0 0;
+      padding-left: 20px;
+    }
+
+    .panel li {
+      margin: 7px 0;
+      color: var(--muted);
+    }
+
+    .tag {
+      display: inline-block;
+      border-radius: 5px;
+      background: var(--surface-muted);
+      padding: 2px 7px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 650;
+    }
+
+    .tag.ok {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .tag.warn {
+      background: var(--warn-soft);
+      color: var(--warn);
+    }
+
+    .tag.danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      font-size: 14px;
+    }
+
+    th,
+    td {
+      border-bottom: 1px solid var(--border);
+      padding: 12px 14px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface-muted);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    tr:last-child td {
+      border-bottom: 0;
+    }
+
+    pre {
+      overflow-x: auto;
+      margin: 14px 0;
+      border-radius: 11px;
+      background: var(--code);
+      color: var(--code-text);
+      padding: 18px;
+      font-size: 12.5px;
+      line-height: 1.65;
+    }
+
+    code.inline {
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--surface-muted);
+      padding: 1px 5px;
+      font-size: 0.92em;
+    }
+
+    .callout {
+      margin: 18px 0;
+      border-left: 3px solid var(--warn);
+      background: var(--warn-soft);
+      padding: 14px 16px;
+      color: var(--warn);
+      font-size: 13px;
+    }
+
+    .callout strong {
+      color: inherit;
+    }
+
+    details {
+      border-top: 1px solid var(--border);
+      padding: 14px 0;
+    }
+
+    details:last-child {
+      border-bottom: 1px solid var(--border);
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    details p {
+      margin: 10px 0 0;
+      color: var(--muted);
+    }
+
+    .acceptance {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 24px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .acceptance li {
+      position: relative;
+      padding-left: 24px;
+      color: var(--muted);
+    }
+
+    .acceptance li::before {
+      position: absolute;
+      top: 0.72em;
+      left: 0;
+      width: 10px;
+      height: 10px;
+      border: 2px solid var(--accent);
+      border-radius: 50%;
+      content: "";
+    }
+
+    footer {
+      margin-top: 56px;
+      border-top: 1px solid var(--border);
+      padding-top: 18px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    @media (max-width: 980px) {
+      .hero,
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .hero-meta {
+        border-top: 1px solid var(--border);
+        border-left: 0;
+        padding-top: 18px;
+        padding-left: 0;
+      }
+
+      .toc {
+        position: static;
+        display: flex;
+        overflow-x: auto;
+        gap: 4px;
+        padding-bottom: 8px;
+      }
+
+      .toc strong {
+        display: none;
+      }
+
+      .toc a {
+        flex: 0 0 auto;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 6px 10px;
+      }
+
+      .flow {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .flow-step::after {
+        display: none;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .page {
+        width: min(calc(100% - 22px), var(--content));
+        padding-top: 24px;
+      }
+
+      .summary-grid,
+      .flow,
+      .decision,
+      .two-column,
+      .acceptance {
+        grid-template-columns: 1fr;
+      }
+
+      .flow-step {
+        min-height: auto;
+      }
+
+      h1 {
+        font-size: 34px;
+      }
+    }
+
+    @media print {
+      .toc {
+        display: none;
+      }
+
+      .layout {
+        display: block;
+      }
+
+      body {
+        background: white;
+      }
+
+      section {
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <div>
+        <p class="kicker">Ontology Platform · Stage 2</p>
+        <h1>从数据库列到本体属性的一键导入方案</h1>
+        <p>
+          目标是在类详情右侧增加“从数据表同步属性”入口，自动读取实时表结构，
+          将缺失列转换为本体属性，同时生成可校验的数据绑定映射。
+        </p>
+      </div>
+      <dl class="hero-meta">
+        <dt>当前阶段</dt>
+        <dd><span class="status">阶段一已完成</span></dd>
+        <dt>本地验证基础</dt>
+        <dd>PostgreSQL · sfp_db · 30 张表</dd>
+        <dt>交付形态</dt>
+        <dd>属性与绑定双草稿，确认后保存</dd>
+      </dl>
+    </header>
+
+    <div class="layout">
+      <nav class="toc" aria-label="目录">
+        <strong>目录</strong>
+        <a href="#goal">目标与边界</a>
+        <a href="#flow">用户流程</a>
+        <a href="#resolution">类表匹配</a>
+        <a href="#conversion">列转属性</a>
+        <a href="#binding">数据绑定</a>
+        <a href="#merge">合并策略</a>
+        <a href="#implementation">实现方法</a>
+        <a href="#acceptance">验收标准</a>
+      </nav>
+
+      <main>
+        <section id="goal">
+          <h2>目标与边界</h2>
+          <p class="lede">
+            第一阶段只调整导航层级，不改变 ontology 与 binding 的 YAML 契约。
+            第二阶段解决“添加属性”与“建立数据映射”两个重复动作。
+          </p>
+
+          <div class="summary-grid">
+            <div class="summary-item">
+              <span>阶段一</span>
+              <strong>关系归入类，标准归入指标</strong>
+              <p>仅改左侧树形展示、搜索和自动展开，不改底层 YAML。</p>
+            </div>
+            <div class="summary-item">
+              <span>阶段二</span>
+              <strong>读取 schema 后批量新增属性</strong>
+              <p>自动匹配已有绑定表；无法唯一匹配时要求选择表和列。</p>
+            </div>
+            <div class="summary-item">
+              <span>写入策略</span>
+              <strong>先预览，再合并，最后保存</strong>
+              <p>不覆盖已有属性或映射，不在用户确认前直接写入数据库。</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="flow">
+          <h2>操作流程</h2>
+          <div class="flow" aria-label="一键导入属性流程">
+            <div class="flow-step">
+              <span class="step-number">1</span>
+              <strong>点击同步</strong>
+              <p>从类详情“属性”页点击“从数据表同步属性”。</p>
+            </div>
+            <div class="flow-step">
+              <span class="step-number">2</span>
+              <strong>解析来源</strong>
+              <p>优先读取类已有 binding 中记录的 datasource 和 table。</p>
+            </div>
+            <div class="flow-step">
+              <span class="step-number">3</span>
+              <strong>读取 schema</strong>
+              <p>调用实时接口获取表、列、数据库类型和主键。</p>
+            </div>
+            <div class="flow-step">
+              <span class="step-number">4</span>
+              <strong>生成差异</strong>
+              <p>区分新增、已映射、未映射和类型冲突。</p>
+            </div>
+            <div class="flow-step">
+              <span class="step-number">5</span>
+              <strong>合并草稿</strong>
+              <p>同步生成 ontology 属性与 binding 映射。</p>
+            </div>
+            <div class="flow-step">
+              <span class="step-number">6</span>
+              <strong>保存生效</strong>
+              <p>用户确认后保存本体和绑定，刷新后保持。</p>
+            </div>
+          </div>
+
+          <div class="callout">
+            <strong>一键不等于静默写入。</strong>
+            第一阶段采用“一次点击生成完整变更，随后统一保存”的交互。这样既减少手动操作，
+            也保留类型冲突、表选择和覆盖风险的最后确认点。
+          </div>
+        </section>
+
+        <section id="resolution">
+          <h2>类与数据表的匹配方法</h2>
+          <p>
+            纯名称模糊匹配不足以保证正确性。当前本地本体类名包括
+            <code class="inline">Product</code>、<code class="inline">Order</code>，
+            数据库表则可能是 <code class="inline">outbound_orders</code>。
+            方案采用“已绑定优先、精确归一化匹配、人工确认兜底”。
+          </p>
+
+          <div class="decision">
+            <div>
+              <span>优先级 1</span>
+              <strong>已有绑定</strong>
+              <span>读取 classBindings 中的 source，最稳定。</span>
+            </div>
+            <div>
+              <span>优先级 2</span>
+              <strong>唯一同名表</strong>
+              <span>忽略大小写、空格和下划线后唯一匹配。</span>
+            </div>
+            <div>
+              <span>优先级 3</span>
+              <strong>人工选择</strong>
+              <span>无匹配或存在多张候选表时显示选择器。</span>
+            </div>
+          </div>
+
+          <p>
+            用户选择并确认表后，将 <code class="inline">class → datasource.table</code>
+            关系写入 binding。下一次对同类执行同步时即可直接一键读取，不必重复选择。
+          </p>
+        </section>
+
+        <section id="conversion">
+          <h2>数据库列转换成本体属性</h2>
+          <p>
+            只自动新增数据库中真实存在、且尚未映射到属性的列。已有属性名称和类型不会被覆盖。
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>数据库类型</th>
+                  <th>本体属性类型</th>
+                  <th>处理方式</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>varchar / text / uuid / json</td>
+                  <td>string / object</td>
+                  <td>普通文本使用 string；JSON 结构使用 object。</td>
+                </tr>
+                <tr>
+                  <td>smallint / int / bigint</td>
+                  <td>integer</td>
+                  <td>保留整数语义。</td>
+                </tr>
+                <tr>
+                  <td>decimal / numeric / float / double</td>
+                  <td>number</td>
+                  <td>可参与指标计算。</td>
+                </tr>
+                <tr>
+                  <td>boolean / bit</td>
+                  <td>boolean</td>
+                  <td>保留二值语义。</td>
+                </tr>
+                <tr>
+                  <td>date</td>
+                  <td>date</td>
+                  <td>日期字段。</td>
+                </tr>
+                <tr>
+                  <td>timestamp / datetime / timestamptz</td>
+                  <td>datetime</td>
+                  <td>保留时间戳语义。</td>
+                </tr>
+                <tr>
+                  <td>其他未知类型</td>
+                  <td>string</td>
+                  <td>标记“需复核”，不自动推断复杂语义。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="two-column" style="margin-top: 18px">
+            <div class="panel">
+              <h3>默认导入</h3>
+              <ul>
+                <li>数据库存在、本体不存在的列。</li>
+                <li>属性名默认使用数据库列名。</li>
+                <li>主键列可以作为普通属性导入。</li>
+                <li>不自动把 nullable 推断为 required。</li>
+              </ul>
+            </div>
+            <div class="panel">
+              <h3>不自动覆盖</h3>
+              <ul>
+                <li>已有同名属性保持不变。</li>
+                <li>已有属性映射保持不变。</li>
+                <li>类型冲突只提示，不静默转换。</li>
+                <li>删除列或删除属性需要单独操作。</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section id="binding">
+          <h2>数据绑定方案</h2>
+          <p class="lede">
+            数据绑定是单独 YAML 文档。它记录平台数据源、物理表、主键以及本体属性到数据库列的映射。
+            自动导入属性时必须同步维护这份文档。
+          </p>
+
+          <pre><code>binding: qxzg.cross-border-ecommerce.primary
+boundOntology: qxzg.cross-border-ecommerce
+boundOntologyVersion: "0.46.1"
+
+datasources:
+  sfp:
+    type: postgresql
+    connection: dropshipping
+    tables:
+      outbound_orders:
+        keys:
+          primary: [id]
+        columns:
+          id: {type: bigint}
+          order_no: {type: varchar}
+          amount: {type: numeric}
+
+classBindings:
+  Order:
+    source: sfp.tables.outbound_orders
+    keys:
+      primary: [id]
+    mappings:
+      id: id
+      orderNo: order_no
+      amount: amount</code></pre>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>参与者</th>
+                  <th>职责</th>
+                  <th>写入内容</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Ontology 属性草稿</td>
+                  <td>定义业务语义和数据类型。</td>
+                  <td><code class="inline">classes.&lt;class&gt;.properties</code></td>
+                </tr>
+                <tr>
+                  <td>Binding 草稿</td>
+                  <td>记录物理来源和列映射。</td>
+                  <td><code class="inline">datasources</code>、<code class="inline">classBindings</code></td>
+                </tr>
+                <tr>
+                  <td>Schema API</td>
+                  <td>提供实时表、列、类型和主键。</td>
+                  <td><code class="inline">GET /api/datasources/:id/schema</code></td>
+                </tr>
+                <tr>
+                  <td>保存接口</td>
+                  <td>校验 YAML、版本和真实列。</td>
+                  <td>Ontology PUT + Binding POST/PUT</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="callout">
+            <strong>connection 与 database 不混用。</strong>
+            binding 中的 <code class="inline">connection</code> 是平台数据源名称，例如
+            <code class="inline">dropshipping</code>；数据库实例名称可能是
+            <code class="inline">sfp_db</code>。API 通过数据源名称解密连接配置。
+          </div>
+        </section>
+
+        <section id="merge">
+          <h2>属性与绑定的合并策略</h2>
+          <div class="two-column">
+            <div class="panel">
+              <h3>三类差异</h3>
+              <p><span class="tag ok">新增</span></p>
+              <p>数据库有列、本体没有属性：创建属性并建立映射。</p>
+              <p><span class="tag warn">补映射</span></p>
+              <p>属性和列同名且类型兼容：只补 binding 映射。</p>
+              <p><span class="tag danger">冲突</span></p>
+              <p>同名但类型不兼容：跳过并展示原因，不覆盖原属性。</p>
+            </div>
+
+            <div class="panel">
+              <h3>幂等规则</h3>
+              <ul>
+                <li>重复点击不会重复创建属性。</li>
+                <li>重复点击不会重复增加列定义。</li>
+                <li>已有映射不会被自动改到另一列。</li>
+                <li>没有变更时按钮显示“已同步”。</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3>建议的保存顺序</h3>
+          <ol>
+            <li>先在内存中计算完整 ontology 和 binding 下一版本。</li>
+            <li>对两份 YAML 做本地解析和引用校验。</li>
+            <li>同时更新两个 draft，编辑器展示待保存状态。</li>
+            <li>用户保存本体，再保存绑定；或后续提供组合保存动作。</li>
+          </ol>
+          <p>
+            当前系统分别维护本体 revision 和 binding revision，因此第二阶段 MVP
+            不引入跨集合事务，先保证两份草稿不会出现只算一半的状态。
+          </p>
+        </section>
+
+        <section id="implementation">
+          <h2>实现方法</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>模块</th>
+                  <th>新增职责</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>PropertyDataSourceSync</td>
+                  <td>数据源、表、列选择和差异预览。</td>
+                </tr>
+                <tr>
+                  <td>ontology/model.ts</td>
+                  <td>批量添加命名属性、数据库类型转换、保持 YAML 格式。</td>
+                </tr>
+                <tr>
+                  <td>binding/model.ts</td>
+                  <td>下载表列，创建/更新 datasource、table、classBindings 和 mappings。</td>
+                </tr>
+                <tr>
+                  <td>Inspector</td>
+                  <td>在属性页挂载“从数据表同步属性”按钮。</td>
+                </tr>
+                <tr>
+                  <td>Workspace</td>
+                  <td>把属性 draft 与 binding draft 的两个更新回调传给同步组件。</td>
+                </tr>
+                <tr>
+                  <td>测试</td>
+                  <td>类型转换、差异计算、幂等合并、冲突保护和 UI 集成。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>关键伪代码</h3>
+          <pre><code>const schema = await fetchSchema(datasource.id)
+const source = resolveTable(classBinding, className, schema)
+const diff = compareColumns({
+  columns: source.table.columns,
+  properties: classProperties,
+  mappings: classBinding?.mappings ?? [],
+})
+
+const nextOntology = addMissingProperties(
+  ontologySource,
+  className,
+  diff.newColumns,
+)
+const nextBinding = mergeClassBinding(
+  bindingSource,
+  datasource,
+  source.table,
+  diff,
+)
+
+validateBothDrafts(nextOntology, nextBinding)
+updateOntologyDraft(nextOntology)
+updateBindingDraft(nextBinding)</code></pre>
+
+          <details>
+            <summary>无已有绑定，也没有同名表时怎么办？</summary>
+            <p>
+              不生成空结果。显示表选择器，并按表名相似度、“来源类/目标类”命名和最近使用记录排序候选。
+            </p>
+          </details>
+          <details>
+            <summary>用户取消或关闭面板时会怎样？</summary>
+            <p>不修改任何草稿；只有点击“添加”后才计算并更新两份草稿。</p>
+          </details>
+          <details>
+            <summary>数据库 schema 读取失败时怎么办？</summary>
+            <p>
+              保留原草稿，展示 API 返回的具体错误，区分路由不存在、连接拒绝、认证失败和超时。
+            </p>
+          </details>
+        </section>
+
+        <section id="acceptance">
+          <h2>验收标准</h2>
+          <ul class="acceptance">
+            <li>已有绑定表时，一次点击可生成属性和映射差异。</li>
+            <li>没有唯一匹配时，必须先选择表，不能生成空结果。</li>
+            <li>重复执行不会新增重复属性或映射。</li>
+            <li>类型冲突不会覆盖已有属性。</li>
+            <li>主键、表名和数据源别名正确写入 binding。</li>
+            <li>保存并刷新后，属性与绑定均保持。</li>
+            <li>schema 错误显示真实原因，不只显示通用失败。</li>
+            <li>使用本地 PostgreSQL sfp_db 完成端到端验证。</li>
+          </ul>
+        </section>
+      </main>
+    </div>
+
+    <footer>
+      本页为阶段二设计与实现参考。阶段一已落地的导航规则：关系按源类归属，
+      评判标准按 metric.judgedBy 归属，未关联标准保留在指标区。
+    </footer>
+  </div>
+</body>
+</html>

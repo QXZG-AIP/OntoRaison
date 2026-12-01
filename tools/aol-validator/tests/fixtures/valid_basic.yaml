@@ -1,0 +1,47 @@
+# Minimal valid ontology for testing
+ontology: test.basic
+version: 1.0.0
+description: A minimal valid AOL ontology for testing.
+
+imports:
+  - test.external
+
+classes:
+  Thing:
+    description: Root class
+    properties:
+      name:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 100
+
+  Person:
+    description: A person
+    properties:
+      name:
+        type: string
+        required: true
+        maxLength: 80
+      age:
+        type: integer
+        min: 0
+        max: 150
+
+  Organization:
+    properties:
+      name:
+        type: string
+        required: true
+
+relationships:
+  worksFor:
+    from: Person
+    to: Organization
+    cardinality: many-to-one
+    description: Employment relationship
+
+  friendOf:
+    from: Person
+    to: Person
+    cardinality: many-to-many

@@ -1,0 +1,24 @@
+ontology: qxzg.alias-bad-place
+version: 1.0.0
+classes:
+  Person:
+    aliases: [人员]
+    properties:
+      name: { type: string, required: true, aliases: [姓名] }
+    functions:
+      get_age:
+        displayName: 获取年龄
+        description: 返回年龄
+        definition: "get_age() -> integer"
+        aliases: [取年龄]
+relationships:
+  knows:
+    from: Person
+    to: Person
+    aliases: [认识]
+standards:
+  oldEnough:
+    displayName: 成年判定
+    description: 是否成年
+    definition: "age >= 18"
+    aliases: [成年]

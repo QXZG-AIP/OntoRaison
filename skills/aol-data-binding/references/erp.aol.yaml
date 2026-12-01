@@ -1,0 +1,76 @@
+# AOL 示例本体 —— ERP 企业资源计划
+# 与 spec/data-binding.md §8 配套，用于演示数据绑定机制
+# 包含 6 个类的 TBox 定义
+# 关系 suppliedBy 连接 PurchaseOrder 与 Supplier
+
+ontology: qxzg.erp
+version: 1.0.0
+displayName: 企业资源计划本体
+description: |
+  企业资源计划本体。
+  涵盖采购订单（PurchaseOrder）、供应商（Supplier）、物料（Material）等核心领域概念。
+  与 examples/erp.pg.aol.binding.yaml 配套使用，演示 AOL 数据绑定完整流程。
+
+classes:
+  PurchaseOrder:
+    displayName: 采购订单
+    description: 采购订单
+    properties:
+      billno: { type: string, required: true }
+      orgName: { type: string }
+      materialNumber: { type: string, maxCount: 1 }
+      materialName: { type: string }
+      quantity: { type: number, min: 0 }
+      totalAmount: { type: number, min: 0 }
+      orderDate: { type: date }
+      status: { type: string }
+      isUrgent: { type: boolean }
+      updatedAt: { type: datetime }
+      tags: { type: array, items: { type: string } }
+
+  ActiveOrder:
+    description: 有效采购订单（视图实例化，只读）
+    properties:
+      billno: { type: string, required: true }
+      orgName: { type: string }
+      materialName: { type: string }
+      quantity: { type: number, min: 0 }
+      orderDate: { type: date }
+      status: { type: string }
+
+  Supplier:
+    displayName: 供应商
+    description: 供应商
+    properties:
+      name: { type: string, required: true }
+      supplierCode: { type: string, required: true }
+      creditCode: { type: string }
+      purchaserName: { type: string }
+      paymentTerms: { type: string }
+      establishedAt: { type: date }
+
+  SupplierOrderSummary:
+    description: 供应商订单汇总（查询实例化，只读）
+    properties:
+      supplierCode: { type: string, required: true }
+      supplierName: { type: string }
+      orderCount: { type: integer, min: 0 }
+      totalAmount: { type: number, min: 0 }
+
+  Material:
+    displayName: 物料
+    description: 物料
+    properties:
+      materialCode: { type: string, required: true }
+      materialName: { type: string, required: true }
+      modelSpec: { type: string }
+      unit: { type: string }
+      category: { type: string }
+
+relationships:
+  suppliedBy:
+    from: PurchaseOrder
+    to: Supplier
+    cardinality: many-to-one
+    displayName: 供货关系
+    description: 采购订单由供应商供货

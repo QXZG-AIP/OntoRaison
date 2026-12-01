@@ -1,0 +1,54 @@
+# B30 WARNING: props 映射列未在资源 columns 中声明
+binding: test.warnb30
+boundOntology: test.props
+boundOntologyVersion: 1.0.0
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+    tables:
+      employees:
+        keys: { primary: [employee_id] }
+        columns:
+          employee_id: { type: string }
+          name: { type: string }
+          org_id: { type: string }
+          since_col: { type: date }
+          role_col: { type: string }
+      organizations:
+        keys: { primary: [id] }
+        columns:
+          id: { type: string }
+          name: { type: string }
+
+classBindings:
+  Employee:
+    source: testdb.tables.employees
+    keys: { primary: [employee_id] }
+    mappings:
+      employeeId: employee_id
+      name: name
+  Organization:
+    source: testdb.tables.organizations
+    keys: { primary: [id] }
+    mappings:
+      orgId: id
+      name: name
+
+relationshipBindings:
+  worksFor:
+    source:
+      class: Employee
+      datasource: testdb.tables.employees
+      keys: [employee_id]
+      joinOn: [org_id]
+    target:
+      class: Organization
+      datasource: testdb.tables.organizations
+      keys: [id]
+    props:
+      datasource: testdb.tables.employees
+      mappings:
+        since: ghost_col
+        role: role_col

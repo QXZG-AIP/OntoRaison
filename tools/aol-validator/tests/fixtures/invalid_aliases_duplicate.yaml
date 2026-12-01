@@ -1,0 +1,7 @@
+ontology: qxzg.alias-bad-dup
+version: 1.0.0
+classes:
+  Person:
+    aliases: [人员, 人员]
+    properties:
+      name: { type: string, required: true }

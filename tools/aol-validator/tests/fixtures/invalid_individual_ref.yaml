@@ -1,0 +1,19 @@
+# Invalid: individual property value references non-existent individual
+ontology: test.invalid
+
+classes:
+  Person:
+    properties:
+      name:
+        type: string
+
+relationships:
+  worksFor:
+    from: Person
+    to: Person
+
+individuals:
+  alice:
+    type: Person
+    name: Alice
+    worksFor: nonexistent_org

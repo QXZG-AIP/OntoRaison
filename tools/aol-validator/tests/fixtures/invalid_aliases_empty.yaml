@@ -1,0 +1,7 @@
+ontology: qxzg.alias-bad-empty
+version: 1.0.0
+classes:
+  Person:
+    aliases: []
+    properties:
+      name: { type: string, required: true }

@@ -1,0 +1,6 @@
+# 负向夹具：displayName 出现在属性约束内 → 结构校验应报错（刻意的不对称）
+ontology: qxzg.test
+classes:
+  Person:
+    properties:
+      age: { type: integer, displayName: 年龄 }

@@ -1,0 +1,41 @@
+# 开源默认栈：Ontology API（SQLite）+ Ontology Web（nginx，/api 同源反代）。
+#
+# 不含 MongoDB：存储默认落在 named volume `ontology-data` 挂到 API 的 /app/data，
+# 数据文件是 <volume>/ontology.db。要用 MongoDB，改用你们自己的编排并设
+# STORAGE_DRIVER=mongo + MONGO_URI。
+#
+#   docker compose up --build     # API http://127.0.0.1:3088 · Web http://localhost:3091
+#   docker compose down           # 数据保留；`down -v` 才会删卷
+name: ontology-dev
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: local/ontology-platform:compose
+    ports:
+      - "127.0.0.1:3088:3088"
+    environment:
+      PORT: "3088"
+      HOST: "0.0.0.0"
+      STORAGE_DRIVER: "sqlite"
+      STORAGE_URL: "/app/data/ontology.db"
+      AUTH_MODE: "none"
+    volumes:
+      - ontology-data:/app/data
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    image: local/ontology-platform-web:compose
+    ports:
+      - "127.0.0.1:3091:8080"
+    volumes:
+      # 镜像自带的 default.conf 不含反代；这里只为本地栈加上同源 /api。
+      - ./nginx/default.compose.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api
+
+volumes:
+  ontology-data:

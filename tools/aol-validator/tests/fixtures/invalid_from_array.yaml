@@ -1,0 +1,9 @@
+ontology: test.from.array
+version: 1.0.0
+classes:
+  Person: {}
+  Organization: {}
+relationships:
+  worksFor:
+    from: [Person]
+    to: Organization

@@ -1,0 +1,27 @@
+# B26 test ontology: materializable vs concept endpoints
+ontology: test.b26
+version: 1.0.0
+
+classes:
+  DataClass:
+    properties:
+      id: { type: string, required: true }
+  ConceptClass:
+    instantiable: false
+    properties:
+      id: { type: string, required: true }
+  OtherConcept:
+    instantiable: false
+    properties:
+      id: { type: string, required: true }
+
+relationships:
+  dataToConcept:
+    from: DataClass
+    to: ConceptClass
+  dataToOther:
+    from: DataClass
+    to: OtherConcept
+  endpointToConcept:
+    from: DataClass
+    to: ConceptClass

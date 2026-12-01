@@ -1,0 +1,15 @@
+# B2: classBindings key not in the ontology
+binding: test.b2
+boundOntology: test.binding
+boundOntologyVersion: 1.0.0
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+
+classBindings:
+  NonExistentClass:
+    source: testdb.tables.some_table
+    mappings:
+      foo: bar

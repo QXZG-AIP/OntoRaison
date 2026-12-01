@@ -1,0 +1,9 @@
+ontology: test.pairs.removed
+version: 1.0.0
+classes:
+  Line: {}
+  Station: {}
+relationships:
+  hasPaypoint:
+    pairs:
+      - { from: Line, to: Station }

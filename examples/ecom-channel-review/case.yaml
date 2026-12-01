@@ -1,0 +1,28 @@
+id: ecom-channel-review
+title: 电商渠道复盘
+summary: 2026 年 10 月，哪些渠道没完成销售目标？各差多少？
+intro: 你是电商运营负责人，马上要开 2026 年 10 月经营复盘会。
+brief: examples/ecom-channel-review/brief/brief.md
+scenarios: examples/ecom-channel-review/brief/scenarios.md
+datasource: ecom-channel-review
+setup:
+  - description: 生成 SQLite 文件并登记数据源 ecom-channel-review
+    command: examples/ecom-channel-review/up.sh
+    windows: examples/ecom-channel-review/up.bat
+analysis:
+  questions:
+    - 2026 年 10 月，哪些渠道没完成销售目标？各差多少？
+    - 2026 年 10 月直播渠道的客单价是多少？
+    - 如果有渠道没达标，缺口主要涉及哪个品类和哪些商品？
+    - 2026 年 10 月哪个渠道的退款率最高？它达标了吗？
+checklist:
+  reportCovers:
+    - 哪个渠道没有完成销售目标，缺口有多大
+    - 销售额的计算方式、月份归属和纳入的订单范围
+    - 客单价的分子、分母和计算结果
+    - 缺口来自哪个品类，对应哪些商品
+    - 退款率最高的渠道及其目标达成情况
+followUps:
+  - 现在已停售的商品里，哪些在 10 月有有效订单？它们曾通过哪些渠道售出？
+  - 10 月有多少笔有效订单同时买了两种及以上商品？最常一起购买的是哪两款商品？
+  - 10 月在直播和搜索都卖出的商品里，哪一款在两个渠道的销量差最大？各卖了多少件？

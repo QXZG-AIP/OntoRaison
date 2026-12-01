@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="420" viewBox="42 36 224 210" fill="none" role="img" aria-label="蓝紫渐变抽象字母 R 标志">
+  <defs>
+    <linearGradient id="top-gradient" x1="50" y1="76" x2="252" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7B91FA"/>
+      <stop offset="0.48" stop-color="#599FFD"/>
+      <stop offset="1" stop-color="#2DB7FB"/>
+    </linearGradient>
+    <linearGradient id="left-gradient" x1="54" y1="133" x2="122" y2="235" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#9183F4"/>
+      <stop offset="0.52" stop-color="#9A80F6"/>
+      <stop offset="1" stop-color="#9D80F9"/>
+    </linearGradient>
+    <linearGradient id="right-gradient" x1="141" y1="149" x2="247" y2="237" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7790FC"/>
+      <stop offset="1" stop-color="#7D90FB"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 顶部横笔：平直起笔，右侧大弧，自然形成向下的柔和笔锋 -->
+  <path d="M 57.8,45.4
+           H 245.7
+           C 249.9,45.4 252.0,48.0 252.0,52.2
+           C 251.9,81.7 241.7,103.4 220.2,116.7
+           C 198.5,130.3 178.5,126.4 159.1,117.4
+           C 139.2,108.4 119.8,98.3 100.5,94.1
+           C 85.1,90.7 70.9,91.0 57.5,92.0
+           C 53.4,92.3 51.1,90.2 51.1,86.6
+           V 51.8
+           C 51.1,47.5 53.3,45.4 57.8,45.4 Z"
+        fill="url(#top-gradient)"/>
+
+  <!-- 左侧竖笔 -->
+  <path d="M 58.1,129.8
+           H 71.0
+           C 89.3,129.8 105.8,140.8 116.3,159.1
+           C 124.2,172.5 127.2,185.2 127.2,199.4
+           V 230.8
+           C 127.2,235.4 125.0,237.0 120.9,237.0
+           H 57.6
+           C 53.3,237.0 51.0,234.9 51.0,230.8
+           V 136.8
+           C 51.0,132.2 53.3,129.8 58.1,129.8 Z"
+        fill="url(#left-gradient)"/>
+
+  <!-- 右侧斜笔 -->
+  <path d="M 137.5,151.6
+           H 198.2
+           C 204.4,151.6 207.8,154.0 211.2,159.6
+           L 254.7,229.1
+           C 257.6,234.2 255.7,237.1 251.6,237.1
+           H 192.8
+           C 189.1,237.1 186.8,235.9 184.9,232.7
+           L 136.2,155.2
+           C 135.1,153.4 135.5,151.6 137.5,151.6 Z"
+        fill="url(#right-gradient)"/>
+</svg>

@@ -1,0 +1,21 @@
+# 校验夹具：displayName 在顶层/类/关系三处；无 displayName 的类回退用 key 显示
+ontology: qxzg.erp
+version: 1.0.0
+displayName: 企业资源计划本体
+
+classes:
+  PurchaseOrder:
+    displayName: 采购订单
+    properties:
+      billno: { type: string, required: true }
+
+  Supplier:
+    properties:
+      supplierCode: { type: string, required: true }
+
+relationships:
+  suppliedBy:
+    from: PurchaseOrder
+    to: Supplier
+    cardinality: many-to-one
+    displayName: 供货关系

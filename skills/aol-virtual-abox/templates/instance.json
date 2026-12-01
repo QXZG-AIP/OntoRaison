@@ -1,0 +1,23 @@
+{
+  "$comment": "单虚拟实例形态（skill 约定，非 spec 语法面）。properties 含全部已声明数据属性，未映射者为 null；relationships 仅在做过 R2 展开时出现，值为对端身份串数组。",
+  "identity": "qxzg.erp@1.0.0:PurchaseOrder/billno=PO-001",
+  "class": "PurchaseOrder",
+  "binding": "qxzg.erp.pg",
+  "properties": {
+    "billno": "PO-001",
+    "orgName": "华东采购",
+    "materialNumber": "M42",
+    "materialName": "钢板",
+    "quantity": 10,
+    "totalAmount": 1000.0,
+    "orderDate": "2026-09-01",
+    "status": "open",
+    "isUrgent": false,
+    "updatedAt": "2026-09-02T00:00:00",
+    "tags": null
+  },
+  "relationships": {
+    "suppliedBy": ["qxzg.erp@1.0.0:Supplier/supplier_code=S001"]
+  },
+  "notes": ["tags 未映射（null）"]
+}

@@ -1,0 +1,76 @@
+import React from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { api } from '~/api/client';
+import en from '~/locales/en/translation.json';
+import OntologyView from '../OntologyView';
+
+function renderRoute(initialEntry: string) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route path="/ontology" element={<OntologyView />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe('OntologyView', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(api, 'get').mockImplementation(async (path) => {
+      if (path === '/ontologies') return { data: { ontologies: [] } };
+      if (path === '/datasources') return { data: { datasources: [] } };
+      throw new Error(`Unexpected request to ${path}`);
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('renders the shared OntologyEditor without auth chrome', async () => {
+    renderRoute('/ontology');
+    expect(await screen.findByText(en.com_ui_ontology_empty_start)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /log out|sign out/i })).not.toBeInTheDocument();
+  });
+
+  it('switches the right pane without replacing or collapsing the sidebar', async () => {
+    renderRoute('/ontology');
+    await screen.findByText(en.com_ui_ontology_empty_start);
+    const sidebar = within(screen.getByRole('complementary'));
+    const ontologyTab = sidebar.getByRole('tab', { name: en.com_ui_ontology_tab_ontology });
+    const datasourcesTab = sidebar.getByRole('tab', { name: en.com_nav_setting_datasources });
+    const search = sidebar.getByRole('searchbox');
+    const collapse = sidebar.getByRole('button', { name: en.com_ui_collapse });
+    fireEvent.change(search, { target: { value: 'asset' } });
+
+    fireEvent.click(datasourcesTab);
+    const panel = screen.getByRole('tabpanel', { name: en.com_nav_setting_datasources });
+    expect(await within(panel).findByRole('heading', { name: en.com_ui_datasource_list_title })).toBeVisible();
+    expect(screen.queryByText(en.com_ui_ontology_empty_start)).not.toBeInTheDocument();
+    expect(sidebar.getByRole('searchbox')).toBe(search);
+    expect(search).toHaveValue('asset');
+    expect(collapse).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(ontologyTab);
+    expect(screen.getByText(en.com_ui_ontology_empty_start)).toBeVisible();
+    expect(sidebar.getByRole('searchbox')).toBe(search);
+
+    fireEvent.click(collapse);
+    fireEvent.click(datasourcesTab);
+    expect(sidebar.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(sidebar.getByRole('button', { name: en.com_ui_expand })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('keeps the sidebar open when loading the data source tab directly', async () => {
+    renderRoute('/ontology?tab=datasources');
+    expect(await screen.findByRole('heading', { name: en.com_ui_datasource_list_title })).toBeVisible();
+    expect(within(screen.getByRole('complementary')).getByRole('searchbox')).toBeVisible();
+  });
+});

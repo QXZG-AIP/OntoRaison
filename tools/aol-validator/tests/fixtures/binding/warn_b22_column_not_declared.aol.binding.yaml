@@ -1,0 +1,34 @@
+# B22: join columns not declared in resource columns
+binding: test.warnb22
+boundOntology: test.binding
+boundOntologyVersion: 1.0.0
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+    tables:
+      employees:
+        columns:
+          employee_id:
+            type: string
+          name:
+            type: string
+
+classBindings:
+  Employee:
+    source: testdb.tables.employees
+    mappings:
+      employeeId: employee_id
+
+relationshipBindings:
+  worksFor:
+    source:
+      class: Employee
+      datasource: testdb.tables.employees
+      keys: [employee_id]
+      joinOn: [org_id]
+    target:
+      class: Organization
+      datasource: testdb.tables.employees
+      keys: [employee_id]

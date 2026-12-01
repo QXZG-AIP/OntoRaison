@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>数据绑定接口</title>
+    <style>
+      :root {
+        --ink: #14201c;
+        --muted: #5a6b64;
+        --line: #d5ddd8;
+        --paper: #f7f5ef;
+        --card: #ffffff;
+        --accent: #2f6a56;
+        --accent-soft: #dce8e2;
+        --warn-bg: #f8f1df;
+        --warn-line: #e2d3a8;
+        --code: #1b2a25;
+        --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+        --sans: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", sans-serif;
+        --display: "Fraunces", "Noto Serif SC", Georgia, serif;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background:
+          radial-gradient(1200px 500px at 10% -10%, #e7efe9 0%, transparent 55%),
+          radial-gradient(900px 400px at 100% 0%, #efe8d8 0%, transparent 50%),
+          var(--paper);
+        font-family: var(--sans);
+        line-height: 1.65;
+      }
+      a { color: var(--accent); }
+      .wrap { width: min(980px, calc(100% - 2rem)); margin: 0 auto; padding: 2.5rem 0 4rem; }
+      header.hero { padding: 1.5rem 0 2rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; }
+      .eyebrow {
+        display: inline-block;
+        font-size: 0.75rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--accent);
+        font-weight: 600;
+        margin-bottom: 0.75rem;
+      }
+      h1 {
+        font-family: var(--display);
+        font-weight: 560;
+        font-size: clamp(1.75rem, 4vw, 2.45rem);
+        line-height: 1.15;
+        margin: 0 0 0.75rem;
+        letter-spacing: -0.02em;
+      }
+      .lede { font-size: 1.05rem; color: var(--muted); max-width: 46rem; margin: 0; }
+      nav.toc { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; margin-top: 1.5rem; }
+      nav.toc a {
+        text-decoration: none;
+        font-size: 0.85rem;
+        padding: 0.35rem 0.7rem;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--card);
+        color: var(--ink);
+      }
+      nav.toc a:hover { border-color: var(--accent); background: var(--accent-soft); }
+      section { margin: 2.5rem 0; }
+      h2 { font-family: var(--display); font-size: 1.4rem; margin: 0 0 0.75rem; }
+      h3 { font-size: 1.02rem; margin: 1.3rem 0 0.4rem; }
+      p { margin: 0.55rem 0; }
+      .muted { color: var(--muted); }
+      .method {
+        display: inline-block;
+        min-width: 4.2rem;
+        margin-right: 0.45rem;
+        padding: 0.05rem 0.4rem;
+        border-radius: 6px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-family: var(--mono);
+        font-size: 0.78rem;
+        font-weight: 500;
+        letter-spacing: 0.04em;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.92rem;
+        margin: 0.8rem 0 1.2rem;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      th, td {
+        text-align: left;
+        padding: 0.7rem 0.85rem;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      th { background: var(--accent-soft); font-weight: 600; }
+      tr:last-child td { border-bottom: none; }
+      code, pre { font-family: var(--mono); }
+      code { font-size: 0.86em; }
+      pre {
+        background: var(--code);
+        color: #e8f0ec;
+        border-radius: 12px;
+        padding: 1rem 1.1rem;
+        overflow-x: auto;
+        font-size: 0.8rem;
+        line-height: 1.55;
+        margin: 0.7rem 0 1.1rem;
+      }
+      .note {
+        background: var(--warn-bg);
+        border: 1px solid var(--warn-line);
+        border-radius: 14px;
+        padding: 0.95rem 1.1rem;
+        margin: 0.8rem 0 1rem;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 0.2rem 1.15rem 0.4rem;
+        margin: 1rem 0;
+      }
+      ul { margin: 0.4rem 0 0.8rem; padding-left: 1.2rem; }
+      li { margin: 0.25rem 0; }
+      footer {
+        margin-top: 3rem;
+        padding-top: 1.25rem;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="hero">
+        <div class="eyebrow">Binding API</div>
+        <h1>数据绑定接口</h1>
+        <p class="lede">
+          绑定挂在某个本体文档下。调用方提交一整份 YAML，放在 JSON 的 <code>content</code> 字段里。
+          服务只保存和校验这份文档，不提供按类、按字段拆开的写入接口。
+        </p>
+        <nav class="toc" aria-label="目录">
+          <a href="#base">调用约定</a>
+          <a href="#list">列出</a>
+          <a href="#create">创建</a>
+          <a href="#update">更新</a>
+          <a href="#delete">删除</a>
+          <a href="#yaml">YAML 结构</a>
+          <a href="#errors">错误</a>
+        </nav>
+      </header>
+
+      <section id="base">
+        <h2>调用约定</h2>
+        <table>
+          <thead>
+            <tr><th>项</th><th>值</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>基址</td>
+              <td>
+                API 直连 <code>http://127.0.0.1:3088/api</code>。
+                经前端开发服务转发时用 <code>http://localhost:3091/api</code>。
+              </td>
+            </tr>
+            <tr>
+              <td>前缀</td>
+              <td><code>/ontologies/{ontologyId}/bindings</code></td>
+            </tr>
+            <tr>
+              <td>本体 ID</td>
+              <td>文档 id，形如 <code>ont_</code> 加 16 位十六进制。不能用 slug，也不能用 YAML 里的 <code>ontology</code> 标识。</td>
+            </tr>
+            <tr>
+              <td>请求头</td>
+              <td>写操作使用 <code>Content-Type: application/json</code>。</td>
+            </tr>
+            <tr>
+              <td>鉴权</td>
+              <td>无内置登录；不校验角色。</td>
+            </tr>
+            <tr>
+              <td>大小</td>
+              <td>YAML 正文不超过 1 MiB。请求体 JSON 上限为 4 MiB。</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="note">
+          写入时 <code>boundOntology</code> 必须等于该本体文档的 <code>ontologyKey</code>，也就是本体 YAML 根上的 <code>ontology</code> 字段。
+          对不上会返回 400。类、列、主键也会校验：类必须在本体文档里存在；<code>source</code> 可指向
+          <code>tables</code>、<code>views</code> 或 <code>queries</code>，表和视图按数据源的实时目录校验列，
+          命名查询则按 <code>datasources.&lt;数据源&gt;.queries.&lt;名称&gt;.columns</code> 里声明的投影校验。
+          结构问题只回传第一条；列相关问题会合并成一条消息返回。错误文案前缀都是 <code>Binding …</code>。
+        </div>
+      </section>
+
+      <section id="list">
+        <div class="card">
+          <h2><span class="method">GET</span>/ontologies/{ontologyId}/bindings</h2>
+          <p>返回该本体下未删除的绑定，按创建时间从早到晚。没有单独的「取一条」接口，按 <code>id</code> 从列表里取。</p>
+          <h3>成功 200</h3>
+<pre>{
+  "bindings": [
+    {
+      "id": "bind_ab12cd34ef567890",
+      "ontologyId": "ont_bf02d6a3aa2d7d45",
+      "bindingKey": "demo.sample.default",
+      "boundOntology": "demo.sample",
+      "boundOntologyVersion": "1.0.0",
+      "description": "示例数据源绑定",
+      "content": "binding: demo.sample.default\n...",
+      "revision": 1,
+      "createdAt": "2026-10-28T02:00:00.000Z",
+      "updatedAt": "2026-10-28T02:00:00.000Z"
+    }
+  ]
+}</pre>
+<pre>curl -sS \
+  "http://127.0.0.1:3088/api/ontologies/ont_bf02d6a3aa2d7d45/bindings"</pre>
+        </div>
+      </section>
+
+      <section id="create">
+        <div class="card">
+          <h2><span class="method">POST</span>/ontologies/{ontologyId}/bindings</h2>
+          <p>创建一条绑定。服务从 YAML 里读出 <code>binding</code>、<code>boundOntology</code>、<code>boundOntologyVersion</code>、<code>description</code>，正文原样保存。新记录 <code>revision</code> 为 1，id 为 <code>bind_</code> 加 16 位十六进制。</p>
+          <h3>请求体</h3>
+          <table>
+            <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td><code>content</code></td><td>string</td><td>必填。完整绑定 YAML。空白会返回 400。</td></tr>
+            </tbody>
+          </table>
+          <h3>成功 201</h3>
+          <p><code>{ "binding": { ...与列表中的单项相同 } }</code></p>
+<pre>curl -sS -X POST \
+  "http://127.0.0.1:3088/api/ontologies/ont_bf02d6a3aa2d7d45/bindings" \
+  -H "content-type: application/json" \
+  --data-binary @- &lt;&lt;'JSON'
+{
+  "content": "binding: demo.sample.default\nboundOntology: demo.sample\nboundOntologyVersion: 1.0.0\ndescription: 示例数据源绑定\n\ndatasources: {}\n\nclassBindings: {}\n\nrelationshipBindings: {}\n"
+}
+JSON</pre>
+          <p class="muted">同一本体下，<code>binding</code> 键不能和另一条未删除绑定重复，否则 409。</p>
+        </div>
+      </section>
+
+      <section id="update">
+        <div class="card">
+          <h2><span class="method">PUT</span>/ontologies/{ontologyId}/bindings/{bindingId}</h2>
+          <p>整份替换。调用方带上读到的 <code>revision</code>。保存成功后 <code>revision</code> 加 1。改 YAML 里的 <code>binding</code> 会同时改存储的 <code>bindingKey</code>。</p>
+          <h3>请求体</h3>
+          <table>
+            <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td><code>content</code></td><td>string</td><td>必填。替换后的完整 YAML。</td></tr>
+              <tr><td><code>expectedRevision</code></td><td>number</td><td>必填。正整数，必须等于当前 <code>revision</code>。</td></tr>
+            </tbody>
+          </table>
+          <h3>成功 200</h3>
+          <p><code>{ "binding": { ... } }</code>，其中 <code>revision</code> 已加 1。</p>
+<pre>curl -sS -X PUT \
+  "http://127.0.0.1:3088/api/ontologies/ont_bf02d6a3aa2d7d45/bindings/bind_ab12cd34ef567890" \
+  -H "content-type: application/json" \
+  --data-binary @- &lt;&lt;'JSON'
+{
+  "content": "binding: demo.sample.default\nboundOntology: demo.sample\nboundOntologyVersion: 1.0.0\ndescription: 已更新\n\ndatasources: {}\n\nclassBindings: {}\n\nrelationshipBindings: {}\n",
+  "expectedRevision": 1
+}
+JSON</pre>
+        </div>
+      </section>
+
+      <section id="delete">
+        <div class="card">
+          <h2><span class="method">DELETE</span>/ontologies/{ontologyId}/bindings/{bindingId}</h2>
+          <p>软删除。记录仍在库里，列表不再返回。不需要 <code>revision</code>。</p>
+          <h3>成功 200</h3>
+<pre>{ "deleted": true }</pre>
+<pre>curl -sS -X DELETE \
+  "http://127.0.0.1:3088/api/ontologies/ont_bf02d6a3aa2d7d45/bindings/bind_ab12cd34ef567890"</pre>
+        </div>
+      </section>
+
+      <section id="yaml">
+        <h2>YAML 结构</h2>
+        <p>根必须是对象。服务端强制检查的只有信封和三个段落的类型；段落可以是空对象。</p>
+        <table>
+          <thead><tr><th>字段</th><th>要求</th></tr></thead>
+          <tbody>
+            <tr><td><code>binding</code></td><td>必填。存成 <code>bindingKey</code>。同一本体下未删除记录中唯一。</td></tr>
+            <tr><td><code>boundOntology</code></td><td>必填，且等于本体的 <code>ontology</code> 标识。</td></tr>
+            <tr><td><code>boundOntologyVersion</code></td><td>可选。建议写本体的 <code>version</code>。</td></tr>
+            <tr><td><code>description</code></td><td>可选。</td></tr>
+            <tr><td><code>datasources</code></td><td>可选。若出现，必须是对象。</td></tr>
+            <tr><td><code>classBindings</code></td><td>可选。若出现，必须是对象。键是类的内部名。</td></tr>
+            <tr><td><code>relationshipBindings</code></td><td>可选。若出现，必须是对象。键是关系的内部名。</td></tr>
+          </tbody>
+        </table>
+        <h3>一份可直接改完提交的示例</h3>
+        <p class="muted">把 <code>boundOntology</code> 换成目标本体 YAML 里的 <code>ontology</code> 值，再作为 <code>content</code> 提交。</p>
+<pre>binding: demo.sample.default
+boundOntology: demo.sample
+boundOntologyVersion: 1.0.0
+description: 示例数据源绑定
+
+datasources:
+  mes:
+    type: postgres
+    connection: mes-prod
+    tables:
+      plants:
+        keys:
+          primary: [plant_id]
+        columns:
+          plant_id: { type: string }
+          name: string
+      lines:
+        keys:
+          primary: [line_id]
+        columns:
+          line_id: { type: string }
+          plant_id: { type: string }
+
+classBindings:
+  Plant:
+    source: mes.tables.plants
+    keys:
+      primary: [plant_id]
+    mappings:
+      plantId: plant_id
+      displayName: name
+
+relationshipBindings:
+  containsLines:
+    source:
+      class: Plant
+      datasource: mes.tables.plants
+      keys: [plant_id]
+      joinOn: [plant_id]
+    target:
+      class: Line
+      datasource: mes.tables.lines
+      keys: [line_id]
+      joinOn: [plant_id]</pre>
+        <ul>
+          <li><code>classBindings.&lt;类名&gt;.source</code> 指向 <code>&lt;数据源&gt;.tables.&lt;表名&gt;</code>、<code>&lt;数据源&gt;.views.&lt;视图名&gt;</code> 或 <code>&lt;数据源&gt;.queries.&lt;查询名&gt;</code>。</li>
+          <li><code>mappings</code> 的键是本体属性名，值是来源列名（表/视图的列，或命名查询投影里的列）。</li>
+          <li>列可以写成字符串，也可以写成 <code>{ type: string }</code>。编辑器读 <code>type</code>。</li>
+          <li>命名查询需在 <code>datasources.&lt;数据源&gt;.queries.&lt;名称&gt;</code> 下用 <code>sql</code> 定义，并可声明 <code>columns</code> 与 <code>keys.primary</code>；未声明 <code>columns</code> 时服务端跳过该来源的列校验。</li>
+          <li>关系两端的 <code>datasource</code> 同样是来源路径，编辑器用它去 <code>datasources</code> 里找表/视图/查询。<code>joinOn</code> 是本端用来连接的列，<code>keys</code> 是本端主键列。</li>
+        </ul>
+      </section>
+
+      <section id="errors">
+        <h2>错误</h2>
+        <p>失败时正文是 JSON：<code>{ "code", "message", "error" }</code>。<code>error</code> 与 <code>code</code> 相同。内容不合法时 <code>message</code> 只带回第一条问题。</p>
+        <table>
+          <thead><tr><th>HTTP</th><th>code</th><th>什么时候出现</th></tr></thead>
+          <tbody>
+            <tr><td>400</td><td><code>INVALID_INPUT</code></td><td>缺少 <code>content</code>，或更新时 <code>expectedRevision</code> 不是正整数。</td></tr>
+            <tr><td>400</td><td><code>INVALID_CONTENT</code></td><td>YAML 语法错误、根不是对象、缺 <code>binding</code> 或 <code>boundOntology</code>、本体标识不匹配、三个段落不是对象、超过 1 MiB。</td></tr>
+            <tr><td>404</td><td><code>NOT_FOUND</code></td><td>本体不存在，或绑定 id 不属于该本体。</td></tr>
+            <tr><td>409</td><td><code>CONFLICT</code></td><td>同一本体下已有相同 <code>binding</code> 键。</td></tr>
+            <tr><td>409</td><td><code>REVISION_CONFLICT</code></td><td>更新时 <code>expectedRevision</code> 和当前版本不一致。重新 GET 后再提交。</td></tr>
+            <tr><td>500</td><td><code>NOT_CONFIGURED</code> / <code>WRITE_FAILED</code></td><td>模型未注册，或其他写入失败。</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <footer>
+        实现位于 <code>apps/api/src/routes.ts</code>、<code>apps/api/src/modules/binding/handlers.ts</code>、
+        <code>service.ts</code> 和 <code>validate.ts</code>。前端调用封装在
+        <code>apps/web/src/data-provider/Binding/queries.ts</code>。
+      </footer>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,4 @@
+/* Published stylesheet. No preflight, so the host page reset is left alone.
+   tailwind.lib.config.js scopes every utility to .ontology-editor-host. */
+@tailwind components;
+@tailwind utilities;

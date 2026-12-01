@@ -1,0 +1,242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qxzg.org/aol/schema/aol.schema.json",
+  "title": "AOL Ontology (P1 Core)",
+  "description": "Agent Ontology Language 核心结构校验 schema",
+  "type": "object",
+  "required": ["ontology"],
+  "additionalProperties": false,
+  "properties": {
+    "ontology": { "$ref": "#/$defs/moduleName" },
+    "version": { "type": "string" },
+    "aolVersion": {
+      "description": "面向的 AOL 核心规范版本（advisory，不参与推理/绑定）",
+      "$ref": "#/$defs/aolSemver"
+    },
+    "description": { "type": "string" },
+    "displayName": { "type": "string", "minLength": 1 },
+    "imports": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/moduleName" },
+          { "$ref": "#/$defs/importDef" }
+        ]
+      }
+    },
+    "classes": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/classDef" },
+      "propertyNames": { "$ref": "#/$defs/termName" }
+    },
+    "relationships": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/relationshipDef" },
+      "propertyNames": { "$ref": "#/$defs/termName" }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/metricDef" },
+      "propertyNames": { "$ref": "#/$defs/termName" }
+    },
+    "standards": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/standardDef" },
+      "propertyNames": { "$ref": "#/$defs/termName" }
+    }
+  },
+  "$defs": {
+    "aolSemver": {
+      "description": "严格 semver 结构：MAJOR.MINOR.PATCH，可带 -prerelease / +build",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+    },
+    "refString": {
+      "description": "单个引用字符串：unqualified `Term` 或 qualified `Prefix:Term`（见 §2.3）",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$|^[A-Za-z_][A-Za-z0-9_.-]*:[A-Za-z_][A-Za-z0-9_-]*$"
+    },
+    "dimensionRef": {
+      "description": "维度引用：类引用 `Term` / `Prefix:Term`，或数据属性引用 `Term.prop` / `Prefix:Term.prop`（见核心规范 §8）",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_-]*(\\.[A-Za-z_][A-Za-z0-9_-]*)?$|^[A-Za-z_][A-Za-z0-9_.-]*:[A-Za-z_][A-Za-z0-9_-]*(\\.[A-Za-z_][A-Za-z0-9_-]*)?$"
+    },
+    "termName": {
+      "description": "术语名：字母/下划线开头，由字母、数字、下划线、连字符组成；不得使用数据类型关键字（见 §2.2、§3）",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+      "not": { "$ref": "#/$defs/datatype" }
+    },
+    "moduleName": {
+      "description": "模块名：字母/下划线开头，由字母、数字、下划线、连字符、点组成（见 §2.2）",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$"
+    },
+    "importDef": {
+      "description": "imports 项的完整对象形式（见 §2.4）",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module"],
+      "properties": {
+        "module": { "$ref": "#/$defs/moduleName" },
+        "version": { "type": "string" },
+        "alias": { "$ref": "#/$defs/termName" },
+        "url": { "type": "string", "format": "uri-reference" }
+      }
+    },
+    "datatype": {
+      "type": "string",
+      "enum": ["string", "integer", "number", "boolean", "array", "object", "date", "datetime", "uri", "enum"]
+    },
+    "cardinality": {
+      "description": "关系基数：one-to-one / one-to-many / many-to-one / many-to-many",
+      "type": "string",
+      "enum": ["one-to-one", "one-to-many", "many-to-one", "many-to-many"],
+      "default": "many-to-many"
+    },
+    "classDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "instantiable": { "type": "boolean" },
+        "description": { "type": "string" },
+        "displayName": { "type": "string", "minLength": 1 },
+        "aliases": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/propertyConstraint" },
+          "propertyNames": { "$ref": "#/$defs/termName" }
+        },
+        "functions": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/functionDef" },
+          "propertyNames": { "$ref": "#/$defs/termName" }
+        }
+      }
+    },
+    "functionDef": {
+      "description": "函数定义：displayName + description + definition（Markdown 说明）",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["displayName", "description", "definition"],
+      "properties": {
+        "displayName": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "definition": { "type": "string" }
+      }
+    },
+    "metricDef": {
+      "description": "指标定义：displayName + description + guidance（Markdown 计算指南）+ facts（事实类），可选 dimensions（封闭维度）/ derivedFrom（基础指标）/ judgedBy（评判标准引用）/ aliases（术语别名，仅检索与呈现）",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["displayName", "description", "guidance", "facts"],
+      "properties": {
+        "displayName": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "guidance": { "type": "string" },
+        "facts": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/refString" }
+        },
+        "dimensions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/dimensionRef" }
+        },
+        "derivedFrom": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/refString" }
+        },
+        "judgedBy": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/refString" }
+        },
+        "aliases": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "standardDef": {
+      "description": "评判标准定义：displayName + description + definition（Markdown 评判规则）",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["displayName", "description", "definition"],
+      "properties": {
+        "displayName": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "definition": { "type": "string" }
+      }
+    },
+    "relationshipDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "$ref": "#/$defs/refString" },
+        "to": { "$ref": "#/$defs/refString" },
+        "cardinality": { "$ref": "#/$defs/cardinality" },
+        "description": { "type": "string" },
+        "displayName": { "type": "string", "minLength": 1 },
+        "properties": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/propertyConstraint" },
+          "propertyNames": { "$ref": "#/$defs/termName" }
+        }
+      }
+    },
+    "propertyConstraint": {
+      "description": "数据属性约束",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "description": "数据类型关键字（见核心规范 §3）",
+          "$ref": "#/$defs/datatype"
+        },
+        "required": { "type": "boolean" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "minLength": { "type": "integer", "minimum": 0 },
+        "maxLength": { "type": "integer", "minimum": 0 },
+        "pattern": { "type": "string" },
+        "values": { "type": "array", "items": {} },
+        "items": { "$ref": "#/$defs/propertyConstraint" },
+        "unique": { "type": "boolean" },
+        "minCount": { "type": "integer", "minimum": 0 },
+        "maxCount": { "type": "integer", "minimum": 0 },
+        "default": true,
+        "description": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["type"],
+            "properties": { "type": { "const": "enum" } }
+          },
+          "then": {
+            "required": ["values"]
+          }
+        }
+      ],
+      "dependentSchemas": {
+        "items": {
+          "required": ["type"],
+          "properties": { "type": { "const": "array" } }
+        }
+      }
+    }
+  }
+}

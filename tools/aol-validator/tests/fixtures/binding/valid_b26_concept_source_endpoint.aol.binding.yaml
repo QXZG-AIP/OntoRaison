@@ -1,0 +1,42 @@
+# B26 removed: concept-class endpoints are legal; edges are query-only (not materialized)
+binding: test.b26.pg
+boundOntology: test.b26
+boundOntologyVersion: 1.0.0
+
+datasources:
+  db:
+    type: rdbms
+    connection: db
+    tables:
+      data:
+        keys: { primary: [id] }
+      concept:
+        keys: { primary: [id] }
+
+classBindings:
+  DataClass:
+    source: db.tables.data
+    mappings:
+      id: id
+
+relationshipBindings:
+  dataToConcept:
+    source:
+      class: DataClass
+      datasource: db.tables.data
+      keys: [id]
+      joinOn: [id]
+    target:
+      class: ConceptClass
+      datasource: db.tables.concept
+      keys: [id]
+  dataToOther:
+    source:
+      class: DataClass
+      datasource: db.tables.data
+      keys: [id]
+      joinOn: [id]
+    target:
+      class: OtherConcept
+      datasource: db.tables.concept
+      keys: [id]

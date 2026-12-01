@@ -1,0 +1,63 @@
+# Dockerfile.web —— ontology-platform SPA 镜像（静态产物 + nginx）
+
+ARG NODE_BASE_IMAGE=node:24.16.0-alpine
+ARG NGINX_BASE_IMAGE=nginx:1.27.0-alpine
+
+# ---------------------------------------------------------------------------
+# SPA 构建阶段（`build:spa` = `vite build`）
+# ---------------------------------------------------------------------------
+FROM --platform=$BUILDPLATFORM ${NODE_BASE_IMAGE} AS build
+
+ARG NPM_REGISTRY=https://registry.npmjs.org
+ARG NPM_CI_TIMEOUT_SECONDS=1500
+ARG NPM_CI_ATTEMPTS=2
+
+RUN mkdir -p /app && chown node:node /app
+WORKDIR /app
+USER node
+
+COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node apps/api/package.json ./apps/api/package.json
+COPY --chown=node:node apps/web/package.json ./apps/web/package.json
+COPY --chown=node:node packages/shared/package.json ./packages/shared/package.json
+
+RUN \
+    npm config set registry "${NPM_REGISTRY}" ; \
+    npm config set replace-registry-host npmjs ; \
+    npm config set fetch-retries 5 ; \
+    export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--use-system-ca" ; \
+    attempt=1 ; \
+    until timeout "$NPM_CI_TIMEOUT_SECONDS" npm ci --no-audit ; do \
+        status=$? ; \
+        if [ "$attempt" -ge "$NPM_CI_ATTEMPTS" ]; then \
+            exit "$status" ; \
+        fi ; \
+        echo "npm ci failed with exit code $status; retrying $((attempt + 1))/$NPM_CI_ATTEMPTS" ; \
+        attempt=$((attempt + 1)) ; \
+        npm cache clean --force || true ; \
+        sleep 10 ; \
+    done
+
+COPY --chown=node:node . .
+
+# SPA 构建：apps/web 的 build:spa 即 `vite build`，base 未设 → 站点根路径可用。
+# Force production JSX transforms even when the base image provides another NODE_ENV.
+RUN NODE_ENV=production npm run build:spa -w @ontology/web
+
+# ---------------------------------------------------------------------------
+# nginx 运行阶段
+# ---------------------------------------------------------------------------
+FROM ${NGINX_BASE_IMAGE}
+
+# 以 uid/gid 10001 运行；监听 8080 为非特权端口，无需 NET_BIND_SERVICE。
+RUN addgroup -g 10001 -S ontology \
+ && adduser -S -u 10001 -G ontology ontology \
+ && chown -R 10001:10001 /var/cache/nginx /var/log/nginx /usr/share/nginx/html
+
+COPY --from=build --chown=10001:10001 /app/apps/web/dist /usr/share/nginx/html
+COPY --chown=10001:10001 nginx/nginx.conf /etc/nginx/nginx.conf
+COPY --chown=10001:10001 nginx/default.conf /etc/nginx/conf.d/default.conf
+
+USER 10001:10001
+EXPOSE 8080
+CMD ["nginx", "-g", "daemon off;"]

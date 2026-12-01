@@ -1,0 +1,175 @@
+/** Shared AOL + ontology API types (migrated from librechat-data-provider). */
+
+export const ONTOLOGY_PRIMITIVE_TYPES = [
+  'string', 'integer', 'number', 'boolean', 'float', 'double',
+  'date', 'datetime', 'enum', 'object', 'array',
+] as const;
+
+export type OntologyPrimitiveType = (typeof ONTOLOGY_PRIMITIVE_TYPES)[number];
+export const ONTOLOGY_PRIMITIVE_TYPE_SET: ReadonlySet<string> = new Set(ONTOLOGY_PRIMITIVE_TYPES);
+
+export const ONTOLOGY_CARDINALITIES = [
+  'one-to-one', 'one-to-many', 'many-to-one', 'many-to-many',
+] as const;
+
+export type OntologyCardinality = (typeof ONTOLOGY_CARDINALITIES)[number];
+export const ONTOLOGY_CARDINALITY_SET: ReadonlySet<string> = new Set(ONTOLOGY_CARDINALITIES);
+
+export type TOntologySource = 'manual' | 'import' | 'migrated-file';
+
+export interface TOntologyStats {
+  classCount: number;
+  relationshipCount: number;
+}
+
+export interface TOntologyProduct {
+  id: string;
+  name: string;
+  code: string;
+  entityNames: string[];
+  thumbnail?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TOntologyListItem {
+  id: string;
+  slug: string;
+  displayName: string;
+  ontologyKey: string;
+  version: string;
+  description: string;
+  revision: number;
+  /** Pinned version agents should read. Null until Apply is used. */
+  appliedVersionNumber: number | null;
+  stats: TOntologyStats;
+  source: TOntologySource;
+  productCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TOntologyDetail extends TOntologyListItem {
+  content: string;
+  contentBytes: number;
+  products: TOntologyProduct[];
+  createdBy?: string;
+  updatedBy?: string;
+}
+
+export interface TOntologyListResponse {
+  ontologies: TOntologyListItem[];
+}
+
+export interface TOntologyResponse {
+  ontology: TOntologyDetail;
+}
+
+export interface TCreateOntologyVariables {
+  content?: string;
+  slug?: string;
+  displayName?: string;
+  source?: TOntologySource;
+}
+
+export interface TUpdateOntologyVariables {
+  id: string;
+  content: string;
+  expectedRevision: number;
+  products?: TOntologyProduct[];
+  /** When true, this save is recorded as the next ontology version. */
+  recordVersion?: boolean;
+}
+
+export type TOntologyVersionSource = 'manual' | 'agent' | 'import';
+
+export interface TOntologyVersionListItem {
+  versionNumber: number;
+  source: TOntologyVersionSource;
+  createdAt: string;
+}
+
+export interface TOntologyVersionDetail extends TOntologyVersionListItem {
+  content: string;
+  products: TOntologyProduct[];
+  /** Null means this published ontology version deliberately has no data binding. */
+  bindingSnapshot: {
+    bindingKey: string;
+    content: string;
+    sourceBindingId?: string;
+    sourceBindingRevision?: number;
+  } | null;
+}
+
+export interface TOntologyVersionListResponse {
+  versions: TOntologyVersionListItem[];
+  head: TOntologyVersionDetail | null;
+}
+
+export interface TOntologyVersionResponse {
+  version: TOntologyVersionDetail;
+}
+
+export interface TOntologyBinding {
+  id: string;
+  ontologyId: string;
+  bindingKey: string;
+  boundOntology: string;
+  boundOntologyVersion: string;
+  description: string;
+  content: string;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TOntologyBindingListResponse {
+  bindings: TOntologyBinding[];
+}
+
+export interface TOntologyBindingResponse {
+  binding: TOntologyBinding;
+}
+
+export interface TCreateOntologyBindingVariables {
+  ontologyId: string;
+  content: string;
+}
+
+export interface TUpdateOntologyBindingVariables {
+  ontologyId: string;
+  bindingId: string;
+  content: string;
+  expectedRevision: number;
+}
+
+export interface TDeleteOntologyBindingVariables {
+  ontologyId: string;
+  bindingId: string;
+}
+
+export interface TOntologyFileEntry {
+  path: string;
+  name: string;
+  extension: string;
+  size: number;
+  modifiedAt: string;
+}
+export interface TOntologyFilesResponse {
+  rootName: string;
+  files: TOntologyFileEntry[];
+}
+export interface TOntologyFileContent {
+  path: string;
+  name: string;
+  extension: string;
+  size: number;
+  modifiedAt: string;
+  mimeType: string;
+  content: string;
+}
+export interface TUpdateOntologyFileVariables {
+  path: string;
+  content: string;
+  expectedModifiedAt: string;
+}

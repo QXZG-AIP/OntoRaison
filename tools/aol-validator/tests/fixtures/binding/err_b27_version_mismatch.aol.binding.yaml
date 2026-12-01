@@ -1,0 +1,26 @@
+# B27: boundOntologyVersion 与目标本体实际版本不一致（test.binding 实为 1.0.0）
+binding: test.binding.mismatch
+boundOntology: test.binding
+boundOntologyVersion: 9.9.9
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+    tables:
+      persons:
+        keys:
+          primary: [id]
+        columns:
+          id:
+            type: string
+          name:
+            type: string
+
+classBindings:
+  Person:
+    source: testdb.tables.persons
+    keys:
+      primary: [id]
+    mappings:
+      name: name

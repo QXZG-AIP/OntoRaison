@@ -1,0 +1,116 @@
+import mongoose, { type Schema } from 'mongoose';
+import { isUniqueViolation } from '../errors.js';
+import type { Sequence, Storage } from '../ports.js';
+import ontologySchema from './schemas/ontology.js';
+import ontologyVersionSchema from './schemas/version.js';
+import ontologyBindingSchema from './schemas/binding.js';
+import datasourceSchema from './schemas/datasource.js';
+import { createOntologyRepo } from './ontologyRepo.js';
+import { createVersionRepo } from './versionRepo.js';
+import { createBindingRepo } from './bindingRepo.js';
+import { createDatasourceRepo } from './datasourceRepo.js';
+
+export type MongoConfig = {
+  uri: string;
+};
+
+type VersionCounter = { _id: string; seq: number };
+
+/**
+ * Hands out version numbers with an atomic `$inc`. The `$max` first lifts the
+ * counter to the highest stored version, so documents written before the
+ * counter existed keep their numbers. `$max` never lowers it, so a stale read
+ * is harmless.
+ */
+function createSequence(connection: mongoose.Connection): Sequence {
+  const counters = connection.collection<VersionCounter>('ontology_version_counters');
+  return {
+    async allocate(key: string, floor: number): Promise<number> {
+      try {
+        await counters.updateOne({ _id: key }, { $max: { seq: floor } }, { upsert: true });
+      } catch (error) {
+        if (!isUniqueViolation(error)) {
+          throw error;
+        }
+        await counters.updateOne({ _id: key }, { $max: { seq: floor } });
+      }
+      const next = await counters.findOneAndUpdate(
+        { _id: key },
+        { $inc: { seq: 1 } },
+        { returnDocument: 'after' },
+      );
+      if (!next) {
+        throw new Error(`Unable to allocate a version number for ${key}.`);
+      }
+      return next.seq;
+    },
+  };
+}
+
+/**
+ * Awaiting index creation is what makes the sqlite/mongo contract equivalent
+ * observable from the first write, but an index that cannot be built must never
+ * block boot the way it never did before: mongoose used to report it as a
+ * background warning only. Both shapes happen on real deployments — a collection
+ * whose existing index carries different options, and a unique index over rows
+ * that already violate it (`E11000 ... when attempting to build indexes`).
+ * Warn and continue: the service layer still pre-checks those constraints, which
+ * is exactly today's behaviour. A failing *connection* still aborts startup.
+ */
+async function createIndexesQuietly(
+  name: string,
+  model: { createIndexes(): Promise<unknown> },
+): Promise<void> {
+  try {
+    await model.createIndexes();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(
+      `[ontology-platform] starting without the declared indexes on ${name}: ${message}`,
+    );
+  }
+}
+
+function ensureModel(name: string, schema: Schema): void {
+  if (!mongoose.models[name]) {
+    mongoose.model(name, schema);
+  }
+}
+
+export async function createMongoStore(config: MongoConfig): Promise<Storage> {
+  mongoose.set('strictQuery', true);
+  await mongoose.connect(config.uri);
+  if (!mongoose.connection.db) {
+    throw new Error(`Mongo connected without a database: ${config.uri}`);
+  }
+
+  ensureModel('Ontology', ontologySchema);
+  ensureModel('OntologyVersion', ontologyVersionSchema);
+  ensureModel('OntologyBinding', ontologyBindingSchema);
+  ensureModel('Datasource', datasourceSchema);
+  const ontologies = mongoose.models.Ontology;
+  const versions = mongoose.models.OntologyVersion;
+  const bindings = mongoose.models.OntologyBinding;
+  const datasources = mongoose.models.Datasource;
+  // autoIndex builds indexes in the background, so a write issued right after
+  // connect could land before a unique index exists and be accepted. Await
+  // creation so uniqueness is enforced from the first statement, like SQLite.
+  await Promise.all([
+    createIndexesQuietly('ontologies', ontologies),
+    createIndexesQuietly('ontology_versions', versions),
+    createIndexesQuietly('ontology_bindings', bindings),
+    createIndexesQuietly('datasources', datasources),
+  ]);
+
+  return {
+    driver: 'mongo',
+    ontologies: createOntologyRepo(ontologies),
+    versions: createVersionRepo(versions),
+    sequence: createSequence(mongoose.connection),
+    bindings: createBindingRepo(bindings),
+    datasources: createDatasourceRepo(datasources),
+    close: async (): Promise<void> => {
+      await mongoose.disconnect();
+    },
+  };
+}

@@ -1,0 +1,33 @@
+# B19: bridge.sourceJoinOn length != source.keys length
+binding: test.errb19
+boundOntology: test.binding
+boundOntologyVersion: 1.0.0
+
+datasources:
+  testdb:
+    type: rdbms
+    connection: testdb
+    tables:
+      employees: {}
+      bridge_table: {}
+
+classBindings:
+  Employee:
+    source: testdb.tables.employees
+    mappings:
+      employeeId: employee_id
+
+relationshipBindings:
+  manages:
+    bridge:
+      datasource: testdb.tables.bridge_table
+      sourceJoinOn: [manager_id, dept_id]
+      targetJoinOn: [employee_id]
+    source:
+      class: Employee
+      datasource: testdb.tables.employees
+      keys: [employee_id]
+    target:
+      class: Employee
+      datasource: testdb.tables.employees
+      keys: [employee_id]

@@ -1,0 +1,23 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+apps/web/dist
+apps/api/dist
+*.tsbuildinfo
+.worktrees
+.npm
+data/
+.dev.local.pid
+.dev.local.ports
+.preview/
+.superpowers/
+
+# Skill deliverables: keep the latest ontology and bindings, drop drafts and
+# timestamped backups (`<name>-<timestamp>.aol.yaml`, `<name>-draft.aol.yaml`).
+ontologies/*.aol.yaml
+!ontologies/latest.aol.yaml
+skills/aol-guide-workspace/

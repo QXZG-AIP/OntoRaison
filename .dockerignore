@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/.git
+**/.env
+**/.env.*
+.worktrees
+.npm
+**/*.log
+**/*.tsbuildinfo
+Dockerfile
+Dockerfile.web
+.dockerignore
+data
