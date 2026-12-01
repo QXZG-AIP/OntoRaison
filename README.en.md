@@ -42,21 +42,21 @@
       <p>Send the <a href="#installation-prompt">installation prompt</a> below to your AI assistant.</p>
       <p>For manual setup, see the <a href="docs/DEVELOPMENT.md">developer guide</a>.</p>
     </td>
-    <td width="40%" valign="middle"><a href="Assets/demo-install.gif"><img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills in WorkBuddy using the README prompt" width="220" /></a></td>
+    <td width="40%" align="center" valign="middle"><a href="Assets/demo-install.gif"><img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills in WorkBuddy using the README prompt" width="220" /></a></td>
   </tr>
   <tr>
     <td width="60%" valign="middle">
       <strong>2. Build an ontology</strong>
       <p>Use <code>/aol-creator</code> to describe your business and draft an ontology. Validate and publish it in the editor.</p>
     </td>
-    <td width="40%" valign="middle"><a href="Assets/demo-ontology.gif"><img src="Assets/demo-ontology.gif" alt="Validating and publishing a production-line ontology" width="220" /></a></td>
+    <td width="40%" align="center" valign="middle"><a href="Assets/demo-ontology.gif"><img src="Assets/demo-ontology.gif" alt="Validating and publishing a production-line ontology" width="220" /></a></td>
   </tr>
   <tr>
     <td width="60%" valign="middle">
       <strong>3. Connect a data source</strong>
       <p>Open Data sources in the editor, add and save your database connection, then select Test connection.</p>
     </td>
-    <td width="40%" valign="middle"><a href="Assets/demo-datasource.gif"><img src="Assets/demo-datasource.gif" alt="Adding and testing a SQLite demo connection" width="220" /></a></td>
+    <td width="40%" align="center" valign="middle"><a href="Assets/demo-datasource.gif"><img src="Assets/demo-datasource.gif" alt="Adding and testing a SQLite demo connection" width="220" /></a></td>
   </tr>
   <tr>
     <td width="60%" valign="middle">
