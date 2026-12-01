@@ -39,25 +39,24 @@
   <tr>
     <td width="60%" valign="middle">
       <strong>1. Install OntoRaison</strong>
-      <p>Send this prompt to your AI assistant.</p>
-      <pre><code>Please install OntoRaison and its agent skills from this repository.&#10;https://github.com/QXZG-AIP/OntoRaison&#10;&#10;Read AGENTS.md at the repository root first and follow the installation instructions. After installation, recommend walking through a case as my first step and tell me to say 【walk me through a case】 in a new chat.</code></pre>
+      <p>Send the <a href="#installation-prompt">installation prompt</a> below to your AI assistant.</p>
       <p>For manual setup, see the <a href="docs/DEVELOPMENT.md">developer guide</a>.</p>
     </td>
-    <td width="40%" valign="middle"><a href="Assets/demo-install.gif"><img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills in WorkBuddy using the README prompt" width="440" /></a></td>
+    <td width="40%" valign="middle"><a href="Assets/demo-install.gif"><img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills in WorkBuddy using the README prompt" width="220" /></a></td>
   </tr>
   <tr>
     <td width="60%" valign="middle">
       <strong>2. Build an ontology</strong>
       <p>Use <code>/aol-creator</code> to describe your business and draft an ontology. Validate and publish it in the editor.</p>
     </td>
-    <td width="40%" valign="middle"><a href="Assets/demo-ontology.gif"><img src="Assets/demo-ontology.gif" alt="Validating and publishing a production-line ontology" width="440" /></a></td>
+    <td width="40%" valign="middle"><a href="Assets/demo-ontology.gif"><img src="Assets/demo-ontology.gif" alt="Validating and publishing a production-line ontology" width="220" /></a></td>
   </tr>
   <tr>
     <td width="60%" valign="middle">
       <strong>3. Connect a data source</strong>
       <p>Open Data sources in the editor, add and save your database connection, then select Test connection.</p>
     </td>
-    <td width="40%" valign="middle"><a href="Assets/demo-datasource.gif"><img src="Assets/demo-datasource.gif" alt="Adding and testing a SQLite demo connection" width="440" /></a></td>
+    <td width="40%" valign="middle"><a href="Assets/demo-datasource.gif"><img src="Assets/demo-datasource.gif" alt="Adding and testing a SQLite demo connection" width="220" /></a></td>
   </tr>
   <tr>
     <td width="60%" valign="middle">
@@ -67,6 +66,15 @@
     <td width="40%" valign="middle"></td>
   </tr>
 </table>
+
+### Installation prompt
+
+```text
+Please install OntoRaison and its agent skills from this repository.
+https://github.com/QXZG-AIP/OntoRaison
+
+Read AGENTS.md at the repository root first and follow the installation instructions. After installation, recommend walking through a case as my first step and tell me to say 【walk me through a case】 in a new chat.
+```
 
 ## What you can do with the open-source edition
 
