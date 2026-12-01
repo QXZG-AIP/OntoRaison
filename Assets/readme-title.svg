@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 316 60" width="316" height="60" role="img" aria-labelledby="title">
-  <title id="title">OntoRaison</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 222 60" width="222" height="60" role="img" aria-labelledby="title">
+  <title id="title">RAISON</title>
   <defs>
     <linearGradient id="top-gradient" x1="50" y1="76" x2="252" y2="66" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#7B91FA"/>
@@ -62,6 +62,6 @@
           fill="url(#right-gradient)"/>
   </g>
 
-  <text x="62" y="51" font-family="Arial, Helvetica, sans-serif" font-size="40" font-weight="700" fill="#757575">OntoRaison</text>
+  <text x="62" y="51" font-family="Arial, Helvetica, sans-serif" font-size="40" font-weight="700" fill="#111111">RAISON</text>
   <text x="64" y="15" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" fill="url(#qxzg-gradient)" letter-spacing="2">QXZG</text>
 </svg>

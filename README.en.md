@@ -5,7 +5,7 @@
 
 <h1 align="center">
   <a href="https://github.com/QXZG-AIP/OntoRaison">
-    <img src="Assets/readme-title.svg" alt="OntoRaison" width="316" height="60" />
+    <img src="Assets/readme-title.svg" alt="RAISON" width="222" height="60" />
   </a>
 </h1>
 
