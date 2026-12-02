@@ -23,6 +23,7 @@ English version: [CHANGELOG.md](CHANGELOG.md)
 - **刷新与切换页面可恢复草稿**：切到聊天页、切到数据源、切换本体或整页刷新后，未保存草稿会从本地缓存恢复；如果远端 revision 也变了，弹出 `aol.yaml` / `binding.yaml` 差异，由用户选择远端或浏览器缓存版本。远端未变时静默恢复本地草稿。
 - **远端变化分流**：轮询同时比较 `revision` 与新增的 `bindingRevision`；本地无新编辑时静默应用远端，本地有编辑时只弹冲突窗，不再覆盖草稿。发布遇到 `409 REVISION_CONFLICT` 走同一弹窗，选本地时用最新 revision 只重试一次。
 - **布局与视口持久化**：按本体保存 `mode`、文本/绑定标签、视图/图层、当前 product 与指标层；按 `ontologyId + layer + product` 保存缩放平移；侧栏折叠状态持久化。节点坐标、侧栏宽度与 Inspector 宽度沿用现有 key。
+- **练习库改用 Node 内置 SQLite**：两个打包案例不再拉起 Postgres——有 Docker 用 `postgres:16`，否则装嵌入式 Postgres——`up.sh` / `up.bat` 直接用 Node 内置 SQLite 生成 `data/datasources/examples/<案例>.sqlite`，再登记并测试 `sqlite` 数据源（`connection.database` 是仓库相对路径）。随之删除 `scripts/{config,db,engine,env,register,down,sql}.mjs`、`package.json` / `package-lock.json` 与 `engine` / `env` / `register` 三个测试，播种与登记统一收到 `examples/practice-database.mjs`。不再监听 `127.0.0.1:55432` / `55433`，首次 `up.sh` 也不再联网下载约 60 MB 的嵌入式 Postgres；`down.sh` 变成占位脚本，数据库文件保留。平台上遗留的旧 Postgres 练习数据源会在下次 `up.sh` 时被识别并替换为 SQLite 文件，同名但不同源的连接则报冲突并停下。
 
 ### 修复
 
