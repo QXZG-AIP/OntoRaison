@@ -37,8 +37,8 @@
 | Step | Demos and practice |
 | :--- | :---: |
 | **1. Install OntoRaison**<br>Send the [prompt below](#installation-prompt) to your AI assistant, or [install manually](docs/DEVELOPMENT.md). | [<img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills in WorkBuddy using the README prompt" width="128" />](Assets/demo-install.gif) |
-| **2. Build an ontology**<br>Use `/aol-creator` to draft an ontology. Validate and publish it in the editor. | [<img src="Assets/demo-ontology.gif" alt="Watch how to validate and publish a production-line ontology" width="128" />](Assets/demo-ontology.gif) |
-| **3. Connect a data source**<br>Save a database connection in **Data sources**, then select **Test connection**. | [<img src="Assets/demo-datasource.gif" alt="Watch how to add and test the demo SQLite connection" width="128" />](Assets/demo-datasource.gif) |
+| **2. Build "business logic and relationships" (an ontology)**<br>Use `/aol-creator` to draft an ontology. Validate and publish it in the editor. Not sure what an ontology is? [Read this section](#what-the-ontology-actually-solves). | [<img src="Assets/demo-ontology.gif" alt="Watch how to validate and publish a production-line ontology" width="128" />](Assets/demo-ontology.gif) |
+| **3. Connect a data source**<br>Save a database connection in **Data sources**, then select **Test connection**. No database yet? [The case](#try-it-the-e-commerce-channel-review-case) sets up a read-only practice library for you. | [<img src="Assets/demo-datasource.gif" alt="Watch how to add and test the demo SQLite connection" width="128" />](Assets/demo-datasource.gif) |
 | **4. Analyze your data**<br>Ask `/aol-analyzer` a business question. It uses your ontology’s definitions. | [**Try the e-commerce case →**](#try-it-the-e-commerce-channel-review-case) |
 
 ### Installation prompt

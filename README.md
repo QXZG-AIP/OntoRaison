@@ -37,8 +37,8 @@
 | 步骤 | 演示与练习 |
 | :--- | :---: |
 | **1. 安装 OntoRaison**<br>将[下方提示词](#安装提示词)发给 AI 助手，或按[指引手动安装](docs/DEVELOPMENT.md)。 | [<img src="Assets/demo-install.gif" alt="在 WorkBuddy 中使用 README 提示词安装 OntoRaison 和配套技能" width="128" />](Assets/demo-install.gif) |
-| **2. 建立本体**<br>用 `/aol-creator` 描述业务并生成草稿，在编辑器中校验后发布。 | [<img src="Assets/demo-ontology.gif" alt="观看在编辑器中校验并发布产线本体的演示" width="128" />](Assets/demo-ontology.gif) |
-| **3. 连接数据源**<br>在编辑器的「数据源」中保存数据库连接，再选择「测试连接」。 | [<img src="Assets/demo-datasource.gif" alt="观看添加 SQLite 示例数据源并测试连接的演示" width="128" />](Assets/demo-datasource.gif) |
+| **2. 建立「业务逻辑和关系」（本体）**<br>用 `/aol-creator` 描述业务并生成草稿，在编辑器中校验后发布。不知道本体是什么？[先看这一节](#本体到底解决什么问题)。 | [<img src="Assets/demo-ontology.gif" alt="观看在编辑器中校验并发布产线本体的演示" width="128" />](Assets/demo-ontology.gif) |
+| **3. 连接数据源**<br>在编辑器的「数据源」中保存数据库连接，再选择「测试连接」。还没有数据库？[案例向导](#上手体验电商渠道复盘案例)会准备一份只读练习库。 | [<img src="Assets/demo-datasource.gif" alt="观看添加 SQLite 示例数据源并测试连接的演示" width="128" />](Assets/demo-datasource.gif) |
 | **4. 开始分析**<br>用 `/aol-analyzer` 提出业务问题，智能体会按本体定义的口径分析数据。 | [**体验电商渠道复盘 →**](#上手体验电商渠道复盘案例) |
 
 ### 安装提示词
