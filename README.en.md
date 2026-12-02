@@ -155,13 +155,15 @@ Contributing and open-source policy:
 ### Contributors
 
 <a href="https://github.com/QXZG-AIP/OntoRaison/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=QXZG-AIP/OntoRaison" alt="OntoRaison project contributors" />
+  <img src="https://contrib.rocks/image?repo=QXZG-AIP/OntoRaison&anon=1" alt="OntoRaison project contributors" />
 </a>
 
 ### Star History
 
 <p align="center">
-  <img src="https://api.star-history.com/svg?repos=QXZG-AIP/OntoRaison&type=Date" alt="GitHub star history for the OntoRaison project" width="880" />
+  <a href="https://www.star-history.com/?repos=QXZG-AIP%2FOntoRaison&type=date&legend=top-left">
+    <img src="https://api.star-history.com/chart?repos=QXZG-AIP/OntoRaison&type=date&legend=top-left" alt="GitHub star history for the OntoRaison project" width="880" />
+  </a>
 </p>
 
 ## License

@@ -154,13 +154,15 @@ https://github.com/QXZG-AIP/OntoRaison
 ### 贡献者
 
 <a href="https://github.com/QXZG-AIP/OntoRaison/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=QXZG-AIP/OntoRaison" alt="OntoRaison 项目贡献者" />
+  <img src="https://contrib.rocks/image?repo=QXZG-AIP/OntoRaison&anon=1" alt="OntoRaison 项目贡献者" />
 </a>
 
 ### Star 增长
 
 <p align="center">
-  <img src="https://api.star-history.com/svg?repos=QXZG-AIP/OntoRaison&type=Date" alt="OntoRaison 项目的 GitHub Star 增长曲线" width="880" />
+  <a href="https://www.star-history.com/?repos=QXZG-AIP%2FOntoRaison&type=date&legend=top-left">
+    <img src="https://api.star-history.com/chart?repos=QXZG-AIP/OntoRaison&type=date&legend=top-left" alt="OntoRaison 项目的 GitHub Star 增长曲线" width="880" />
+  </a>
 </p>
 
 ## License
