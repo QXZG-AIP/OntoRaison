@@ -1,0 +1,64 @@
+name: Sync to Gitee
+
+# 镜像 GitHub 仓库到 Gitee（QXZG-AIP/onto-raison）。
+# 需要仓库 secret GITEE_TOKEN：Gitee 私人令牌，具备 projects 权限。
+on:
+  push:
+    branches: [main]
+    tags: ["*"]
+  schedule:
+    - cron: "0 2 * * *" # 每天 UTC 02:00 兜底同步一次
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-to-gitee
+  cancel-in-progress: false
+
+env:
+  GITEE_OWNER: QXZG-AIP
+  GITEE_REPO: onto-raison
+
+jobs:
+  sync:
+    name: Mirror to Gitee
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Mirror push to Gitee
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GITEE_TOKEN:-}" ]; then
+            echo "::error::Repository secret GITEE_TOKEN is not set (Gitee PAT with projects scope)."
+            exit 1
+          fi
+
+          git clone --mirror "https://github.com/${GITHUB_REPOSITORY}.git" mirror.git
+          cd mirror.git
+          # 用独立 remote，避免 mirror clone 的 remote.origin.mirror 与显式 refspec 冲突。
+          git remote add gitee "https://gitee.com/${GITEE_OWNER}/${GITEE_REPO}.git"
+
+          # Token 通过 GIT_ASKPASS 传递，不写进 URL，避免日志泄露。
+          askpass="$RUNNER_TEMP/gitee-askpass.sh"
+          cat > "$askpass" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            *[Uu]sername*) printf '%s\n' "$GITEE_OWNER" ;;
+            *) printf '%s\n' "$GITEE_TOKEN" ;;
+          esac
+          EOF
+          chmod 700 "$askpass"
+
+          export GIT_ASKPASS="$askpass"
+          export GIT_TERMINAL_PROMPT=0
+
+          # 显式 refspec：只强推分支和标签，不删除 Gitee 独有引用。
+          # 注意：mirror clone 里 `git push --tags` 会连带尝试删除远端默认分支。
+          git push --force gitee \
+            'refs/heads/*:refs/heads/*' \
+            'refs/tags/*:refs/tags/*'
