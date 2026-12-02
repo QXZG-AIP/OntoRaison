@@ -34,38 +34,12 @@
 
 ## Four steps to get started
 
-<table width="100%">
-  <tr><th width="60%">Step</th><th width="40%">Video</th></tr>
-  <tr>
-    <td width="60%" valign="middle">
-      <strong>1. Install OntoRaison</strong>
-      <p>Send the <a href="#installation-prompt">installation prompt</a> below to your AI assistant.</p>
-      <p>For manual setup, see the <a href="docs/DEVELOPMENT.md">developer guide</a>.</p>
-    </td>
-    <td width="40%" align="center" valign="middle"><a href="Assets/demo-install.gif"><img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills in WorkBuddy using the README prompt" width="220" /></a></td>
-  </tr>
-  <tr>
-    <td width="60%" valign="middle">
-      <strong>2. Build an ontology</strong>
-      <p>Use <code>/aol-creator</code> to describe your business and draft an ontology. Validate and publish it in the editor.</p>
-    </td>
-    <td width="40%" align="center" valign="middle"><a href="Assets/demo-ontology.gif"><img src="Assets/demo-ontology.gif" alt="Validating and publishing a production-line ontology" width="220" /></a></td>
-  </tr>
-  <tr>
-    <td width="60%" valign="middle">
-      <strong>3. Connect a data source</strong>
-      <p>Open Data sources in the editor, add and save your database connection, then select Test connection.</p>
-    </td>
-    <td width="40%" align="center" valign="middle"><a href="Assets/demo-datasource.gif"><img src="Assets/demo-datasource.gif" alt="Adding and testing a SQLite demo connection" width="220" /></a></td>
-  </tr>
-  <tr>
-    <td width="60%" valign="middle">
-      <strong>4. Put it to use</strong>
-      <p>Ask a business question with <code>/aol-analyzer</code>. The agent analyzes the data using the definitions in your ontology.</p>
-    </td>
-    <td width="40%" valign="middle"></td>
-  </tr>
-</table>
+| Step | Demos and practice |
+| :--- | :---: |
+| **1. Install OntoRaison**<br>Send the [prompt below](#installation-prompt) to your AI assistant, or [install manually](docs/DEVELOPMENT.md). | [<img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills in WorkBuddy using the README prompt" width="128" />](Assets/demo-install.gif) |
+| **2. Build an ontology**<br>Use `/aol-creator` to draft an ontology. Validate and publish it in the editor. | [<img src="Assets/demo-ontology.gif" alt="Watch how to validate and publish a production-line ontology" width="128" />](Assets/demo-ontology.gif) |
+| **3. Connect a data source**<br>Save a database connection in **Data sources**, then select **Test connection**. | [<img src="Assets/demo-datasource.gif" alt="Watch how to add and test the demo SQLite connection" width="128" />](Assets/demo-datasource.gif) |
+| **4. Analyze your data**<br>Ask `/aol-analyzer` a business question. It uses your ontology’s definitions. | [**Try the e-commerce case →**](#try-it-the-e-commerce-channel-review-case) |
 
 ### Installation prompt
 
@@ -73,7 +47,9 @@
 Please install OntoRaison and its agent skills from this repository.
 https://github.com/QXZG-AIP/OntoRaison
 
-Read AGENTS.md at the repository root first and follow the installation instructions. After installation, recommend walking through a case as my first step and tell me to say 【walk me through a case】 in a new chat.
+Read AGENTS.md at the repository root first and follow the installation instructions.
+After installation, recommend walking through a case as my first step.
+Tell me to say 【walk me through a case】 in a new chat.
 ```
 
 ## What you can do with the open-source edition
@@ -96,8 +72,6 @@ Designed for everyday business questions, metric interpretation, and small-scale
 ## Try it: the e-commerce channel review case
 
 Say 【walk me through a case】 in an agent chat with the skills installed, then choose 【E-commerce channel review】. The guide prepares the local platform and a read-only SQLite practice database, then queries the orders to answer a few review questions. You can see how the company measures performance, open its ontology in the workspace, and run the same questions again. After comparing the answers, follow relationships across products, orders, and channels while staying within the business definitions you set in the ontology.
-
-To connect your own file, choose SQLite in the ontology editor and enter its path within the API server's `data/datasources` directory.
 
 For a hands-on session, start with the [case brief](examples/ecom-channel-review/brief/brief.en.md), then check your work against the [walkthrough and reference answers](examples/ecom-channel-review/guide.en.md).
 
@@ -163,22 +137,10 @@ That's the point of the whole OntoRaison workflow: **definitions aren't a one-of
 - **Only by building together can we share together:** An ontology is never one person's job—everyone builds it and uses it together.
 
 <p align="center">
-  <img src="Assets/edition-comparison.en.svg" alt="E-commerce example: an ontology defines buyer, order, and product relationships; a business fact becomes linked instances of Alice, a specific order, and wireless earbuds" width="960" />
+  <img src="Assets/edition-comparison.en.svg" alt="E-commerce example: an ontology defines buyer, order, and product relationships; a business fact becomes linked instances of Alice, a specific order, and wireless earbuds" width="720" />
 </p>
 
 **Commercial edition:** Adds online ontology sharing and version management, more accurate retrieval, enterprise-scale storage, and more precise AI-assisted ontology creation and updates. Learn more at [qxzg-ai.com](https://qxzg-ai.com).
-
-## Uninstall OntoRaison
-
-Copy the prompt below into your AI assistant, or follow the [uninstall guide](docs/UNINSTALL.md#english) to do it yourself.
-
-```text
-Please uninstall the user-level OntoRaison skills for my current AI assistant.
-https://github.com/QXZG-AIP/OntoRaison
-
-Find my original OntoRaison installation directory and follow docs/UNINSTALL.md in the repository.
-Keep the local checkout, configuration, and ontology data. Tell me what was removed when you're done.
-```
 
 ## Development & Community
 
