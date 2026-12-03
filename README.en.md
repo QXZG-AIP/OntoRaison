@@ -23,13 +23,21 @@
 </p>
 
 <p align="center">
-  <strong>Make data analysis accessible to people who know their business—not data science or programming.</strong>
+  <strong>Make it easy for people who know the business to analyze it with an agent, straight from the data.</strong><br>
+  For day-to-day business operations analysis, helping business users make data-informed decisions—no database programming needed.
+</p>
 
-  OntoRaison provides AI agents with a business framework for understanding business logic and data, so they can deliver more accurate analysis in the right context. **At heart, it gives an organization a "cognitive layer"**—pinning down its shared business consensus so both people and agents read the same definitions. That's the groundwork for becoming an AI-native organization. Business users can get started with what they already know—without deep data-analysis or programming skills—and use an agent to answer everyday questions quickly. The open-source edition publishes our definition of AOL (Agent Native Ontology Language), for anyone to reference, use, and build on.
+- **No guessing:** you have plenty of data, but point an LLM straight at your database and the conclusions are pure hallucination—this is the foundation for agent-driven analysis.
+- **Reproducible answers:** the same question returns the same result—whoever asks, whichever model runs it.
+- **Zero learning curve:** e-commerce operators and managers ask in plain language—no data team required.
+- **Everyday scenarios:** performance reviews · business analysis · anomaly hunting · opportunity discovery.
+
+<p align="center">
+  <strong>Open source</strong> · <strong>Easy to start</strong> · <strong>Reliable analysis</strong> · <strong>Customizable</strong>
 </p>
 
 <p align="center">
-  <strong>Open source</strong> · <strong>Ontology building and editing</strong> · <strong>Customize the source</strong>
+  <sub>The open-source edition publishes our definition of AOL (Agent Native Ontology Language) for anyone to reference, use, and build on.</sub>
 </p>
 
 ## Four steps to get started
@@ -132,7 +140,7 @@ That's the point of the whole OntoRaison workflow: **definitions aren't a one-of
 ## OntoRaison Philosophy
 
 - **People who know the business should be the ones using the data:** No more exporting tables, wrestling with Excel, or waiting in the data team's queue—you know the business, so you can pull insights straight from the data.
-- **Business knowledge deserves to be kept:** An ontology is your business projected into the digital world—and one of your company's most valuable assets. Going AI-native rests on exactly this layer of shared, agent-readable consensus. Even a new hire can use it to grasp the whole business fast.
+- **Business knowledge deserves to be kept:** An ontology is your business logic projected into the digital world—and one of your company's most valuable assets. Going AI-native rests on exactly this layer—a perception layer that agents can read. A new hire can use it to learn the business fast.
 - **An ontology is "grown", not "built":** Don't aim for everything at once. Take one real need at a time, get just enough each round.
 - **Only by building together can we share together:** An ontology is never one person's job—everyone builds it and uses it together.
 
