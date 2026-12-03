@@ -21,10 +21,6 @@ npm run test
 
 - [ ] Full `npm run test` passed locally
 
-## Changelog / 变更日志
-
-- [ ] User-visible change documented in [CHANGELOG.md](../CHANGELOG.md) and [CHANGELOG.zh-CN.md](../CHANGELOG.zh-CN.md) (under `[Unreleased]`)
-
 ## Checklist
 
 - [ ] No secrets, internal URLs, or customer data in the diff
