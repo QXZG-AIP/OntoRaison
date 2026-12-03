@@ -23,69 +23,33 @@
 </p>
 
 <p align="center">
-  <strong>Make it easy for people who know the business to analyze it with an agent, straight from the data.</strong><br>
-  For day-to-day business operations analysis, helping business users make data-informed decisions—no database programming needed.
-</p>
-
-- **No guessing:** you have plenty of data, but point an LLM straight at your database and the conclusions are pure hallucination—this is the foundation for agent-driven analysis.
-- **Reproducible answers:** the same question returns the same result—whoever asks, whichever model runs it.
-- **Zero learning curve:** e-commerce operators and managers ask in plain language—no data team required.
-- **Everyday scenarios:** performance reviews · business analysis · anomaly hunting · opportunity discovery.
-
-<p align="center">
-  <strong>Open source</strong> · <strong>Easy to start</strong> · <strong>Reliable analysis</strong> · <strong>Customizable</strong>
+  <strong>A "cognitive plugin" for your agent: it analyzes your data by the business logic you define, and never has to guess.</strong>
 </p>
 
 <p align="center">
-  <sub>The open-source edition publishes our definition of AOL (Agent Native Ontology Language) for anyone to reference, use, and build on.</sub>
+  <sub>Performance reviews · Business analysis · Anomaly hunting · Opportunity discovery　|　No database skills needed</sub>
 </p>
-
-## Four steps to get started
-
-| Step | Demos and practice |
-| :--- | :---: |
-| **1. Install OntoRaison**<br>Send the [prompt below](#installation-prompt) to your AI assistant, or [install manually](docs/DEVELOPMENT.md). | [<img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills in WorkBuddy using the README prompt" width="128" />](Assets/demo-install.gif) |
-| **2. Build "business logic and relationships" (an ontology)**<br>Use `/aol-creator` to draft an ontology. Validate and publish it in the editor. Not sure what an ontology is? [Read this section](#what-the-ontology-actually-solves). | [<img src="Assets/demo-ontology.gif" alt="Watch how to validate and publish a production-line ontology" width="128" />](Assets/demo-ontology.gif) |
-| **3. Connect a data source**<br>Save a database connection in **Data sources**, then select **Test connection**. No database yet? [The case](#try-it-the-e-commerce-channel-review-case) sets up a read-only practice library for you. | [<img src="Assets/demo-datasource.gif" alt="Watch how to add and test the demo SQLite connection" width="128" />](Assets/demo-datasource.gif) |
-| **4. Analyze your data**<br>Ask `/aol-analyzer` a business question. It uses your ontology’s definitions. | [**Try the e-commerce case →**](#try-it-the-e-commerce-channel-review-case) |
-
-### Installation prompt
-
-```text
-Please install OntoRaison and its agent skills from this repository.
-https://github.com/QXZG-AIP/OntoRaison
-
-Read AGENTS.md at the repository root first and follow the installation instructions.
-After installation, recommend walking through a case as my first step.
-Tell me to say 【walk me through a case】 in a new chat.
-```
-
-## What you can do with the open-source edition
-
-Designed for everyday business questions, metric interpretation, and small-scale analysis, OntoRaison helps agents connect familiar business rules with data so the results are easier to get and more relevant to the business.
-
-- **Shape business context:** Organize business concepts, metrics, entities, and relationships into a structure agents can use.
-- **Build with AI assistance:** Get basic AI support for creating and editing this business framework.
-- **Analyze in context:** Support data analysis across most small-ontology scenarios using business semantics.
-- **Build on the source:** Modify and extend the source code for your own needs.
 
 <p align="center">
-  <img src="Assets/ontology_semantic_architecture.en.svg" alt="OntoRaison ontology layer and semantic layer architecture" width="960" />
+  <a href="#installation-prompt"><strong>Install now →</strong></a>　·　<a href="#what-it-helps-you-do">What it helps you do</a>　·　<a href="#why-the-results-are-reliable">Why the results are reliable</a>
 </p>
 
-- [Browse the OntoRaison source](https://github.com/QXZG-AIP/OntoRaison)
-- [View releases and downloads](https://github.com/QXZG-AIP/OntoRaison/releases)
-- [Share feedback or report an issue](https://github.com/QXZG-AIP/OntoRaison/issues)
+## What it helps you do
 
-## Try it: the e-commerce channel review case
+You don't lack data. What's missing is an assistant that understands your business and doesn't make things up.
 
-Say 【walk me through a case】 in an agent chat with the skills installed, then choose 【E-commerce channel review】. The guide prepares the local platform and a read-only SQLite practice database, then queries the orders to answer a few review questions. You can see how the company measures performance, open its ontology in the workspace, and run the same questions again. After comparing the answers, follow relationships across products, orders, and channels while staying within the business definitions you set in the ontology.
+With OntoRaison, you ask questions the way you'd chat, and the agent analyzes them by the business logic as you understand it:
 
-For a hands-on session, start with the [case brief](examples/ecom-channel-review/brief/brief.en.md), then check your work against the [walkthrough and reference answers](examples/ecom-channel-review/guide.en.md).
+- **Performance reviews:** which channel or category missed its target, and where the gap comes from.
+- **Business analysis:** growth, conversion, average order value, refunds—all read through the same business logic.
+- **Anomaly hunting:** why a number moved, and which step the problem is most likely in.
+- **Opportunity discovery:** which signals are worth following up, and what to look at next.
 
-### With vs. without an ontology
+## Why the results are reliable
 
-Same database, same question—if the definitions aren't pinned down, the conclusion flips.
+Hand your data straight to an LLM and it will guess the business logic for you: how sales is computed, whether an order counts, which month it lands in. Ask the same question on a different model or with different wording, and the answer can change.
+
+Here's a real case. Same database, same question—the only difference is whether the business logic was pinned down, which is what we'll call an "ontology" later on.
 
 **Without an ontology** (the agent guesses: sales from `gmv`, month by `created_at`, every order counted):
 
@@ -111,7 +75,7 @@ Same database, same question—if the definitions aren't pinned down, the conclu
 
 **Conclusion (right): only Live missed its target, and the gap comes from the entire beauty category going out of stock on October 16.**
 
-Four points where guessing and fixing diverge—and the answers differ completely:
+Four points where guessing and defining part ways—and the results differ completely:
 
 | Point of divergence | Without an ontology (guessed) | With an ontology (fixed) |
 |---|---|---|
@@ -120,35 +84,95 @@ Four points where guessing and fixing diverge—and the answers differ completel
 | Which month it belongs to | Went with `created_at` | `paid_at` (payment time) |
 | How average order value is derived | Averaging the ready-made price column = 501 | Settled sales ÷ effective order count = 697 |
 
+Once the business logic is pinned down, the answer is the same no matter who asks, which model runs it, or when: 100% guess-free and reproducible. Want to reproduce this yourself? [Walk through the case →](#try-the-e-commerce-channel-review-case)
+
+## Quick start
+
+### Installation prompt
+
+Send the prompt below to your AI assistant. It will install OntoRaison and its agent skills by following the repo instructions (or [install manually](docs/DEVELOPMENT.md)):
+
+```text
+Please install OntoRaison and its agent skills.
+https://github.com/QXZG-AIP/OntoRaison
+
+Read AGENTS.md at the repository root first and follow the installation instructions.
+After installation, recommend walking through a case first, and tell me to say 【walk me through a case】 in a new chat.
+```
+
+### Try it: the e-commerce channel review case
+
+Say 【walk me through a case】 in an agent chat with the skills installed, then choose 【E-commerce channel review】. The guide sets up the platform and a practice dataset for you, then queries the orders to answer a few review questions. You can see how the company measures performance, open its ontology in the workspace, and run the same questions again—the very "without an ontology / with an ontology" comparison above is what you'll reproduce in your own chat. After comparing the answers, follow relationships across products, orders, and channels while staying within the business logic you defined in the ontology.
+
+For a hands-on session, start with the [case brief](examples/ecom-channel-review/brief/brief.en.md), then check your work against the [walkthrough and reference answers](examples/ecom-channel-review/guide.en.md).
+
+### Four steps to your own data
+
+| Step | Demos and practice |
+| :--- | :---: |
+| **1. Install OntoRaison**<br>Send the [prompt above](#installation-prompt) to your AI assistant, or [install manually](docs/DEVELOPMENT.md). | [<img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills in WorkBuddy using the README prompt" width="128" />](Assets/demo-install.gif) |
+| **2. Build "business logic and relationships" (an ontology)**<br>Use `/aol-creator` to draft an ontology. Validate and publish it in the editor. Not sure what an ontology is? [Read this section](#what-the-ontology-actually-solves). | [<img src="Assets/demo-ontology.gif" alt="Watch how to validate and publish a production-line ontology" width="128" />](Assets/demo-ontology.gif) |
+| **3. Connect a data source**<br>Save a database connection in **Data sources**, then select **Test connection**. No database yet? [The case guide](#try-the-e-commerce-channel-review-case) sets up a read-only practice library for you. | [<img src="Assets/demo-datasource.gif" alt="Watch how to add and test the demo data connection" width="128" />](Assets/demo-datasource.gif) |
+| **4. Analyze your data**<br>Ask `/aol-analyzer` a business question. It analyzes by the business logic defined in your ontology. | [**Try the e-commerce case →**](#try-the-e-commerce-channel-review-case) |
+
+## Why an ontology
+
+By now you can already get going. What follows is OntoRaison's underlying design: why this business logic (which we'll call "definitions" below) should be pinned down as an ontology, rather than just written into a prompt.
+
 ### What the ontology actually solves
 
-It isn't about making the agent "smarter"—it's about **pinning the definitions down**, so the same business question gets the same answer from anyone, on any model, at any time.
+The ontology isn't about making the agent smarter. It pins the definitions down: the same business question gets the same answer from anyone, on any model, at any time.
 
-Note that the columns these definitions need are right there in the tables, and the agent may well guess correctly this time. The problem isn't whether it's right once; it's that which column to use, which timestamp to attribute by, and how to compute average order value have **no single answer**—change the model or the wording and the conclusion can change.
+Note that the columns these definitions need are sitting right there in the tables, and the agent may well guess right this time. The real trouble isn't whether it's right once—it's that which column to use, which timestamp to attribute by, and how to compute average order value have no single answer.
 
 ### Why not just put the definitions in the prompt?
 
-Writing that definitions table into the prompt does fix this one answer, but it doesn't solve these:
+Writing that table straight into the prompt does fix this one answer, but it can't handle these:
 
-- **It only lasts for this one run.** A prompt is an ad-hoc agreement for this conversation: change the model, change who asks, or start a fresh session tomorrow, and you have to restate it all. The answer isn't reproducible.
-- **It can't guarantee the right columns.** With definitions in prose, nothing ensures the agent maps them to the right table, column, timestamp, and filters. The ontology makes definitions **executable**—class→table, property→column, relationship→foreign key, metric→computation and dimensions, standard→banding rules—so which column a definition lands on is definite.
+- **It only lasts for this one run.** A prompt is just an ad-hoc agreement for this conversation: change the model, change who asks, or start a fresh run tomorrow, and you have to restate it all. The answer isn't reproducible.
+- **It can't land on the right columns.** With definitions in prose, nothing ensures the agent maps them to the right table, column, timestamp, and filters. The ontology makes definitions **executable**—class→table, property→column, relationship→foreign key, metric→computation and dimensions, standard→banding rules—so which column a definition lands on is definite.
 - **It can't be validated or versioned.** A wrong prompt goes unnoticed; an ontology can be checked with `aol-validate`, published as a version, and reviewed, with every change visible.
 - **It can't be kept or reused.** A prompt is tied to one person's one conversation; an ontology is a team asset—in this case, all seven scenario questions share one ontology, new questions need no restating, and a new hire can read the whole business from it.
 
-That's the point of the whole OntoRaison workflow: **definitions aren't a one-off prompt—they're a business asset to be pinned down, validated, and reused.**
+That's the point of the whole OntoRaison workflow: definitions aren't a one-off prompt—they're a business asset to be pinned down, validated, and reused.
 
-## OntoRaison Philosophy
+### The OntoRaison philosophy
 
-- **People who know the business should be the ones using the data:** No more exporting tables, wrestling with Excel, or waiting in the data team's queue—you know the business, so you can pull insights straight from the data.
-- **Business knowledge deserves to be kept:** An ontology is your business logic projected into the digital world—and one of your company's most valuable assets. Going AI-native rests on exactly this layer—a perception layer that agents can read. A new hire can use it to learn the business fast.
-- **An ontology is "grown", not "built":** Don't aim for everything at once. Take one real need at a time, get just enough each round.
-- **Only by building together can we share together:** An ontology is never one person's job—everyone builds it and uses it together.
+- **People who know the business should be the ones using the data.** No more exporting tables, wrestling with Excel, or waiting in the data team's queue—you know the business, so you can pull insights straight from the data.
+- **Business knowledge deserves to be kept.** An ontology is your business logic projected into the digital world, and one of your company's most valuable assets. Going AI-native rests on exactly this layer—a perception layer that agents can read. A new hire can use it to learn the business fast.
+- **An ontology is "grown", not "built".** Don't aim for everything at once; take one real need at a time and get just enough each round.
+- **Only by building together can we share together.** An ontology is never one person's job—everyone builds it and uses it together.
+
+**Commercial edition:** Adds online ontology sharing and version management, more accurate retrieval, enterprise-scale storage, and more precise AI-assisted ontology creation and updates. Learn more at [qxzg-ai.com](https://qxzg-ai.com).
 
 <p align="center">
   <img src="Assets/edition-comparison.en.svg" alt="E-commerce example: an ontology defines buyer, order, and product relationships; a business fact becomes linked instances of Alice, a specific order, and wireless earbuds" width="720" />
 </p>
 
-**Commercial edition:** Adds online ontology sharing and version management, more accurate retrieval, enterprise-scale storage, and more precise AI-assisted ontology creation and updates. Learn more at [qxzg-ai.com](https://qxzg-ai.com).
+## Technical overview
+
+OntoRaison connects business rules with data, so the agent's analysis stays closer to how the business actually works:
+
+- **Shape business context:** Organize business concepts, metrics, entities, and relationships into a structure the agent can read.
+- **Build with AI assistance:** Get basic AI help drafting and editing that structure.
+- **Analyze in context:** Covers data analysis across most small-ontology scenarios.
+- **Build on the source:** Read the source and extend it for your own needs.
+
+<p align="center">
+  <img src="Assets/ontology_semantic_architecture.en.svg" alt="OntoRaison ontology layer and semantic layer architecture" width="960" />
+</p>
+
+- [Browse the OntoRaison source](https://github.com/QXZG-AIP/OntoRaison)
+- [View releases and downloads](https://github.com/QXZG-AIP/OntoRaison/releases)
+- [Share feedback or report an issue](https://github.com/QXZG-AIP/OntoRaison/issues)
+
+## Our thinking: the AOL language
+
+We didn't just build a tool—we also defined what an ontology should look like: **AOL (Agent Native Ontology Language)**.
+
+AOL writes a business's concepts, properties, relationships, metrics, and standards into a structure an agent can read, validate, and version: class→table, property→column, relationship→foreign key, metric→computation and dimensions, standard→banding rules. It turns "business definitions" from a sentence of prose into a contract a machine can execute deterministically.
+
+The open-source edition fully publishes the AOL definition for anyone to reference, use, and build on.
 
 ## Development & Community
 
