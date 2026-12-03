@@ -151,6 +151,12 @@ https://github.com/QXZG-AIP/OntoRaison
 - [开源发布自检清单](docs/OPEN_SOURCE.md) · [依赖许可证审计](docs/DEPENDENCY_LICENSES.md)
 - 版本记录：[CHANGELOG.md](CHANGELOG.md)
 
+### 微信群
+
+使用微信扫描下方二维码加入 OntoRaison 交流群。
+
+<img src="./Assets/wechat-group-qr.png" alt="OntoRaison 微信交流群二维码" width="240" />
+
 ### 贡献者
 
 <a href="https://github.com/QXZG-AIP/OntoRaison/graphs/contributors">
