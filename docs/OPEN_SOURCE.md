@@ -57,7 +57,7 @@ gitleaks detect --source . --redact
 | Issue 模板 | ✅ `.github/ISSUE_TEMPLATE/` |
 | PR 模板 | ✅ [.github/PULL_REQUEST_TEMPLATE.md](../.github/PULL_REQUEST_TEMPLATE.md) |
 | 标签体系 | 📋 在 GitHub 仓库设置中配置：`bug`、`enhancement`、`good first issue`、`help wanted` 等 |
-| 语义化版本 | 遵循 SemVer；打 tag 并写 Release Notes | 见 [releases/](releases/) 与 GitHub Releases |
+| 语义化版本 | 遵循 SemVer；打 tag 并写 Release Notes | 见 [releases/](releases/)、[RELEASE.md](RELEASE.md) 与 GitHub Releases |
 | 沟通渠道 | Discussions / 社群——按运营策略在 GitHub 启用 |
 
 ## 五、发布前自检（Blocking）

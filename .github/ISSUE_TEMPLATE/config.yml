@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Security vulnerability
+  - name: Security vulnerability / 安全漏洞
     url: https://github.com/QXZG-AIP/OntoRaison/blob/main/SECURITY.md
-    about: Please do not file public issues for security problems.
-  - name: Documentation
+    about: Please do not file public issues for security problems. / 请勿用公开 Issue 报告安全问题。
+  - name: Documentation / 文档
     url: https://github.com/QXZG-AIP/OntoRaison/blob/main/docs/DEVELOPMENT.md
-    about: Setup, architecture, and development guide.
+    about: Setup, architecture, and development guide. / 安装、架构与开发说明。
+  - name: Discussions / 讨论区
+    url: https://github.com/QXZG-AIP/OntoRaison/discussions
+    about: Questions, ideas, and show-and-tell (enable Discussions in repo settings if the page 404s). / 用法交流、想法与展示。

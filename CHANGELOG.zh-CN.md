@@ -7,6 +7,10 @@ English version: [CHANGELOG.md](CHANGELOG.md)
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
+GitHub 上的第四个公开发布版本：默认分支补齐开源协作与 CI；编辑器草稿本地持久化并支持冲突处理；练习案例改为 Node 内置 SQLite 文件；本体文件可声明 advisory 的 `aolVersion`。
+
 ### 新增
 
 - **GitHub 开源规范**：官方仓库为 [QXZG-AIP/OntoRaison](https://github.com/QXZG-AIP/OntoRaison)；补充 CONTRIBUTING、CODE_OF_CONDUCT、SECURITY、开源自检与依赖许可证文档，以及 GitHub Actions CI、Issue/PR 模板。
@@ -36,7 +40,7 @@ English version: [CHANGELOG.md](CHANGELOG.md)
 
 ## [0.3.0] - 2026-11-23
 
-第三个标记版本。每个产品视图都成为可编辑面；第二个可直接跑通的练习案例带上对照走查；一套宿主注册表驱动十二种智能体宿主的安装。编辑器有了自己的智能体技能，`aol-creator` 被调用时直接打开编辑器，本地栈也不再假定 3088 / 3091。
+第三个在变更日志中记录的版本（详见 [docs/releases/v0.3.0.zh-CN.md](docs/releases/v0.3.0.zh-CN.md)；公开历史中无对应 git tag）。每个产品视图都成为可编辑面；第二个可直接跑通的练习案例带上对照走查；一套宿主注册表驱动十二种智能体宿主的安装。编辑器有了自己的智能体技能，`aol-creator` 被调用时直接打开编辑器，本地栈也不再假定 3088 / 3091。
 
 ### 新增
 
@@ -73,7 +77,7 @@ English version: [CHANGELOG.md](CHANGELOG.md)
 
 ## [0.2.0] - 2026-11-19
 
-第二个标记版本。本体现在与随之上线的绑定内容一起发布；工作区在图旁直接编辑数据绑定；统一安装入口把整套技能驱动的工作流装到任意宿主——TypeScript AOL 校验器、只读数据源 CLI、虚拟 ABox 查询、分析技能，以及一个打包好的练习案例。
+第二个在变更日志中记录的版本（详见 [docs/releases/v0.2.0.zh-CN.md](docs/releases/v0.2.0.zh-CN.md)）。本体现在与随之上线的绑定内容一起发布；工作区在图旁直接编辑数据绑定；统一安装入口把整套技能驱动的工作流装到任意宿主——TypeScript AOL 校验器、只读数据源 CLI、虚拟 ABox 查询、分析技能，以及一个打包好的练习案例。
 
 ### 新增
 
@@ -135,7 +139,7 @@ English version: [CHANGELOG.md](CHANGELOG.md)
 
 ## [0.1.0] - 2026-11-11
 
-第一个标记版本。本体平台以独立、可自托管的 monorepo 发布，并在下面的 0.x 孵化期内逐步补齐了存储驱动与一键交付能力。
+第一个在变更日志中记录的版本。OntoRaison 以独立、可自托管的 monorepo 发布，并在下面的 0.x 孵化期内逐步补齐了存储驱动与一键交付能力。
 
 ### 新增
 
@@ -167,3 +171,6 @@ English version: [CHANGELOG.md](CHANGELOG.md)
 - `data/ontology.db` 中数据源凭据为明文（mongo 侧同样如此，API 只在读取时打码）。该文件已被 `.gitignore` 排除，切勿提交或分享。
 - 版本快照与本体文档分两次写入、不在同一事务：崩溃可能留下"快照已写、文档未更新"的中间态（mongo 形态一致）。
 - 公开 CI 走 GitHub Actions；mongo 驱动等价性验证依赖本地测试库（`MONGO_TEST_URI`）。
+
+[Unreleased]: https://github.com/QXZG-AIP/OntoRaison/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/QXZG-AIP/OntoRaison/releases/tag/v0.4.0

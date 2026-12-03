@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GITLEAKS_VERSION: "8.28.0"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Test
+        env:
+          NODE_ENV: test
+        run: npm run test
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          test -f "docs/releases/v${tag}.md" || { echo "Missing docs/releases/v${tag}.md"; exit 1; }
+          test -f "docs/releases/v${tag}.zh-CN.md" || { echo "Missing docs/releases/v${tag}.zh-CN.md"; exit 1; }
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ steps.ver.outputs.tag }}"
+          body="$(mktemp)"
+          {
+            echo "## English"
+            echo
+            sed -n '5,$p' "docs/releases/v${tag}.md"
+            echo
+            echo "---"
+            echo
+            echo "## 中文"
+            echo
+            sed -n '5,$p' "docs/releases/v${tag}.zh-CN.md"
+          } > "$body"
+          gh release create "v${tag}" \
+            --title "v${tag}" \
+            --notes-file "$body" \
+            --verify-tag
