@@ -1,5 +1,5 @@
-name: Bug report
-description: Something is broken or behaves incorrectly
+name: Bug report / 缺陷反馈
+description: Something is broken or behaves incorrectly / 功能异常或行为不符合预期
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -7,26 +7,27 @@ body:
     attributes:
       value: |
         Thanks for taking the time. Please avoid pasting API keys, passwords, or customer data.
+        感谢反馈。请勿粘贴 API 密钥、密码或客户数据。
 
   - type: textarea
     id: description
     attributes:
-      label: What happened?
-      description: Clear description of the bug
+      label: What happened? / 发生了什么？
+      description: Clear description of the bug / 尽量完整描述问题
     validations:
       required: true
 
   - type: textarea
     id: expected
     attributes:
-      label: What did you expect?
+      label: What did you expect? / 你期望的行为是？
     validations:
       required: true
 
   - type: textarea
     id: reproduce
     attributes:
-      label: Steps to reproduce
+      label: Steps to reproduce / 复现步骤
       placeholder: |
         1. ./install.sh
         2. ./start.sh
@@ -37,17 +38,17 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version or commit
-      placeholder: e.g. v0.3.0 or git sha
+      label: Version or commit / 版本或 commit
+      placeholder: e.g. v0.4.0 or git sha / 例如 v0.4.0 或 commit
     validations:
       required: false
 
   - type: textarea
     id: environment
     attributes:
-      label: Environment
+      label: Environment / 环境
       placeholder: |
-        OS:
+        OS / 系统:
         Node (node -v):
         Install path (install.sh / docker / other):
     validations:
@@ -56,7 +57,7 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Logs or screenshots
+      label: Logs or screenshots / 日志或截图
       render: shell
     validations:
       required: false

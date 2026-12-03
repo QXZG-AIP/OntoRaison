@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
+Fourth public release on GitHub. Open-source governance lands on the default branch, the editor keeps drafts locally with conflict handling, practice cases ship as Node built-in SQLite files, and ontology files may declare an advisory `aolVersion`.
+
 ### Added
 
 - **GitHub open-source governance**: official repository is [QXZG-AIP/OntoRaison](https://github.com/QXZG-AIP/OntoRaison); added CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, open-source readiness and dependency-license docs, GitHub Actions CI, and Issue/PR templates.
@@ -36,7 +40,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [0.3.0] - 2026-11-23
 
-Third tagged release. Every product view becomes an editing surface, a second runnable practice case ships with a reference walkthrough, and one host registry now drives installation for twelve agent hosts. The editor gets its own agent skill, `aol-creator` opens the editor on invocation, and the local stack stops assuming ports 3088 / 3091.
+Third documented release (see [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md); no git tag on the public history). Every product view becomes an editing surface, a second runnable practice case ships with a reference walkthrough, and one host registry now drives installation for twelve agent hosts. The editor gets its own agent skill, `aol-creator` opens the editor on invocation, and the local stack stops assuming ports 3088 / 3091.
 
 ### Added
 
@@ -73,7 +77,7 @@ Third tagged release. Every product view becomes an editing surface, a second ru
 
 ## [0.2.0] - 2026-11-19
 
-Second tagged release. An ontology now publishes together with the binding content that shipped with it, the workspace edits bindings next to the graph, and a unified installer puts the whole skill-driven workflow on any host — TypeScript AOL validator, read-only datasource CLI, virtual ABox querying, analysis skill, and a packaged practice case.
+Second documented release (see [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)). An ontology now publishes together with the binding content that shipped with it, the workspace edits bindings next to the graph, and a unified installer puts the whole skill-driven workflow on any host — TypeScript AOL validator, read-only datasource CLI, virtual ABox querying, analysis skill, and a packaged practice case.
 
 ### Added
 
@@ -135,7 +139,7 @@ Second tagged release. An ontology now publishes together with the binding conte
 
 ## [0.1.0] - 2026-11-11
 
-First tagged release. The Ontology Platform shipped as a standalone, self-hostable monorepo and grew storage drivers and one-click delivery during the 0.x incubation below.
+First documented release. OntoRaison shipped as a standalone, self-hostable monorepo and grew storage drivers and one-click delivery during the 0.x incubation below.
 
 ### Added
 
@@ -167,3 +171,6 @@ First tagged release. The Ontology Platform shipped as a standalone, self-hostab
 - Datasource credentials are stored in plaintext in `data/ontology.db` (same on the mongo side; the API masks them only on read). The file is gitignored — never commit or share it.
 - Version snapshot and ontology document are written in two steps, not one transaction: a crash can leave a "snapshot written, document not updated" state (identical on mongo).
 - Public CI runs on GitHub Actions; equivalence tests for the mongo driver require a local test database (`MONGO_TEST_URI`).
+
+[Unreleased]: https://github.com/QXZG-AIP/OntoRaison/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/QXZG-AIP/OntoRaison/releases/tag/v0.4.0
