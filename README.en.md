@@ -152,6 +152,12 @@ Contributing and open-source policy:
 - [Open-source readiness](docs/OPEN_SOURCE.en.md) · [Dependency licenses](docs/DEPENDENCY_LICENSES.md)
 - [Changelog](CHANGELOG.md)
 
+### WeChat Group
+
+Scan the QR code below with WeChat to join the OntoRaison community group.
+
+<img src="./Assets/wechat-group-qr.png" alt="QR code for the OntoRaison WeChat group" width="240" />
+
 ### Contributors
 
 <a href="https://github.com/QXZG-AIP/OntoRaison/graphs/contributors">
