@@ -9,10 +9,10 @@
   </a>
 </h1>
 
-<!-- 徽章区：stars / 下载量 / 许可证 / 支持平台 -->
+<!-- 徽章区：stars / 最近提交 / 许可证 / 支持平台 -->
 <p align="center">
   <a href="https://github.com/QXZG-AIP/OntoRaison"><img src="https://img.shields.io/github/stars/QXZG-AIP/OntoRaison?style=flat&label=%E2%98%85&color=08C" alt="GitHub stars" /></a>
-  <a href="https://github.com/QXZG-AIP/OntoRaison/releases"><img src="https://img.shields.io/github/downloads/QXZG-AIP/OntoRaison/total?style=flat&color=08C" alt="Total downloads across all releases" /></a>
+  <a href="https://github.com/QXZG-AIP/OntoRaison/commits"><img src="https://img.shields.io/github/last-commit/QXZG-AIP/OntoRaison?style=flat&label=last%20commit&color=08C" alt="Last commit" /></a>
   <img src="https://img.shields.io/badge/license-Apache%202.0-08C?style=flat" alt="License: Apache-2.0" />
   <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-4493F8?style=flat-square" alt="Supported platforms: macOS, Windows, and Linux" />
 </p>
