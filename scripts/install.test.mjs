@@ -804,9 +804,12 @@ test('aol entry resolves its checkout once before starting', () => {
 test('aol is the single entry with intent-based onboarding copy', () => {
   const entry = readFileSync(path.join(ROOT, 'skills', 'aol', 'SKILL.md'), 'utf8');
   assert.match(entry, /^name: aol$/m);
-  assert.match(entry, /新增、修改、删除业务对象/);
+  assert.match(entry, /OntoRaison 的唯一入口/);
   assert.match(entry, /需要用到自己的业务\/经营数据/);
-  assert.match(entry, /术语可以是公司自己的叫法/);
+  assert.match(entry, /新建、修改、删除本体/);
+  assert.match(entry, /第一次使用、带我做案例、打开编辑器/);
+  assert.match(entry, /改数据源、看用户手册/);
+  assert.match(entry, /不确定时也先加载/);
   assert.match(entry, /不需要业务数据的问题/);
   assert.match(entry, /不认识的词先按业务问题接住/);
   assert.doesNotMatch(entry, /Not for pure AOL syntax/);
@@ -823,6 +826,7 @@ test('aol is the single entry with intent-based onboarding copy', () => {
   assert.match(firstRun, /业务逻辑图（本体）/);
   assert.match(firstRun, /发布前不打开平台页面/);
   assert.match(firstRun, /这几条和你们实际一致吗/);
+  assert.doesNotMatch(firstRun, /三样/);
 });
 
 test('aol-analyzer checks preconditions and separates file mode from inference', () => {
@@ -859,7 +863,9 @@ test('aol enforces display, install-consent and terminology rules', () => {
   assert.match(entry, /展示不是终点/);
   assert.match(entry, /不超过 8 个/);
   assert.match(entry, /页面上也能编辑/);
-  assert.match(entry, /top 3/);
+  assert.match(entry, /最可能出错的 top 3/);
+  assert.match(entry, /创建本体、修改本体、新增指标/);
+  assert.match(entry, /用户手册 \/ 使用手册 \/ 操作说明/);
   assert.doesNotMatch(entry, /示例固定/);
   assert.doesNotMatch(entry, /按用户业务替换/);
   assert.match(entry, /不要把整轮问题交给它后直接采用它的答案/);
@@ -890,6 +896,7 @@ test('aol-guide uses the paired business-logic term in user-facing copy', () => 
   assert.doesNotMatch(guide, /按照本体规则重算/);
   assert.match(guide, /练习数据是虚构的/);
   assert.match(guide, /练习数据缺用户问题所需的表或字段/);
+  assert.match(guide, /用户手册模式/);
   assert.match(guide, /不要用「按这个字段算，结果更像题目/);
 });
 
