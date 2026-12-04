@@ -18,7 +18,7 @@ BASE=${BASE%/}
 curl -sS -o /dev/null -w '%{http_code}\n' "$BASE/health"
 ```
 
-非 `200` → 停下，提示用户按 `aol-editor` §0.2 启动，或确认 gateway / 端口配置。不要继续下一步，也不要转本地文件。
+非 `200` → 停下，提示用户按 `aol` §0.2 启动，或确认 gateway / 端口配置。不要继续下一步，也不要转本地文件。
 
 ## P1 定位本体
 

@@ -1,11 +1,13 @@
 ---
 name: aol-analyzer
-description: Analyze data with an AOL ontology and its RDBMS binding — multi-dimensional metric comparison, root-cause drill-down, and anomaly attribution. Use when asked to 用本体做数据分析, 基于本体分析, 对比指标并按标准评判分档, or for ontology data analysis. Do not use to build or bind an ontology.
+description: 【AOL 子技能·由 aol 加载】Analyze data with an AOL ontology and its RDBMS binding — multi-dimensional metric comparison, root-cause drill-down, and anomaly attribution. Also provides the inference mode for onboarding when no ontology exists yet, and the file mode for an ontology without a binding. Use when asked to 用本体做数据分析, 基于本体分析, 对比指标并按标准评判分档, or for ontology data analysis. Do not use to build or bind an ontology.
 version: 1.0.0
 author: QXZG
 license: Apache-2.0
 platforms: [linux, macos, windows]
 metadata:
+  parent: aol
+  role: sub-skill
   hermes:
     tags: [AOL, ontology, data-analysis, analytics, drill-down, metrics, virtual-abox, OBDA, SQL, ontology-skills]
     related_skills: [agent-ontology-language, aol-virtual-abox, aol-db, aol-data-binding, aol-creator]
@@ -30,7 +32,7 @@ metadata:
 
 | 用途 | 本仓怎么做 |
 | --- | --- |
-| 启动平台 | 在 OntoRaison 仓库目录按 `aol-editor` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务执行），首次使用先 `./install.sh`。API `http://127.0.0.1:3088`，Web 编辑器 `http://localhost:3091` |
+| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务执行），首次使用先 `./install.sh`。API `http://127.0.0.1:3088`，Web 编辑器 `http://localhost:3091` |
 | 取 TBox + 绑定 | **平台 REST P0–P4**（唯一获取路径，见 `aol-virtual-abox` 的 `references/platform-retrieval.md`）；本地草稿仅在用户明确指定时使用 |
 | 校验本体 / 绑定 | `aol-validate <file>`；仓库内未全局安装时用 `npx aol-validate <file>`（目录递归加 `-r`，只指 `references/` 子目录以免误检 JSON 模板） |
 | 列已登记数据源 | `aol-db connections`（一行一个逻辑连接 `name`，不是主机名或 JDBC URL） |
@@ -54,6 +56,7 @@ metadata:
 - **同维多指标联立与窗口对比**：在同一粒度联合分析多个指标（含 `derivedFrom` 复合指标、不可加均值/比率重算、环比/队列对比），防止一对多 JOIN 扇出膨胀（Pattern A3）
 - **无顶层 `metrics` 本体的即席多维分析**：本体只定义了 `classes` 与 `relationships`（如 ERP 本体）时，利用类绑定、视图与 `queries` 资源完成多维聚合与覆盖率诊断（Pattern A4）
 - **SQL 分析与外部类函数（`functions`）协同**：在 SQL 虚拟查询定位到异常实体后，识别并交接给类级 `functions`（如 `get_top_takt_problems`）或外部统计库
+- **首次使用且还没有本体**：走本技能 `references/inference-mode.md` 的推断模式，先按猜测口径给结果、暴露推断，再由 `aol` §1.1 交给 `aol-creator` 建档。
 
 **别用本技能**：
 
@@ -66,6 +69,12 @@ metadata:
 ---
 
 ## 2. 与依赖技能的协作架构
+
+> **前置检查（进入 Stage 1 前必做）**
+>
+> 1. 先确认平台里有可用本体；常规分析还要求绑定已发布。
+> 2. 没有本体 → 加载 `aol` §1，由入口判断推断分析或建档；不要自行猜口径，也不要直接拒绝。
+> 3. 有本体但没有绑定、用户给的是文件 → 加载 `aol` §1.2 文件模式：先读本体里的口径，再在文件上计算；不要重新猜一套口径。
 
 ```
                   ┌──────────────────────────────────────────┐
@@ -85,7 +94,25 @@ metadata:
 
 ---
 
-## 3. 四阶段分析工作流（顺序推进）
+## 3. 分析工作流（顺序推进）
+
+### Stage 0 · 无本体推断模式与文件模式
+
+> 进入条件只有两种：**没有可用本体**，或**有本体但绑定未发布、用户给的是文件**。规则分别见 `references/inference-mode.md` 和 `references/file-mode.md`。
+
+**0a 没有可用本体（推断模式）**
+
+- 只做两件事：探查数据、按推断口径算出可核对的结果；不建本体、不生成绑定。
+- 结果逐条暴露推断（口径 / 字段 / 为什么这么猜 / 待确认），不冒充公司标准口径。
+- 数据库保留只读 SQL 与行数；文件保留聚合脚本、读入列与行数，没有 SQL。
+- 算完把 `assumptions[] / questions[] / results[] / evidence / dataSource` 交给 `aol`，由入口决定是否建档。
+- 数据读不到时只报具体原因和一个恢复动作，不降级成猜数字。
+
+**0b 有本体、没有绑定、用户给的是文件（文件模式）**
+
+- 先读已发布本体的指标、口径和维度，按本体回答；不重新猜口径。
+- 在文件上计算，证据是脚本、读入列和行数；本体没定义的标 `待补充`。
+- 不生成绑定、不改本体。
 
 ### Stage 1 · 本体语义对齐与分析规划（Semantic Grounding & Plan）
 
@@ -138,11 +165,17 @@ metadata:
 
 将多步查询结果还原为本体语义（虚拟实例身份串格式：`<ontology>@<version>:<Class>/<主键列>=<值>`），按问题复杂度输出结构化报告（模板见 `templates/analysis-report.md`，JSON 形态见 `templates/analysis-result.json`）。
 
+**口径来源与缺口**：报告里固定写清哪些口径来自本体、哪些是本次临时推断。缺口按 `agent-ontology-language` 的本体语义结构对照（Stage 1 的语义对齐结果即可用），不按行业或关键词预设；临时推断不得静默写回本体；把缺口交给 `aol` §1.3，由入口决定是否引导用户补进去。
+
+**多用图表**：趋势用折线、对比用柱状、占比用条形/饼、分布用直方图；宿主支持图表或可视化组件时优先输出图，否则用 Markdown 表格 + 一句结论。不要只堆数字，也不要为了配图牺牲口径说明。
+
 ---
 
 ## 4. 分析报告结构（自适应裁剪）
 
 完整诊断分析使用 `templates/analysis-report.md` 的五段结构（简单单步分析可将第 2、3 段合并精简，但**核心结论、口径/偏差注记、执行证据链**三项不可省略）：
+
+面向业务用户时，把产物称「业务逻辑图（本体）」，首次出现带括号，之后可简称「业务逻辑图」；不要把「本体」当成用户词汇。
 
 ```markdown
 # [分析主题] —— 本体驱动数据分析报告
