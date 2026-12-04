@@ -861,7 +861,7 @@ test('aol enforces display, install-consent and terminology rules', () => {
   assert.match(entry, /临时目录/);
   assert.match(entry, /展示后不要结束本轮/);
   assert.match(entry, /展示不是终点/);
-  assert.match(entry, /不超过 8 个/);
+  assert.match(entry, /固定 8 项、顺序不变/);
   assert.match(entry, /页面上也能编辑/);
   assert.match(entry, /最可能出错的 top 3/);
   assert.match(entry, /创建本体、修改本体、新增指标/);
@@ -886,6 +886,31 @@ test('aol enforces display, install-consent and terminology rules', () => {
   assert.match(entry, /按 `agent-ontology-language` 定义的本体语义结构/);
   assert.match(entry, /不要按行业或关键词套固定规则/);
   assert.match(entry, /用户只要一个数字时，先给数字/);
+});
+
+test('aol feature examples keep a fixed 8-item order', () => {
+  const tour = readFileSync(
+    path.join(ROOT, 'skills', 'aol', 'references', 'features-tour.md'),
+    'utf8',
+  );
+  const labels = [
+    '创建本体',
+    '修改本体',
+    '新增指标',
+    '修改指标',
+    '修改关系',
+    '基于本体问数',
+    '基于本体分析',
+    '用户手册',
+  ];
+  let last = -1;
+  for (const label of labels) {
+    const at = tour.indexOf(label);
+    assert.ok(at > last, `${label} 顺序不对`);
+    last = at;
+  }
+  assert.match(tour, /标题和顺序固定/);
+  assert.match(tour, /只把 `\/aol` 后面的业务内容/);
 });
 
 test('aol-guide uses the paired business-logic term in user-facing copy', () => {
