@@ -47,6 +47,8 @@ With OntoRaison, you ask questions the way you'd chat, and the agent analyzes th
 
 ## Why the results are reliable
 
+We've already used it to serve real customers and earn real revenue—but we still chose to open-source it, so more people doing data analysis can use it too.
+
 Hand your data straight to an LLM and it will guess the business logic for you: how sales is computed, whether an order counts, which month it lands in. Ask the same question on a different model or with different wording, and the answer can change.
 
 Here's a real case. Same database, same question—the only difference is whether the business logic was pinned down, which is what we'll call an "ontology" later on.
@@ -111,10 +113,10 @@ For a hands-on session, start with the [case brief](examples/ecom-channel-review
 ### Four steps to your own data
 
 | Step | Demos and practice |
-| :--- | :---: |
-| **1. Install OntoRaison**<br>Send the [prompt above](#installation-prompt) to your AI assistant, or [install manually](docs/DEVELOPMENT.md). | [<img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills using the README prompt" width="128" />](Assets/demo-install.gif) |
-| **2. Record the rules as a business logic map (ontology)**<br>Use `/aol` with your question and data location, check the first pass and confirm the business definitions, then save them as a business logic map (ontology). Not sure what an ontology is? [Read this section](#what-the-ontology-actually-solves). | [<img src="Assets/demo-ontology.gif" alt="Watch how to validate and publish a production-line ontology" width="128" />](Assets/demo-ontology.gif) |
-| **3. Connect a data source**<br>With a database, save the connection in **Data sources** and select **Test connection**. With only Excel/CSV files, hand the file to the agent directly. No database yet? [The case guide](#try-your-first-data-analysis) sets up a read-only practice library for you. | [<img src="Assets/demo-datasource.gif" alt="Watch how to add and test the demo data connection" width="128" />](Assets/demo-datasource.gif) |
+| :--- | :--- |
+| **1. Install OntoRaison**<br>Send the [prompt above](#installation-prompt) to your AI assistant, or [install manually](docs/DEVELOPMENT.md). | [<img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills using the README prompt" width="480" />](Assets/demo-install.gif) |
+| **2. Record the rules as a business logic map (ontology)**<br>Use `/aol` with your question and data location, check the first pass and confirm the business definitions, then save them as a business logic map (ontology). Not sure what an ontology is? [Read this section](#what-the-ontology-actually-solves). | [<img src="Assets/demo-ontology.gif" alt="Watch how to validate and publish a production-line ontology" width="480" />](Assets/demo-ontology.gif) |
+| **3. Connect a data source**<br>With a database, save the connection in **Data sources** and select **Test connection**. With only Excel/CSV files, hand the file to the agent directly. No database yet? [The case guide](#try-your-first-data-analysis) sets up a read-only practice library for you. | [<img src="Assets/demo-datasource.gif" alt="Watch how to add and test the demo data connection" width="480" />](Assets/demo-datasource.gif) |
 | **4. Analyze your data**<br>Ask `/aol` a business question. It analyzes by the business definitions recorded in your business logic map (ontology). | [**Try the e-commerce case →**](#try-your-first-data-analysis) |
 
 ## Why an ontology

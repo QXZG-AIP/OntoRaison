@@ -886,179 +886,181 @@ export default function EntitySidebar({
           )}
         </section>
 
-        <section className="mt-1 border-t border-border-light pt-1">
-          <div className="flex min-h-9 items-center gap-1 px-1">
-            <button
-              type="button"
-              onClick={() => setViewsOpen((current) => !current)}
-              aria-expanded={viewsOpen || viewCreating}
-              className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm font-semibold text-text-primary hover:bg-surface-hover"
-            >
-              {viewsOpen || viewCreating ? (
-                <ChevronDown className="size-4 shrink-0 text-text-secondary" />
-              ) : (
-                <ChevronRight className="size-4 shrink-0 text-text-secondary" />
-              )}
-              <LayoutGrid className="size-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate">
-                {localize('com_ui_ontology_products_mode')}
-              </span>
-              <span className="font-mono text-[10px] font-normal text-text-tertiary">
-                {views.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setViewsOpen(true);
-                if (viewCreating) {
-                  onFinishViewCreation?.();
-                } else {
-                  onCreateView?.();
-                }
-              }}
-              disabled={
-                viewsDisabled ||
-                (viewCreating ? !onFinishViewCreation : !onCreateView)
-              }
-              className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-              aria-label={
-                viewCreating
-                  ? localize('com_ui_ontology_product_finish_selection')
-                  : localize('com_ui_ontology_product_add')
-              }
-              title={
-                viewCreating
-                  ? localize('com_ui_ontology_product_finish_selection')
-                  : localize('com_ui_ontology_product_add')
-              }
-            >
-              {viewCreating ? (
-                <Check className="size-4" aria-hidden="true" />
-              ) : (
-                <Plus className="size-4" aria-hidden="true" />
-              )}
-            </button>
-            {viewCreating && (
+        {selectedId != null && (
+          <section className="mt-1 border-t border-border-light pt-1">
+            <div className="flex min-h-9 items-center gap-1 px-1">
               <button
                 type="button"
-                onClick={onCancelViewCreation}
-                disabled={!onCancelViewCreation}
-                className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:opacity-40"
-                aria-label={localize('com_ui_cancel')}
-                title={localize('com_ui_cancel')}
+                onClick={() => setViewsOpen((current) => !current)}
+                aria-expanded={viewsOpen || viewCreating}
+                className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm font-semibold text-text-primary hover:bg-surface-hover"
               >
-                <X className="size-4" aria-hidden="true" />
+                {viewsOpen || viewCreating ? (
+                  <ChevronDown className="size-4 shrink-0 text-text-secondary" />
+                ) : (
+                  <ChevronRight className="size-4 shrink-0 text-text-secondary" />
+                )}
+                <LayoutGrid className="size-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">
+                  {localize('com_ui_ontology_products_mode')}
+                </span>
+                <span className="font-mono text-[10px] font-normal text-text-tertiary">
+                  {views.length}
+                </span>
               </button>
-            )}
-          </div>
-
-          {(viewsOpen || viewCreating) && (
-            <div className="pb-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setViewsOpen(true);
+                  if (viewCreating) {
+                    onFinishViewCreation?.();
+                  } else {
+                    onCreateView?.();
+                  }
+                }}
+                disabled={
+                  viewsDisabled ||
+                  (viewCreating ? !onFinishViewCreation : !onCreateView)
+                }
+                className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                aria-label={
+                  viewCreating
+                    ? localize('com_ui_ontology_product_finish_selection')
+                    : localize('com_ui_ontology_product_add')
+                }
+                title={
+                  viewCreating
+                    ? localize('com_ui_ontology_product_finish_selection')
+                    : localize('com_ui_ontology_product_add')
+                }
+              >
+                {viewCreating ? (
+                  <Check className="size-4" aria-hidden="true" />
+                ) : (
+                  <Plus className="size-4" aria-hidden="true" />
+                )}
+              </button>
               {viewCreating && (
-                <p className="px-8 py-1 text-[11px] text-accent">
-                  {localize('com_ui_ontology_product_select_on_overview')} ·{' '}
-                  {viewSelectionCount}
-                </p>
-              )}
-              <div className="flex items-center gap-1 pr-1">
                 <button
                   type="button"
-                  onClick={onShowAllViews}
-                  disabled={viewsDisabled || !onShowAllViews}
-                  aria-current={allViewsActive ? 'true' : undefined}
-                  className={cn(
-                    'flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md pl-8 pr-2 text-left text-xs hover:bg-surface-hover disabled:opacity-50',
-                    allViewsActive && 'bg-surface-active-alt',
-                  )}
+                  onClick={onCancelViewCreation}
+                  disabled={!onCancelViewCreation}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:opacity-40"
+                  aria-label={localize('com_ui_cancel')}
+                  title={localize('com_ui_cancel')}
                 >
-                  <LayoutGrid className="size-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate text-text-primary">
-                    {localize('com_ui_ontology_view_all')}
-                  </span>
-                  <span className="font-mono text-[10px] text-text-tertiary">{views.length}</span>
+                  <X className="size-4" aria-hidden="true" />
                 </button>
-                <FloatingTip
-                  side="right"
-                  label={blackBoxLabel}
-                  description={localize('com_ui_ontology_view_blackbox_hint')}
-                >
-                  <button
-                    type="button"
-                    onClick={onToggleBlackBox}
-                    disabled={viewsDisabled || !onToggleBlackBox || !allViewsActive}
-                    aria-pressed={blackBoxActive ? 'true' : undefined}
-                    className={cn(
-                      'flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40',
-                      blackBoxActive && 'text-accent',
-                    )}
-                    aria-label={blackBoxLabel}
-                  >
-                    {blackBoxActive ? (
-                      <EyeOff className="size-4" aria-hidden="true" />
-                    ) : (
-                      <Eye className="size-4" aria-hidden="true" />
-                    )}
-                  </button>
-                </FloatingTip>
-              </div>
-              {views.length === 0 ? (
-                <p className="px-8 py-2 text-xs text-text-tertiary">
-                  {localize('com_ui_ontology_view_empty')}
-                </p>
-              ) : (
-                views.map((view) => {
-                  const active = activeViewId === view.id;
-                  return (
-                    <div
-                      key={view.id}
-                      className={cn(
-                        'group flex min-h-9 items-center gap-1 rounded-md pr-1 hover:bg-surface-hover',
-                        active && 'bg-surface-active-alt',
-                      )}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onSelectView?.(view.id)}
-                        disabled={viewsDisabled || !onSelectView}
-                        data-view-id={view.id}
-                        aria-current={active ? 'true' : undefined}
-                        className="flex min-w-0 flex-1 items-center gap-2 py-1 pl-8 pr-1 text-left disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <LayoutGrid
-                          className="size-3.5 shrink-0 text-text-secondary"
-                          aria-hidden="true"
-                        />
-                        <span className="min-w-0 flex-1">
-                          <TruncatedText
-                            text={view.name || view.code}
-                            className="text-xs text-text-primary"
-                          />
-                          <TruncatedText
-                            text={`${view.code} · ${view.entityNames.length}`}
-                            className="max-w-[65%] font-mono text-[10px] text-text-tertiary"
-                          />
-                        </span>
-                      </button>
-                      {onDeleteView && (
-                        <button
-                          type="button"
-                          onClick={() => onDeleteView(view.id)}
-                          disabled={viewsDisabled}
-                          className="flex size-7 shrink-0 items-center justify-center rounded text-text-tertiary opacity-0 hover:bg-surface-destructive/10 hover:text-text-destructive group-hover:opacity-100 focus:opacity-100 disabled:opacity-30"
-                          aria-label={`${localize('com_ui_ontology_view_delete')} ${view.name || view.code}`}
-                          title={localize('com_ui_ontology_view_delete')}
-                        >
-                          <Trash2 className="size-3.5" aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })
               )}
             </div>
-          )}
-        </section>
+
+            {(viewsOpen || viewCreating) && (
+              <div className="pb-1">
+                {viewCreating && (
+                  <p className="px-8 py-1 text-[11px] text-accent">
+                    {localize('com_ui_ontology_product_select_on_overview')} ·{' '}
+                    {viewSelectionCount}
+                  </p>
+                )}
+                <div className="flex items-center gap-1 pr-1">
+                  <button
+                    type="button"
+                    onClick={onShowAllViews}
+                    disabled={viewsDisabled || !onShowAllViews}
+                    aria-current={allViewsActive ? 'true' : undefined}
+                    className={cn(
+                      'flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md pl-8 pr-2 text-left text-xs hover:bg-surface-hover disabled:opacity-50',
+                      allViewsActive && 'bg-surface-active-alt',
+                    )}
+                  >
+                    <LayoutGrid className="size-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate text-text-primary">
+                      {localize('com_ui_ontology_view_all')}
+                    </span>
+                    <span className="font-mono text-[10px] text-text-tertiary">{views.length}</span>
+                  </button>
+                  <FloatingTip
+                    side="right"
+                    label={blackBoxLabel}
+                    description={localize('com_ui_ontology_view_blackbox_hint')}
+                  >
+                    <button
+                      type="button"
+                      onClick={onToggleBlackBox}
+                      disabled={viewsDisabled || !onToggleBlackBox || !allViewsActive}
+                      aria-pressed={blackBoxActive ? 'true' : undefined}
+                      className={cn(
+                        'flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40',
+                        blackBoxActive && 'text-accent',
+                      )}
+                      aria-label={blackBoxLabel}
+                    >
+                      {blackBoxActive ? (
+                        <EyeOff className="size-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="size-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </FloatingTip>
+                </div>
+                {views.length === 0 ? (
+                  <p className="px-8 py-2 text-xs text-text-tertiary">
+                    {localize('com_ui_ontology_view_empty')}
+                  </p>
+                ) : (
+                  views.map((view) => {
+                    const active = activeViewId === view.id;
+                    return (
+                      <div
+                        key={view.id}
+                        className={cn(
+                          'group flex min-h-9 items-center gap-1 rounded-md pr-1 hover:bg-surface-hover',
+                          active && 'bg-surface-active-alt',
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onSelectView?.(view.id)}
+                          disabled={viewsDisabled || !onSelectView}
+                          data-view-id={view.id}
+                          aria-current={active ? 'true' : undefined}
+                          className="flex min-w-0 flex-1 items-center gap-2 py-1 pl-8 pr-1 text-left disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <LayoutGrid
+                            className="size-3.5 shrink-0 text-text-secondary"
+                            aria-hidden="true"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <TruncatedText
+                              text={view.name || view.code}
+                              className="text-xs text-text-primary"
+                            />
+                            <TruncatedText
+                              text={`${view.code} · ${view.entityNames.length}`}
+                              className="max-w-[65%] font-mono text-[10px] text-text-tertiary"
+                            />
+                          </span>
+                        </button>
+                        {onDeleteView && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteView(view.id)}
+                            disabled={viewsDisabled}
+                            className="flex size-7 shrink-0 items-center justify-center rounded text-text-tertiary opacity-0 hover:bg-surface-destructive/10 hover:text-text-destructive group-hover:opacity-100 focus:opacity-100 disabled:opacity-30"
+                            aria-label={`${localize('com_ui_ontology_view_delete')} ${view.name || view.code}`}
+                            title={localize('com_ui_ontology_view_delete')}
+                          >
+                            <Trash2 className="size-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </section>
+        )}
 
         {noResults && (
           <p className="px-3 py-4 text-center text-sm text-text-secondary">

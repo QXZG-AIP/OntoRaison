@@ -9,10 +9,10 @@
   </a>
 </h1>
 
-<!-- 徽章区：stars / 下载量 / 许可证 / 支持平台 -->
+<!-- 徽章区：stars / 最近提交 / 许可证 / 支持平台 -->
 <p align="center">
   <a href="https://github.com/QXZG-AIP/OntoRaison"><img src="https://img.shields.io/github/stars/QXZG-AIP/OntoRaison?style=flat&label=%E2%98%85&color=08C" alt="GitHub stars" /></a>
-  <a href="https://github.com/QXZG-AIP/OntoRaison/releases"><img src="https://img.shields.io/github/downloads/QXZG-AIP/OntoRaison/total?style=flat&color=08C" alt="Total downloads across all releases" /></a>
+  <a href="https://github.com/QXZG-AIP/OntoRaison/commits"><img src="https://img.shields.io/github/last-commit/QXZG-AIP/OntoRaison?style=flat&label=last%20commit&color=08C" alt="Last commit" /></a>
   <img src="https://img.shields.io/badge/license-Apache%202.0-08C?style=flat" alt="License: Apache-2.0" />
   <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-4493F8?style=flat-square" alt="Supported platforms: macOS, Windows, and Linux" />
 </p>
@@ -46,6 +46,8 @@
 - **机会挖掘**：哪些信号值得跟进，下一步该看什么。
 
 ## 为什么结果可靠
+
+我们已经靠它服务过真实客户、赚到了钱，但还是决定开源，就是想让更多做数据分析的人也能用上。
 
 把数据直接丢给大模型，它会替你猜业务逻辑：销售额怎么算、一单算不算、算到哪个月。同一个问题，换个模型、换个问法，结论就可能不一样。
 
@@ -111,10 +113,10 @@ https://github.com/QXZG-AIP/OntoRaison
 ### 四步上手你自己的数据
 
 | 步骤 | 演示与练习 |
-| :--- | :---: |
-| **1. 安装 OntoRaison**<br>将[上方提示词](#安装提示词)发给 AI 助手，或按[指引手动安装](docs/DEVELOPMENT.md)。 | [<img src="Assets/demo-install.gif" alt="使用 README 提示词安装 OntoRaison 和配套技能" width="128" />](Assets/demo-install.gif) |
-| **2. 把业务规则存成业务逻辑图（本体）**<br>用 `/aol` 描述业务问题和数据位置，先看一版结果、核对口径，再存成业务逻辑图（本体）。不知道本体是什么？[先看这一节](#本体到底解决什么问题)。 | [<img src="Assets/demo-ontology.gif" alt="观看在编辑器中校验并发布产线本体的演示" width="128" />](Assets/demo-ontology.gif) |
-| **3. 连接数据源**<br>有数据库就在编辑器的「数据源」中保存连接，再选择「测试连接」；只有 Excel / CSV 文件时，直接把文件交给智能体分析。还没有数据库？[案例向导](#上手体验第一次数据分析)会准备一份只读练习库。 | [<img src="Assets/demo-datasource.gif" alt="观看添加示例数据源并测试连接的演示" width="128" />](Assets/demo-datasource.gif) |
+| :--- | :--- |
+| **1. 安装 OntoRaison**<br>将[上方提示词](#安装提示词)发给 AI 助手，或按[指引手动安装](docs/DEVELOPMENT.md)。 | [<img src="Assets/demo-install.gif" alt="使用 README 提示词安装 OntoRaison 和配套技能" width="480" />](Assets/demo-install.gif) |
+| **2. 把业务规则存成业务逻辑图（本体）**<br>用 `/aol` 描述业务问题和数据位置，先看一版结果、核对口径，再存成业务逻辑图（本体）。不知道本体是什么？[先看这一节](#本体到底解决什么问题)。 | [<img src="Assets/demo-ontology.gif" alt="观看在编辑器中校验并发布产线本体的演示" width="480" />](Assets/demo-ontology.gif) |
+| **3. 连接数据源**<br>有数据库就在编辑器的「数据源」中保存连接，再选择「测试连接」；只有 Excel / CSV 文件时，直接把文件交给智能体分析。还没有数据库？[案例向导](#上手体验第一次数据分析)会准备一份只读练习库。 | [<img src="Assets/demo-datasource.gif" alt="观看添加示例数据源并测试连接的演示" width="480" />](Assets/demo-datasource.gif) |
 | **4. 开始分析**<br>用 `/aol` 提出业务问题，智能体会按业务逻辑图（本体）里定义的口径分析数据。 | [**体验电商渠道复盘 →**](#上手体验第一次数据分析) |
 
 ## 为什么是本体
