@@ -31,6 +31,7 @@ export const INSTALLER_MARKER = 'managed-by: ontology-skills-installer';
 const MIN_NODE = [22, 13];
 
 export const MANAGED_SKILLS = [
+  'aol',
   'aol-creator',
   'aol-analyzer',
   'aol-use',
@@ -39,7 +40,16 @@ export const MANAGED_SKILLS = [
   'aol-db',
   'aol-virtual-abox',
   'aol-guide',
+];
+
+/** Skill directories renamed in this checkout; removed on install/uninstall. */
+export const LEGACY_SKILLS = [
   'aol-editor',
+  'ontology-editor',
+  'ontology-creator',
+  'ontology-analyzer',
+  'ontology-use',
+  'ontology-guide',
 ];
 
 const LAUNCHERS = [
@@ -272,8 +282,31 @@ function hostHasManagedSkill(tool, env) {
 }
 
 function removeManagedSkills(tool, env) {
-  for (const skill of MANAGED_SKILLS) {
+  for (const skill of [...MANAGED_SKILLS, ...LEGACY_SKILLS]) {
     fs.rmSync(path.join(skillsDir(tool, env), skill), { recursive: true, force: true });
+  }
+}
+
+/**
+ * Remove skill directories left by an earlier release under their old names.
+ * Only directories whose SKILL.md still declares the legacy skill name and an
+ * OntoRaison/AOL description are touched; anything else is reported and left
+ * alone.
+ */
+function removeLegacySkills(tool, env) {
+  for (const skill of LEGACY_SKILLS) {
+    const dir = path.join(skillsDir(tool, env), skill);
+    if (!fs.existsSync(dir)) continue;
+    const file = path.join(dir, 'SKILL.md');
+    const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    const name = text.match(/^name:\s*([a-z0-9-]+)\s*$/m)?.[1];
+    const description = text.match(/^description:\s*(.+)$/m)?.[1] ?? '';
+    if (name === skill && /OntoRaison|AOL/.test(description)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(`✓ 已移除旧版技能 ${skill}`);
+      continue;
+    }
+    console.log(`! ${dir} 与旧版技能同名但无法确认由本仓安装，已保留；请手动确认`);
   }
 }
 
@@ -432,10 +465,11 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     const dest = skillsDir(tool, env);
     fs.mkdirSync(dest, { recursive: true });
     for (const skill of MANAGED_SKILLS) copySkill(skill, dest);
+    removeLegacySkills(tool, env);
     writePointer(tool, env);
     console.log(`✓ 已安装技能到 ${dest}`);
   }
-  console.log('首次使用建议先跟着案例走一遍。请在新的智能体对话里发送【带我做案例】。选好案例后，向导会准备平台和练习数据。');
+  console.log('开始第一次数据分析：直接问一个想弄清楚的业务问题，或提供数据；没有数据也会先用练习数据带你走一遍。');
   if (!pathHasBin(destBin, env)) printPathHint(destBin);
   return 0;
 }

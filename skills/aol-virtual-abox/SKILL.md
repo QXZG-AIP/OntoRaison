@@ -1,17 +1,21 @@
 ---
 name: aol-virtual-abox
-description: Answer instance-level and metric-level data questions over a bound AOL ontology without materializing instances — virtual ABox / OBDA-style querying. Use when asked to query ontology instances or metrics in place, including 不要物化直接查采购订单, 按 suppliedBy 展开供应商, or virtual ABox query.
+description: 【AOL 子技能·由 aol 加载】Answer instance-level and metric-level data questions over a bound AOL ontology without materializing instances — virtual ABox / OBDA-style querying. Use when asked to query ontology instances or metrics in place, including 不要物化直接查采购订单, 按 suppliedBy 展开供应商, or virtual ABox query.
 version: 1.0.0
 author: QXZG
 license: Apache-2.0
 platforms: [linux, macos, windows]
 metadata:
+  parent: aol
+  role: sub-skill
   hermes:
     tags: [AOL, ontology, virtual-abox, OBDA, R2RML, SQL, query, RDBMS, metrics, ontology-skills]
     related_skills: [aol-creator, aol-data-binding, aol-db, agent-ontology-language]
 ---
 
 # AOL 虚拟 ABox（Virtual ABox）——本体直查指南
+
+> **前置检查**：必须已有可用的本体与已发布绑定。没有本体 → 加载 `aol` §1，由入口判断推断分析或建档；有本体但绑定未发布、用户给的是文件 → 加载 `aol` §1.2 文件模式。不要自行猜字段，也不要直接拒绝。
 
 > 对齐规范：`ontology-specification` 仓库 `spec/virtual-abox.md` v0.1.0（虚拟实例语义 + R1–R3 生成规则 + V1–V6 前置校验）。本仓不存规范正文，只引用编号。
 > 执行通道：`aol-db`（只读 SQL；命令面见 `skills/aol-db/SKILL.md`）
@@ -28,7 +32,7 @@ metadata:
 
 | 用途 | 本仓怎么做 |
 | --- | --- |
-| 启动平台 | 在 OntoRaison 仓库目录按 `aol-editor` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务执行），首次先 `./install.sh`。API `http://127.0.0.1:3088`，Web 编辑器 `http://localhost:3091` |
+| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务执行），首次先 `./install.sh`。API `http://127.0.0.1:3088`，Web 编辑器 `http://localhost:3091` |
 | 列已登记数据源 | `aol-db connections`（一行一个 `name`，不是主机名，也不是 JDBC URL） |
 | 看连接驱动 | `aol-db config show <name>` 的 **`dbtype`** 字段。该命令会明文打印 `host` / `port` / `database`（账号与口令打码为 `******`）——只取 `dbtype`，其余按 §6 保密门脱敏 |
 | 探查表 / 视图 / 列 | `aol-db tables --connection <name>` / `views --connection <name>` / `schema <[namespace.]table> --connection <name>` / `test --connection <name>` |
@@ -115,7 +119,7 @@ stdout 是裸行数组（每行一个 dict）。错误分流：
 | `AMBIGUOUS_COLUMNS` | 服务端检出重名输出列：给重名列逐一加别名（步骤 3 规则 3） |
 | `warning: RESULT_TRUNCATED` | 只返回了 `--limit` 行：收紧 `WHERE` 或改键集分页（R1b） |
 | `warning: LIMIT_CLAMPED 5000` | `--limit` 超上限被压到 5000，加 `--limit` 无用，必须在 SQL 内限定范围 |
-| `API_UNREACHABLE` | 按 `aol-editor` §0.2 启动，或用 `--api-base-url` 指定 |
+| `API_UNREACHABLE` | 按 `aol` §0.2 启动，或用 `--api-base-url` 指定 |
 | `API_TIMEOUT` | 确认查询本身跑得动，再考虑调大 `--timeout`（服务端夹在 1..120 秒） |
 | `NOT_FOUND` / `CONNECTION_AMBIGUOUS` | `aol-db connections` 核对 `name`；同名多条请用户选 |
 | `DATASOURCE_DBTYPE_UNSUPPORTED` | `oracle` / `mongodb` 不支持，如实报告 |

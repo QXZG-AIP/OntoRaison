@@ -86,7 +86,7 @@ Four points where guessing and defining part ways—and the results differ compl
 | Which month it belongs to | Went with `created_at` | `paid_at` (payment time) |
 | How average order value is derived | Averaging the ready-made price column = 501 | Settled sales ÷ effective order count = 697 |
 
-Once the business logic is pinned down, the answer is the same no matter who asks, which model runs it, or when: 100% guess-free and reproducible. Want to reproduce this yourself? [Walk through the case →](#try-the-e-commerce-channel-review-case)
+Once the business logic is pinned down, the answer is the same no matter who asks, which model runs it, or when: 100% guess-free and reproducible. Want to reproduce this yourself? [Run it on a practice dataset →](#try-your-first-data-analysis)
 
 ## Quick start
 
@@ -99,12 +99,14 @@ Please install OntoRaison and its agent skills.
 https://github.com/QXZG-AIP/OntoRaison
 
 Read AGENTS.md at the repository root first and follow the installation instructions.
-After installation, recommend walking through a case first, and tell me to say 【walk me through a case】 in a new chat.
+After installation, briefly confirm it is done and take me through a first data analysis: tell me to just ask a business question or provide data; use a practice dataset if there is none.
 ```
 
-### Try it: the e-commerce channel review case
+### Try it: your first data analysis
 
-Say 【walk me through a case】 in an agent chat with the skills installed, then choose 【E-commerce channel review】. The guide sets up the platform and a practice dataset for you, then queries the orders to answer a few review questions. You can see how the company measures performance, open its ontology in the workspace, and run the same questions again—the very "without an ontology / with an ontology" comparison above is what you'll reproduce in your own chat. After comparing the answers, follow relationships across products, orders, and channels while staying within the business logic you defined in the ontology.
+Ask a business question in an agent chat with the skills installed (for example, "which channel missed its target last month?"), or hand over your data. The entry skill asks where the data lives (a business system, Excel/CSV files, a data colleague, or no data yet). It computes a first pass, then lists the business definitions it guessed and asks you to confirm them. Once confirmed, it records those rules as a business logic map (ontology), publishes it, and opens the editor. It then walks you through creating, editing, and browsing pages with your own business scenario.
+
+No data yet? Say 【walk me through a case】 and choose 【E-commerce channel review】—the same flow runs on a practice dataset, so you can reproduce the "without an ontology / with an ontology" comparison above in your own chat.
 
 For a hands-on session, start with the [case brief](examples/ecom-channel-review/brief/brief.en.md), then check your work against the [walkthrough and reference answers](examples/ecom-channel-review/guide.en.md).
 
@@ -112,10 +114,10 @@ For a hands-on session, start with the [case brief](examples/ecom-channel-review
 
 | Step | Demos and practice |
 | :--- | :--- |
-| **1. Install OntoRaison**<br>Send the [prompt above](#installation-prompt) to your AI assistant, or [install manually](docs/DEVELOPMENT.md). | [<img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills in WorkBuddy using the README prompt" width="480" />](Assets/demo-install.gif) |
-| **2. Build "business logic and relationships" (an ontology)**<br>Use `/aol-creator` to draft an ontology. Validate and publish it in the editor. Not sure what an ontology is? [Read this section](#what-the-ontology-actually-solves). | [<img src="Assets/demo-ontology.gif" alt="Watch how to validate and publish a production-line ontology" width="480" />](Assets/demo-ontology.gif) |
-| **3. Connect a data source**<br>Save a database connection in **Data sources**, then select **Test connection**. No database yet? [The case guide](#try-the-e-commerce-channel-review-case) sets up a read-only practice library for you. | [<img src="Assets/demo-datasource.gif" alt="Watch how to add and test the demo data connection" width="480" />](Assets/demo-datasource.gif) |
-| **4. Analyze your data**<br>Ask `/aol-analyzer` a business question. It analyzes by the business logic defined in your ontology. | [**Try the e-commerce case →**](#try-the-e-commerce-channel-review-case) |
+| **1. Install OntoRaison**<br>Send the [prompt above](#installation-prompt) to your AI assistant, or [install manually](docs/DEVELOPMENT.md). | [<img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills using the README prompt" width="480" />](Assets/demo-install.gif) |
+| **2. Record the rules as a business logic map (ontology)**<br>Use `/aol` with your question and data location, check the first pass and confirm the business definitions, then save them as a business logic map (ontology). Not sure what an ontology is? [Read this section](#what-the-ontology-actually-solves). | [<img src="Assets/demo-ontology.gif" alt="Watch how to validate and publish a production-line ontology" width="480" />](Assets/demo-ontology.gif) |
+| **3. Connect a data source**<br>With a database, save the connection in **Data sources** and select **Test connection**. With only Excel/CSV files, hand the file to the agent directly. No database yet? [The case guide](#try-your-first-data-analysis) sets up a read-only practice library for you. | [<img src="Assets/demo-datasource.gif" alt="Watch how to add and test the demo data connection" width="480" />](Assets/demo-datasource.gif) |
+| **4. Analyze your data**<br>Ask `/aol` a business question. It analyzes by the business definitions recorded in your business logic map (ontology). | [**Try the e-commerce case →**](#try-your-first-data-analysis) |
 
 ## Why an ontology
 

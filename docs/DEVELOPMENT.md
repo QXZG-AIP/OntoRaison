@@ -47,11 +47,11 @@ Codex CLI 的用户级技能目录就是 `~/.agents/skills`（`~/.codex/` 只放
 
 正在仓库里工作的智能体读仓库根的 [AGENTS.md](../AGENTS.md) 自行适配宿主：不在这张表里的宿主，按同样的包格式追加一行到 `scripts/hosts.mjs` 即可。
 
-安装技能时，会在每个宿主根目录写入 `.ontology-checkout`，内容是本仓库的绝对路径。`aol-guide` 在业务项目里按技能文件的位置读取这份文件，用来找到 OntoRaison 仓库。启动器环境变量为 `ONTOLOGY_REPO_ROOT`（重装启动器后生效）。
+安装技能时，会在每个宿主根目录写入 `.ontology-checkout`，内容是本仓库的绝对路径。`aol` 与 `aol-guide` 在业务项目里按技能文件的位置读取这份文件，用来找到 OntoRaison 仓库。启动器环境变量为 `ONTOLOGY_REPO_ROOT`（重装启动器后生效）。
 
 **注意 WSL 与 Windows 的区别**：宿主根目录默认相对家目录，Windows 上落在 `%USERPROFILE%\<root>`。在 WSL 里运行 `./install.sh` 检测的是 WSL 家目录，看不到 Windows 那份，不会自动安装。要给 Windows 版宿主装技能，请在 Windows 上运行 `install.bat`。
 
-首次安装技能后，建议在新的宿主对话里发送【带我做案例】。向导会在用户选定案例后准备平台和练习数据。 如果新对话尚未加载技能，可以刷新技能列表或重启宿主。
+安装技能后，直接在宿主对话里问一个业务问题（比如「上个月哪个渠道没达标」），或提供数据。入口技能会先确认数据在哪，给出初算、核对口径，再建档并展示业务逻辑图（本体）；没有数据时会用练习数据走同一套流程。
 
 `aol-validate`、`aol-db`、`aol-eq` 默认写到 `~/.local/bin`（Windows 为 `%LOCALAPPDATA%\ontology-dev\bin`）。目录不在 `PATH` 里时安装结束会提示如何加入。
 
@@ -78,7 +78,7 @@ Windows 对应 `start.bat [local|docker]` 与 `stop.bat`；两端共用 `scripts
 
 API 默认只监听 `127.0.0.1`（`HOST` 可改）。开源版没有登录，且 `POST /api/datasources/:id/query` 可执行只读 SQL，所以不要在没有网络边界时设 `HOST=0.0.0.0`。
 
-本机 CLI（`aol-db`）、Vite `/api` 代理和技能里的回退地址统一用 `http://127.0.0.1:<port>`，避免 Windows 把 `localhost` 先解析到 `::1` 而 API 只监听 IPv4。WorkBuddy、Cursor、Trae、DSH 等宿主应与平台运行在同一侧；跨 WSL/Windows、容器或远程机器时，`127.0.0.1` 不互通，需要在平台端显式设 `HOST=0.0.0.0` 并加网络边界。
+本机 CLI（`aol-db`）、Vite `/api` 代理和技能里的回退地址统一用 `http://127.0.0.1:<port>`，避免 Windows 把 `localhost` 先解析到 `::1` 而 API 只监听 IPv4。宿主应与平台运行在同一侧；跨 WSL/Windows、容器或远程机器时，`127.0.0.1` 不互通，需要在平台端显式设 `HOST=0.0.0.0` 并加网络边界。
 
 也可以手工跑两个进程（`.env` 与 `shared/dist` 需已就绪）：
 
