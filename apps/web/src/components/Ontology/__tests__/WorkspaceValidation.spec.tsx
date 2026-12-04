@@ -338,7 +338,7 @@ classBindings:
     const patch = vi.spyOn(api, 'patch').mockResolvedValue({ data: { ontology: detail } });
     renderWorkspace(existing);
     if (existing) await screen.findByTestId('graph-source');
-    else await screen.findByText(en.com_ui_ontology_empty_start);
+    else await screen.findByText(en.com_ui_ontology_empty_title);
     await waitFor(() => expect(document.querySelector('input[type=file]')).not.toBeNull());
     selectFile(bundleFile({ invalid: true, source: content.replace('displayName: Test', 'displayName: Imported') }));
     if (existing) {
@@ -396,7 +396,7 @@ classBindings:
       throw new Error('binding request failed');
     });
     renderWorkspace(false);
-    await screen.findByText(en.com_ui_ontology_empty_start);
+    await screen.findByText(en.com_ui_ontology_empty_title);
     selectFile(bundleFile());
     const dialog = await screen.findByRole('dialog', { name: 'ZIP import failed' });
     expect(dialog).toHaveTextContent('The ontology was saved. Confirmed bindings: test.binding.');

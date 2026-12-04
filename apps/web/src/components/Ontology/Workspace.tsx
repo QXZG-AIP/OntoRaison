@@ -18,6 +18,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import logoUrl from '~/assets/logo.svg';
 import {
   AlignLeft,
+  BookOpen,
   CirclePlus,
   Database,
   Download,
@@ -257,9 +258,6 @@ const SIDEBAR_COLLAPSED_WIDTH = DEFAULT_COLLAPSED_WIDTH;
 
 const TOOL_BUTTON =
   'flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-border-light px-3 text-sm text-text-primary transition-colors duration-200 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-40';
-
-const PRIMARY_BUTTON =
-  'flex min-h-10 cursor-pointer items-center gap-2 rounded-lg bg-morandi-blue-500 px-3.5 text-sm text-primary-foreground transition-opacity duration-200 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-morandi-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40';
 
 const ICON_BUTTON =
   'flex size-10 cursor-pointer items-center justify-center rounded-lg text-text-secondary transition-colors duration-200 hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-40';
@@ -5158,40 +5156,73 @@ export default function OntologyWorkspace({
           )}
 
           {!listQuery.isLoading && !listQuery.isError && ontologies.length === 0 && (
-            <div className="grid h-full place-items-center overflow-y-auto p-6">
-              <div className="flex w-full max-w-lg flex-col items-center text-center">
-                <FileQuestion className="size-8 text-text-tertiary" aria-hidden="true" />
-                <h2 className="mt-3 text-base font-semibold text-text-primary">
-                  {localize('com_ui_ontology_empty_title')}
-                </h2>
-                <p className="mt-1.5 text-sm leading-6 text-text-secondary">
-                  {localize('com_ui_ontology_empty_start')}
-                </p>
-                <div className="mt-5 flex flex-wrap justify-center gap-2">
-                  <button
-                    type="button"
-                    className={PRIMARY_BUTTON}
-                    onClick={() => setCaseGuideOpen(true)}
-                  >
-                    {localize('com_ui_ontology_case_guide')}
-                  </button>
-                  <button
-                    type="button"
-                    className={TOOL_BUTTON}
-                    disabled={importBusy || createMutation.isLoading}
-                    onClick={openCreateOntologyDialog}
-                  >
-                    {localize('com_ui_ontology_new_document')}
-                  </button>
-                  <button
-                    type="button"
-                    className={TOOL_BUTTON}
-                    disabled={importBusy || createMutation.isLoading}
-                    onClick={() => importInputRef.current?.click()}
-                  >
-                    {importBusy && <Spinner className="size-4" />}
-                    {localize('com_ui_ontology_import')}
-                  </button>
+            <div className="flex h-full flex-col items-center overflow-y-auto p-4 text-center text-text-secondary">
+              <div className="my-auto flex w-full max-w-md flex-col items-center gap-6">
+                <div className="flex flex-col items-center gap-3">
+                  <FileQuestion className="size-8 text-text-tertiary" aria-hidden="true" />
+                  <div className="flex flex-col items-center gap-2">
+                    <h2 className="text-base font-semibold text-text-primary">
+                      {localize('com_ui_ontology_empty_title')}
+                    </h2>
+                    <p className="max-w-sm text-sm leading-6 text-text-secondary">
+                      {localize('com_ui_ontology_empty_start_before')}
+                      <span className="mx-1 inline-flex items-center gap-1.5 rounded-md border border-border-light bg-surface-secondary px-2 py-0.5 align-middle font-mono text-xs text-text-primary">
+                        /aol
+                        <span className="rounded-sm bg-surface-hover px-1 py-0.5 text-[10px] leading-none text-text-secondary">
+                          {localize('com_ui_ontology_skill_label')}
+                        </span>
+                      </span>
+                      {localize('com_ui_ontology_empty_start_after')}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={importBusy || createMutation.isLoading}
+                  onClick={openCreateOntologyDialog}
+                  className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg bg-morandi-blue-500 px-8 text-base font-medium text-primary-foreground transition-opacity duration-200 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-morandi-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Plus className="size-5" aria-hidden="true" />
+                  {localize('com_ui_ontology_new_document')}
+                </button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <div className="group relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setCaseGuideOpen(true)}
+                      className={cn(ICON_BUTTON, 'peer')}
+                      aria-label={localize('com_ui_ontology_case_guide')}
+                    >
+                      <BookOpen className="size-4" aria-hidden="true" />
+                    </button>
+                    <span
+                      aria-hidden="true"
+                      className={cn(TOOLBAR_ACTION_TOOLTIP, 'left-1/2 -translate-x-1/2')}
+                    >
+                      {localize('com_ui_ontology_case_guide')}
+                    </span>
+                  </div>
+                  <div className="group relative shrink-0">
+                    <button
+                      type="button"
+                      disabled={importBusy || createMutation.isLoading}
+                      onClick={() => importInputRef.current?.click()}
+                      className={cn(ICON_BUTTON, 'peer')}
+                      aria-label={localize('com_ui_ontology_import_file')}
+                    >
+                      {importBusy ? (
+                        <Spinner className="size-4" />
+                      ) : (
+                        <Upload className="size-4" aria-hidden="true" />
+                      )}
+                    </button>
+                    <span
+                      aria-hidden="true"
+                      className={cn(TOOLBAR_ACTION_TOOLTIP, 'left-1/2 -translate-x-1/2')}
+                    >
+                      {localize('com_ui_ontology_import_file')}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>

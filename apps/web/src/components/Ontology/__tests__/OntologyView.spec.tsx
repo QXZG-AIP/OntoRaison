@@ -36,7 +36,7 @@ describe('OntologyView', () => {
 
   it('renders the shared OntologyEditor without auth chrome', async () => {
     renderRoute('/ontology');
-    expect(await screen.findByText(en.com_ui_ontology_empty_start)).toBeVisible();
+    expect(await screen.findByText(en.com_ui_ontology_empty_title)).toBeVisible();
     expect(screen.queryByRole('button', { name: /log out|sign out/i })).not.toBeInTheDocument();
   });
 
@@ -45,17 +45,17 @@ describe('OntologyView', () => {
     const heading = await screen.findByRole('heading', { name: en.com_ui_ontology_empty_title });
     expect(heading).toBeVisible();
     const emptyState = within(heading.parentElement as HTMLElement);
-    expect(emptyState.getByText(en.com_ui_ontology_empty_start)).toBeVisible();
+    expect(emptyState.getByText(en.com_ui_ontology_empty_title)).toBeVisible();
     expect(emptyState.getByRole('button', { name: en.com_ui_ontology_case_guide })).toBeVisible();
     expect(emptyState.getByRole('button', { name: en.com_ui_ontology_new_document })).toBeVisible();
-    expect(emptyState.getByRole('button', { name: en.com_ui_ontology_import })).toBeVisible();
+    expect(emptyState.getByRole('button', { name: en.com_ui_ontology_import_file })).toBeVisible();
     expect(screen.queryByText(en.com_ui_ontology_binding_missing)).not.toBeInTheDocument();
     expect(screen.queryByText(en.com_ui_ontology_products_mode)).not.toBeInTheDocument();
   });
 
   it('switches the right pane without replacing or collapsing the sidebar', async () => {
     renderRoute('/ontology');
-    await screen.findByText(en.com_ui_ontology_empty_start);
+    await screen.findByText(en.com_ui_ontology_empty_title);
     const sidebar = within(screen.getByRole('complementary'));
     const ontologyTab = sidebar.getByRole('tab', { name: en.com_ui_ontology_tab_ontology });
     const datasourcesTab = sidebar.getByRole('tab', { name: en.com_nav_setting_datasources });
@@ -66,13 +66,13 @@ describe('OntologyView', () => {
     fireEvent.click(datasourcesTab);
     const panel = screen.getByRole('tabpanel', { name: en.com_nav_setting_datasources });
     expect(await within(panel).findByRole('heading', { name: en.com_ui_datasource_list_title })).toBeVisible();
-    expect(screen.queryByText(en.com_ui_ontology_empty_start)).not.toBeInTheDocument();
+    expect(screen.queryByText(en.com_ui_ontology_empty_title)).not.toBeInTheDocument();
     expect(sidebar.getByRole('searchbox')).toBe(search);
     expect(search).toHaveValue('asset');
     expect(collapse).toHaveAttribute('aria-expanded', 'true');
 
     fireEvent.click(ontologyTab);
-    expect(screen.getByText(en.com_ui_ontology_empty_start)).toBeVisible();
+    expect(screen.getByText(en.com_ui_ontology_empty_title)).toBeVisible();
     expect(sidebar.getByRole('searchbox')).toBe(search);
 
     fireEvent.click(collapse);
