@@ -6,6 +6,14 @@ import { api } from '~/api/client';
 import en from '~/locales/en/translation.json';
 import OntologyView from '../OntologyView';
 
+function emptyStateRoot(heading: HTMLElement): HTMLElement {
+  const root = heading.closest('.max-w-md');
+  if (!root) {
+    throw new Error('ontology empty state root not found');
+  }
+  return root as HTMLElement;
+}
+
 function renderRoute(initialEntry: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -44,8 +52,16 @@ describe('OntologyView', () => {
     renderRoute('/ontology');
     const heading = await screen.findByRole('heading', { name: en.com_ui_ontology_empty_title });
     expect(heading).toBeVisible();
-    const emptyState = within(heading.parentElement as HTMLElement);
-    expect(emptyState.getByText(en.com_ui_ontology_empty_title)).toBeVisible();
+    const emptyState = within(emptyStateRoot(heading));
+    const description = emptyState.getByText((_, element) => {
+      if (element?.tagName !== 'P') return false;
+      const text = element.textContent ?? '';
+      return (
+        text.includes(en.com_ui_ontology_empty_start_before) &&
+        text.includes(en.com_ui_ontology_empty_start_after)
+      );
+    });
+    expect(description).toBeVisible();
     expect(emptyState.getByRole('button', { name: en.com_ui_ontology_case_guide })).toBeVisible();
     expect(emptyState.getByRole('button', { name: en.com_ui_ontology_new_document })).toBeVisible();
     expect(emptyState.getByRole('button', { name: en.com_ui_ontology_import_file })).toBeVisible();
