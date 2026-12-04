@@ -40,6 +40,19 @@ describe('OntologyView', () => {
     expect(screen.queryByRole('button', { name: /log out|sign out/i })).not.toBeInTheDocument();
   });
 
+  it('opens with an onboarding empty state and no binding error banner', async () => {
+    renderRoute('/ontology');
+    const heading = await screen.findByRole('heading', { name: en.com_ui_ontology_empty_title });
+    expect(heading).toBeVisible();
+    const emptyState = within(heading.parentElement as HTMLElement);
+    expect(emptyState.getByText(en.com_ui_ontology_empty_start)).toBeVisible();
+    expect(emptyState.getByRole('button', { name: en.com_ui_ontology_case_guide })).toBeVisible();
+    expect(emptyState.getByRole('button', { name: en.com_ui_ontology_new_document })).toBeVisible();
+    expect(emptyState.getByRole('button', { name: en.com_ui_ontology_import })).toBeVisible();
+    expect(screen.queryByText(en.com_ui_ontology_binding_missing)).not.toBeInTheDocument();
+    expect(screen.queryByText(en.com_ui_ontology_products_mode)).not.toBeInTheDocument();
+  });
+
   it('switches the right pane without replacing or collapsing the sidebar', async () => {
     renderRoute('/ontology');
     await screen.findByText(en.com_ui_ontology_empty_start);

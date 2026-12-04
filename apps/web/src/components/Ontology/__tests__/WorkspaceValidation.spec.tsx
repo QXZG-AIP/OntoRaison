@@ -6,6 +6,7 @@ import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '~/locales/en/translation.json';
 import { api } from '~/api/client';
+import { OntologyRuntimeProvider } from '~/runtime';
 import Workspace from '../Workspace';
 
 vi.mock('../Graph', () => ({
@@ -80,6 +81,21 @@ function renderWorkspace(existing = true) {
         </MemoryRouter>
       </ToastProvider>
     </QueryClientProvider>,
+  );
+}
+
+function renderApplyWorkspace() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <OntologyRuntimeProvider value={{ apiBaseUrl: '/api', showApply: true }}>
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={[`/ontology?ontology=${id}`]}>
+            <Workspace />
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>
+    </OntologyRuntimeProvider>,
   );
 }
 
@@ -499,5 +515,26 @@ classBindings:
     expect(dialog).toHaveTextContent('Missing');
     expect(post.mock.calls.map((call) => String(call[0])).join(' ')).not.toContain('/validate');
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+describe('Workspace binding prompt', () => {
+  it('asks for a data binding only after applying a version without one', async () => {
+    mockApi();
+    renderApplyWorkspace();
+    await screen.findByTestId('graph-source', {}, { timeout: 5_000 });
+    expect(screen.queryByText(en.com_ui_ontology_binding_missing)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_apply }));
+
+    expect(await screen.findByText(en.com_ui_ontology_binding_missing)).toBeVisible();
+    expect(screen.getByText(en.com_ui_ontology_binding_missing_hint)).toBeVisible();
+    fireEvent.click(
+      screen.getByRole('button', { name: en.com_ui_ontology_binding_missing_action }),
+    );
+    expect(screen.getByRole('tab', { name: en.com_ui_ontology_binding_tab })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 });
