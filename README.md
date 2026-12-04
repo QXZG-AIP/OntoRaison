@@ -47,6 +47,8 @@
 
 ## 为什么结果可靠
 
+我们已经靠它服务过真实客户、赚到了钱，但还是决定开源，就是想让更多做数据分析的人也能用上。
+
 把数据直接丢给大模型，它会替你猜业务逻辑：销售额怎么算、一单算不算、算到哪个月。同一个问题，换个模型、换个问法，结论就可能不一样。
 
 先看个真实案例。同一个库、同一句提问，区别只在有没有把业务逻辑固定下来——也就是后面要讲的「本体」。
@@ -109,10 +111,10 @@ https://github.com/QXZG-AIP/OntoRaison
 ### 四步上手你自己的数据
 
 | 步骤 | 演示与练习 |
-| :--- | :---: |
-| **1. 安装 OntoRaison**<br>将[上方提示词](#安装提示词)发给 AI 助手，或按[指引手动安装](docs/DEVELOPMENT.md)。 | [<img src="Assets/demo-install.gif" alt="在 WorkBuddy 中使用 README 提示词安装 OntoRaison 和配套技能" width="128" />](Assets/demo-install.gif) |
-| **2. 建立「业务逻辑和关系」（本体）**<br>用 `/aol-creator` 描述业务并生成草稿，在编辑器中校验后发布。不知道本体是什么？[先看这一节](#本体到底解决什么问题)。 | [<img src="Assets/demo-ontology.gif" alt="观看在编辑器中校验并发布产线本体的演示" width="128" />](Assets/demo-ontology.gif) |
-| **3. 连接数据源**<br>在编辑器的「数据源」中保存数据库连接，再选择「测试连接」。还没有数据库？[案例向导](#上手体验电商渠道复盘案例)会准备一份只读练习库。 | [<img src="Assets/demo-datasource.gif" alt="观看添加示例数据源并测试连接的演示" width="128" />](Assets/demo-datasource.gif) |
+| :--- | :--- |
+| **1. 安装 OntoRaison**<br>将[上方提示词](#安装提示词)发给 AI 助手，或按[指引手动安装](docs/DEVELOPMENT.md)。 | [<img src="Assets/demo-install.gif" alt="在 WorkBuddy 中使用 README 提示词安装 OntoRaison 和配套技能" width="480" />](Assets/demo-install.gif) |
+| **2. 建立「业务逻辑和关系」（本体）**<br>用 `/aol-creator` 描述业务并生成草稿，在编辑器中校验后发布。不知道本体是什么？[先看这一节](#本体到底解决什么问题)。 | [<img src="Assets/demo-ontology.gif" alt="观看在编辑器中校验并发布产线本体的演示" width="480" />](Assets/demo-ontology.gif) |
+| **3. 连接数据源**<br>在编辑器的「数据源」中保存数据库连接，再选择「测试连接」。还没有数据库？[案例向导](#上手体验电商渠道复盘案例)会准备一份只读练习库。 | [<img src="Assets/demo-datasource.gif" alt="观看添加示例数据源并测试连接的演示" width="480" />](Assets/demo-datasource.gif) |
 | **4. 开始分析**<br>用 `/aol-analyzer` 提出业务问题，智能体会按本体里定义的业务逻辑分析数据。 | [**体验电商渠道复盘 →**](#上手体验电商渠道复盘案例) |
 
 ## 为什么是本体
