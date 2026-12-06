@@ -121,11 +121,11 @@ For a hands-on session, start with the [case brief](examples/ecom-channel-review
 
 ### Raison desktop pet
 
-<img src="Assets/raison-preview.png" alt="Raison, a blue-violet desktop pet with connected nodes on its antenna" width="120" />
+<img src="Assets/raison-preview.png" alt="Raison's silver oval shell and cyan face display" width="180" />
 
-On Windows and macOS, the OntoRaison installer installs OpenPets for the current user or reuses an existing copy. It imports Raison and starts the pet on the desktop. Raison stays idle until the platform is ready. Use `--no-pet` for a headless or skills-only installation.
+On Windows and macOS, the OntoRaison installer imports Raison into OpenPets and opens a draggable, transparent face display. It reuses an existing OpenPets installation. Use `--no-pet` for a headless or skills-only installation.
 
-Start the platform with `start.bat` or `./start.sh` in local or Docker mode. When the API becomes ready, Raison displays “认知已同步” (cognition synchronized). During ontology use, its bubble cycles through the classes and relationships the agent selected for the current question. Run `npm run pet:disable` to turn off notifications.
+While online and idle, the face alternates between its eyes for five seconds and “同步器就绪” (ready) for two seconds. During ontology use, it displays selected terms with recent context. A named arrow connects the endpoints of a declared relationship. After the sequence it briefly displays “认知已同步” (synchronized). A disconnected face persists until the service returns. Right-click the face or run `npm run pet:disable` to close it.
 
 ## Why an ontology
 

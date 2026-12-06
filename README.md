@@ -121,11 +121,11 @@ https://github.com/QXZG-AIP/OntoRaison
 
 ### 桌宠 Raison
 
-<img src="Assets/raison-preview.png" alt="Raison，带有本体节点天线的蓝紫色桌宠" width="120" />
+<img src="Assets/raison-preview.png" alt="Raison 的雾银椭圆外壳和青色机器人面屏" width="180" />
 
-在 Windows 或 macOS 上安装 OntoRaison 时，安装器默认会为当前用户准备 OpenPets、导入 Raison 并启动桌宠。已有 OpenPets 会被复用。平台启动前，Raison 会先在桌面待机。服务器或只需技能的环境可在安装时加 `--no-pet`。
+在 Windows 或 macOS 上安装 OntoRaison 时，安装器会将 Raison 导入 OpenPets，并打开可拖动的透明面屏。已有 OpenPets 会被复用。服务器或只需技能的环境可在安装时加 `--no-pet`。
 
-用 `start.bat` 或 `./start.sh` 启动平台（local 和 docker 均支持）。API 就绪时，Raison 会显示「认知已同步」。当智能体使用已有本体时，它会轮流显示本轮选定的类和关系，例如「采购订单」「供货关系」「供应商」。要关闭通知，运行 `npm run pet:disable`。
+在线待机时，Raison 先显示表情 5 秒，再显示「同步器就绪」2 秒，循环交替。Agent 使用本体时，面屏逐个显示选定的词，保留最近的上下文。关系定义给出两端时，面屏会把它们连成一条带名称的箭头。本轮展示结束后短暂显示「认知已同步」。连接中断时持续显示「已断开连接」。右键面屏或运行 `npm run pet:disable` 可关闭桌宠。
 
 ## 为什么是本体
 

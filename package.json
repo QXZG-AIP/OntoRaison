@@ -51,6 +51,7 @@
     "esbuild@0.25.12": true
   },
   "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
     "@open-pets/client": "4.1.0"
   }
 }

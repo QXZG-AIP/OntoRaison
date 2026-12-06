@@ -8,7 +8,10 @@ import { envApiPort } from './dev.mjs';
 
 const petId = 'ontoraison';
 const pulseTimeout = 15_000;
-const bubbleInterval = 1_400;
+const pollInterval = 800;
+const dwell = 2_200;
+const idleDuration = 5_000;
+const readyDuration = 2_000;
 
 async function openQueue() {
   const { DatabaseSync } = await import('node:sqlite');
@@ -21,51 +24,60 @@ async function openQueue() {
       id INTEGER PRIMARY KEY CHECK (id = 1), pid INTEGER, pulse INTEGER NOT NULL
     );
     INSERT OR IGNORE INTO worker VALUES (1, NULL, 0);
-    -- A watcher from before the display table only showed the pet while the API was online.
+    -- Transfer ownership from a running speech-bubble watcher on first upgrade.
     UPDATE worker SET pid = NULL, pulse = 0
-      WHERE NOT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'display');
-    CREATE TABLE IF NOT EXISTS display (pid INTEGER PRIMARY KEY, lease TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS pending (id INTEGER PRIMARY KEY, label TEXT NOT NULL UNIQUE, expires INTEGER NOT NULL);
+      WHERE NOT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'face_display');
+    CREATE TABLE IF NOT EXISTS face_display (pid INTEGER PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS face_queue (id INTEGER PRIMARY KEY, event TEXT NOT NULL UNIQUE, expires INTEGER NOT NULL);
     COMMIT;
   `);
   return db;
 }
 
-export function selectedLabels(doc, terms) {
-  const labels = new Set();
-  for (const term of terms) {
+function displayName(definitions, key) {
+  if (typeof key !== 'string' || !Object.hasOwn(definitions, key)) return;
+  const name = definitions[key].displayName || key;
+  if (typeof name === 'string' && name.trim() && name.length <= 100 && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)) return name.trim();
+}
+
+export function selectedEvents(doc, terms) {
+  const events = [];
+  for (const term of new Set(terms)) {
     const match = /^(classes|relationships)\.(.+)$/u.exec(term);
     if (!match) continue;
     const [, section, key] = match;
-    if (!Object.hasOwn(doc[section], key)) continue;
-    const label = doc[section][key].displayName || key;
-    // OpenPets accepts a short single line. Never substitute a description,
-    // property value, SQL statement or the agent's prompt.
-    if (typeof label === 'string' && label.trim() && label.length <= 100 && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(label)) {
-      labels.add(label.trim());
+    const label = displayName(doc[section], key);
+    if (!label) continue;
+    const event = {scope:JSON.stringify([doc.ontology, doc.version]), term, label};
+    if (section === 'relationships') {
+      const { fromClass, toClass } = doc.relationships[key];
+      const from = displayName(doc.classes, fromClass);
+      const to = displayName(doc.classes, toClass);
+      if (from && to) Object.assign(event, {from, to});
     }
+    events.push(event);
   }
-  return [...labels];
+  return events;
 }
 
 async function report(file, terms) {
   if (!existsSync(enabledFile) || !file || !terms.length) return;
-  const { getDiscoveryFilePath } = await import('@open-pets/client');
-  if (!existsSync(getDiscoveryFilePath())) return;
   const { loadAolFile, parseAolContent } = await import('@ontology/aol-validator');
   const doc = file === '-' ? parseAolContent(readFileSync(0, 'utf8')) : loadAolFile(file);
-  const labels = selectedLabels(doc, terms);
-  if (!labels.length) return;
+  const events = selectedEvents(doc, terms);
+  if (!events.length) return;
   const db = await openQueue();
   try {
     db.exec('BEGIN IMMEDIATE');
     const now = Date.now();
-    db.prepare('DELETE FROM pending WHERE expires <= ?').run(now);
-    const { count } = db.prepare('SELECT COUNT(*) AS count FROM pending').get();
-    const expires = now + 30_000 + (count + labels.length) * bubbleInterval;
-    const insert = db.prepare('INSERT OR IGNORE INTO pending(label, expires) VALUES (?, ?)');
-    for (const label of labels) insert.run(label, expires);
+    db.prepare('DELETE FROM face_queue WHERE expires <= ?').run(now);
+    const { count } = db.prepare('SELECT COUNT(*) AS count FROM face_queue').get();
+    const expires = now + 30_000 + (count + events.length) * (dwell + pollInterval);
+    const insert = db.prepare('INSERT OR IGNORE INTO face_queue(event, expires) VALUES (?, ?)');
+    for (const event of events) insert.run(JSON.stringify(event), expires);
     db.exec('COMMIT');
+    const worker = db.prepare('SELECT pid, pulse FROM worker WHERE id = 1').get();
+    if (worker.pulse < now - pulseTimeout || !pidAlive(worker.pid)) launchDesktopPet();
   } finally {
     db.close();
   }
@@ -109,100 +121,127 @@ function claimWorker(db) {
     const { pid, pulse } = db.prepare('SELECT pid, pulse FROM worker').get();
     if (pulse > Date.now() - pulseTimeout && pidAlive(pid)) return false;
     db.prepare('UPDATE worker SET pid = ?, pulse = ?').run(process.pid, Date.now());
-    db.exec('DELETE FROM display');
+    db.exec('DELETE FROM face_display');
     return true;
   } finally {
     db.exec('COMMIT');
   }
 }
 
-async function watch() {
+// Only a selected ontology definition confirms a sync. API health resets this
+// knowledge across disconnects and service restarts.
+export function faceSequence() {
+  let target;
+  let recent = [];
+  let scope;
+  let face;
+  return function next(now, connection, takeEvent) {
+    const changed = connection !== target;
+    if (changed || !face) {
+      target = connection;
+      recent = [];
+      scope = undefined;
+      face = connection ? { mode: 'idle', until: now + idleDuration } : { mode: 'offline' };
+      return face;
+    }
+    if (!connection || (face.mode === 'access' && now < face.until)) return face;
+    const event = takeEvent();
+    if (event) {
+      if (scope !== event.scope) recent = [];
+      scope = event.scope;
+      const words = event.from && event.to ? [event.from, event.label, event.to] : [event.label];
+      const history = recent.filter(word => !words.includes(word)).slice(-2);
+      face = { mode: 'access', event, history, until: now + dwell };
+      recent = [...history, ...words].slice(-3);
+    } else if (face.mode === 'access') {
+      face = { mode: 'synced', until: now + dwell };
+      recent = [];
+    } else if (now >= face.until) {
+      face = face.mode === 'idle'
+        ? { mode: 'ready', until: now + readyDuration }
+        : { mode: 'idle', until: now + idleDuration };
+    }
+    return face;
+  };
+}
+
+async function watch(openWindow) {
   if (!existsSync(enabledFile)) return;
-  const pet = await desktopClient(1200);
   const db = await openQueue();
   if (!claimWorker(db)) {
     db.close();
     return;
   }
-  let lease;
-  let synchronizedTarget;
-  let lastHeartbeat = 0;
-  let showingEntity = false;
-  let visible = false;
-  let lastSeen = Date.now();
+  let window;
+  let target;
+  let shown;
+  let failures = 0;
   let stopping = false;
   const stop = () => { stopping = true; };
+  const dismiss = () => {
+    rmSync(enabledFile, { force: true });
+    stop();
+  };
+  const nextFace = faceSequence();
   try {
     process.once('SIGTERM', stop);
     process.once('SIGINT', stop);
+    const oldest = db.prepare('SELECT id, event FROM face_queue ORDER BY id LIMIT 1');
+    let pendingId;
     while (!stopping && existsSync(enabledFile)) {
       const now = Date.now();
       const owned = db.prepare('UPDATE worker SET pulse = ? WHERE pid = ?').run(now, process.pid);
       if (!owned.changes) break;
       const { port, at } = localTarget();
       const online = await platformOnline(port);
-      const target = `${port}/${at}`;
+      const connection = online ? port + '/' + at : null;
+      if (!online || (target && target !== connection)) {
+        db.exec('DELETE FROM face_queue');
+        pendingId = undefined;
+      }
+      target = connection;
+      db.prepare('DELETE FROM face_queue WHERE expires <= ?').run(now);
+      const frameStart = performance.now();
+      const face = nextFace(frameStart, connection, () => {
+        const row = oldest.get();
+        pendingId = row?.id;
+        return row && JSON.parse(row.event);
+      });
       try {
-        if (!lease) {
-          lease = await pet.acquireLease({ requestedPetId: petId });
-          lastHeartbeat = now;
-          if (lease.actualTargetPetId !== petId) throw new Error('Pet unavailable');
-        } else if (now - lastHeartbeat >= 4000) {
-          await pet.heartbeatLease(lease.leaseId);
-          lastHeartbeat = now;
-        }
-        lastSeen = now;
-        if (online) {
-          if (synchronizedTarget !== target) {
-            if (synchronizedTarget) db.exec('DELETE FROM pending');
-            const result = await pet.say('认知已同步', { leaseId: lease.leaseId, reaction: 'success' });
-            if (result.shown === false) throw new Error('Pet hidden');
-            synchronizedTarget = target;
-            showingEntity = false;
-          } else {
-            db.prepare('DELETE FROM pending WHERE expires <= ?').run(now);
-            const next = db.prepare('DELETE FROM pending WHERE id = (SELECT MIN(id) FROM pending) RETURNING label').get();
-            if (next) {
-              await pet.say(next.label, { leaseId: lease.leaseId, reaction: 'working' });
-              showingEntity = true;
-            } else if (showingEntity) {
-              await pet.react('idle', { leaseId: lease.leaseId });
-              showingEntity = false;
-            }
+        window ??= await openWindow(dismiss);
+        if (window.failure) throw window.failure;
+        if (face !== shown) {
+          await window.show(face);
+          // Both native renderers acknowledge only after the reveal finishes.
+          if (face.until !== undefined) face.until += performance.now() - frameStart;
+          if (pendingId !== undefined) {
+            db.prepare('DELETE FROM face_queue WHERE id = ?').run(pendingId);
+            pendingId = undefined;
           }
-        } else if (synchronizedTarget) {
-          await pet.say('同步器已离线', { leaseId: lease.leaseId, reaction: 'waiting' });
-        } else if (!visible) {
-          const result = await pet.react('idle', { leaseId: lease.leaseId });
-          if (result.shown === false) throw new Error('Pet hidden');
+          if (!shown) {
+            db.prepare('INSERT OR REPLACE INTO face_display VALUES (?)').run(process.pid);
+          }
+          shown = face;
         }
-        if (!visible) {
-          db.prepare('INSERT OR REPLACE INTO display VALUES (?, ?)').run(process.pid, lease.leaseId);
-          visible = true;
-        }
-      } catch {
-        // The user may quit or reopen OpenPets while the API stays online.
-        db.prepare('DELETE FROM display WHERE pid = ?').run(process.pid);
-        visible = false;
-        synchronizedTarget = undefined;
-        if (lease) await pet.releaseLease(lease.leaseId).catch(() => {});
-        lease = undefined;
+        failures = 0;
+      } catch (error) {
+        db.prepare('DELETE FROM face_display WHERE pid = ?').run(process.pid);
+        await window?.close();
+        window = undefined;
+        shown = undefined;
+        if (++failures >= 3) throw error;
       }
-      if (!online || !visible) {
-        db.exec('DELETE FROM pending');
-        synchronizedTarget = undefined;
-        if (!online && !lease && now - lastSeen >= 60_000) break;
-      }
-      await delay(bubbleInterval);
+      const remaining = (face.until ?? Infinity) - performance.now();
+      await delay(Math.min(pollInterval, Math.max(0, remaining)));
     }
   } finally {
     db.exec('BEGIN IMMEDIATE');
     const released = db.prepare('UPDATE worker SET pid = NULL, pulse = 0 WHERE pid = ?').run(process.pid);
-    db.prepare('DELETE FROM display WHERE pid = ?').run(process.pid);
-    if (released.changes) db.exec('DELETE FROM pending');
+    db.prepare('DELETE FROM face_display WHERE pid = ?').run(process.pid);
+    if (released.changes) db.exec('DELETE FROM face_queue');
     db.exec('COMMIT');
     db.close();
-    if (lease) await pet.releaseLease(lease.leaseId).catch(() => {});
+    await window?.close();
     process.off('SIGTERM', stop);
     process.off('SIGINT', stop);
   }
@@ -213,7 +252,8 @@ async function main([command, file, ...terms]) {
     // A display failure must never change the agent's query result or status.
     await report(file, terms).catch(() => {});
   } else if (command === 'watch') {
-    await watch();
+    const { openFaceWindow } = await import('./pet-window.mjs');
+    await watch(openFaceWindow);
   } else if (command === 'enable' || command === 'install') {
     const pet = await desktopClient();
     const { ensureOpenPetsRunning } = await import('./openpets-install.mjs');
@@ -230,17 +270,17 @@ async function main([command, file, ...terms]) {
     try {
       writeFileSync(enabledFile, fingerprint, { mode: 0o600 });
       launchDesktopPet();
-      const shown = db.prepare('SELECT lease FROM display JOIN worker USING (pid) WHERE pulse > ?');
+      const shown = db.prepare('SELECT pid FROM face_display JOIN worker USING (pid) WHERE pulse > ?');
       const deadline = Date.now() + 25_000;
       do {
         const row = shown.get(Date.now() - pulseTimeout);
-        if (row && (await pet.status({ leaseId: row.lease })).leaseActive) {
+        if (row && pidAlive(row.pid)) {
           console.log('✓ Raison 桌宠已启动。');
           return;
         }
         await delay(300);
       } while (Date.now() < deadline);
-      throw new Error('OpenPets 已运行，但 Raison 尚未显示。请检查 OpenPets 的桌宠显示设置后运行 npm run pet:enable。');
+      throw new Error('Raison 面屏尚未确认显示，请检查本机的桌面会话。');
     } finally {
       db.close();
     }

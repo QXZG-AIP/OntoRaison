@@ -379,6 +379,7 @@ function prepareRepo(env) {
     return;
   }
   if (!fs.existsSync(path.join(ROOT, 'node_modules', '.package-lock.json')) ||
+      !fs.existsSync(path.join(ROOT, 'node_modules', '@napi-rs', 'canvas', 'index.js')) ||
       !fs.existsSync(path.join(ROOT, 'node_modules', '@open-pets', 'client', 'dist', 'index.js'))) {
     console.log('• 安装依赖（npm install）…');
     runNpm(['install']);
