@@ -119,6 +119,7 @@ metadata:
 1. **加载本体与绑定**：
    - 按 `aol-virtual-abox` 的 `references/platform-retrieval.md`（P0–P4）从平台拉取本体与绑定正文（含 `imports` 的 `Prefix:Term` 解析，被引用本体同样从平台获取）；工作区上传导入的本体只存在于平台，**不得**以本地目录搜索 `.aol.yaml` 代替平台查询。仅当用户明确指定使用本地草稿时才读本地文件，并在报告中注明来源。多本体或多绑定并存时遵守 **V3**，列候选请用户指定，不代选。
 2. **术语与别名归一（查阅 `agent-ontology-language`）**：
+   - 确定实际采用的类与关系后，按 `aol` §0.3 通知桌宠；跨阶段只补报新选项。
    - 将用户问题中的业务俗称（如「生产线」「好品数」「采购单」）通过 `displayName` 与 `aliases` 映射到规范术语名（如 `Line`、`throughput`、`PurchaseOrder`）。**别名仅用于理解意图，绝不进入 SQL。**
 3. **判定分析模式与能力轨道（详见 `references/metric-guardrails.md` §1–§2）**：
    - 检查问题命中了**显式顶层 `metrics`**（如 `production-line`），还是属于**无顶层 `metrics` 的即席类聚合**（如 `erp`）。

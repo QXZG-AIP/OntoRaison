@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { satisfies } from 'semver';
@@ -49,7 +49,7 @@ function layout() {
 }
 
 function run(args, dirs, env = {}) {
-  return spawnSync(process.execPath, [INSTALL, ...args], {
+  return spawnSync(process.execPath, [INSTALL, '--no-pet', ...args], {
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -75,6 +75,46 @@ function run(args, dirs, env = {}) {
 function skillFile(host, name) {
   return path.join(host, 'skills', name, 'SKILL.md');
 }
+
+test('full install starts desktop setup by default, dependencies-only and opt-out skip it', (t) => {
+  const dirs = layout();
+  t.after(() => rmSync(dirs.base, { recursive: true, force: true }));
+  const root = path.join(dirs.base, 'checkout');
+  const scripts = path.join(root, 'scripts');
+  mkdirSync(scripts, { recursive: true });
+  for (const file of ['install.mjs', 'hosts.mjs', 'pet-launch.mjs']) {
+    cpSync(path.join(ROOT, 'scripts', file), path.join(scripts, file));
+  }
+  for (const tool of ['aol-validator', 'aol-db']) {
+    const dist = path.join(root, 'tools', tool, 'dist');
+    mkdirSync(dist, { recursive: true });
+    writeFileSync(path.join(dist, 'bin.js'), '');
+  }
+  for (const skill of SKILLS) {
+    const folder = path.join(root, 'skills', skill);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path.join(folder, 'SKILL.md'), skill);
+  }
+  const calls = path.join(root, 'calls.txt');
+  writeFileSync(path.join(scripts, 'pet.mjs'),
+    "import fs from 'node:fs';fs.appendFileSync('calls.txt', process.argv[2] + '\\n');");
+  const install = (...args) => {
+    const result = spawnSync(process.execPath, [path.join(scripts, 'install.mjs'), ...args], {
+      encoding: 'utf8', env: { ...process.env, AGENTS_HOME: dirs.agents, ONTOLOGY_BIN_DIR: dirs.bin, ONTOLOGY_INSTALL_SKIP_DEPS: '1' },
+    });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  install('--tool', 'codex', '--no-pet');
+  install('--no-skills');
+  install('--help');
+  assert.equal(existsSync(calls), false);
+  install('--tool', 'codex');
+  if (['darwin', 'win32'].includes(process.platform)) {
+    assert.equal(readFileSync(calls, 'utf8'), 'install\n');
+  } else {
+    assert.equal(existsSync(calls), false);
+  }
+});
 
 test('first install writes .env with a generated datasource key', () => {
   const base = mkdtempSync(path.join(tmpdir(), 'ontology-env-'));

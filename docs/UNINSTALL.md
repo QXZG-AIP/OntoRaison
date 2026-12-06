@@ -28,6 +28,8 @@
 
 卸载技能会保留 OntoRaison 仓库、`.env`、本体文件、本地数据库和 Docker 数据卷。如还想关闭由 OntoRaison 启动脚本启动的工作区，可在原仓库运行 `./stop.sh`（macOS / Linux）或 `.\stop.bat`（Windows PowerShell），数据卷会保留。 [开发者文档](DEVELOPMENT.md#一键启动推荐)
 
+卸载最后一个宿主时，安装器会关闭这份仓库的 Raison 桌宠。OpenPets 是可独立使用的桌面应用，可以在系统应用列表中单独卸载。
+
 ## English
 
 Use the same OS environment and user account as the original installation. Run the uninstall command from the existing OntoRaison checkout. The `.ontology-checkout` file in the assistant's user-level host directory records the checkout path. If the original checkout is gone, retrieve the version used for the installation.
@@ -41,6 +43,8 @@ Find the host ID in the [host registry](../scripts/hosts.mjs) or by running `nod
 | Every registered host | `./install.sh --uninstall` | `.\install.bat --uninstall` |
 
 When uninstalling on a user's behalf, pass `--tool` for their current assistant by default. If the assistant reads the skills from another host's shared directory, confirm that the user wants to include that directory. Omit `--tool` only when the user explicitly requests every registered host.
+
+Removing the last host also disables Raison for this checkout. OpenPets is a separate desktop application and can be uninstalled through the operating system.
 
 The script removes the directories listed in [`MANAGED_SKILLS`](../scripts/install.mjs) from the selected host and removes its `.ontology-checkout` when the file carries the installer marker. Back up any hand-maintained content in directories with those names. The shared `aol-validate`, `aol-db`, and `aol-eq` launchers stay in place while another host has any of the listed skills. After the last host is uninstalled, the script removes launchers that carry the installer marker.
 

@@ -119,6 +119,14 @@ For a hands-on session, start with the [case brief](examples/ecom-channel-review
 | **3. Connect a data source**<br>With a database, save the connection in **Data sources** and select **Test connection**. With only Excel/CSV files, hand the file to the agent directly. No database yet? [The case guide](#try-your-first-data-analysis) sets up a read-only practice library for you. | [<img src="Assets/demo-datasource.gif" alt="Watch how to add and test the demo data connection" width="480" />](Assets/demo-datasource.gif) |
 | **4. Analyze your data**<br>Ask `/aol` a business question. It analyzes by the business definitions recorded in your business logic map (ontology). | [**Try the e-commerce case →**](#try-your-first-data-analysis) |
 
+### Raison desktop pet
+
+<img src="Assets/raison-preview.png" alt="Raison, a blue-violet desktop pet with connected nodes on its antenna" width="120" />
+
+On Windows and macOS, the OntoRaison installer installs OpenPets for the current user or reuses an existing copy. It imports Raison and starts the pet on the desktop. Raison stays idle until the platform is ready. Use `--no-pet` for a headless or skills-only installation.
+
+Start the platform with `start.bat` or `./start.sh` in local or Docker mode. When the API becomes ready, Raison displays “认知已同步” (cognition synchronized). During ontology use, its bubble cycles through the classes and relationships the agent selected for the current question. Run `npm run pet:disable` to turn off notifications.
+
 ## Why an ontology
 
 By now you can already get going. What follows is OntoRaison's underlying design: why this business logic (which we'll call "definitions" below) should be pinned down as an ontology, rather than just written into a prompt.

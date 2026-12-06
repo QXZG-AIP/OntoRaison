@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { launchDesktopPet } from './pet-launch.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const IS_WIN = process.platform === 'win32';
@@ -153,6 +154,7 @@ async function startLocal() {
 
   fs.writeFileSync(PID_FILE, JSON.stringify({ api: api.pid, web: web.pid, at: Date.now() }));
   fs.writeFileSync(PORTS_FILE, JSON.stringify({ api: apiPort, web: webPort, at: Date.now() }));
+  launchDesktopPet();
 
   let ending = false;
   let exited = 0;
@@ -216,6 +218,7 @@ function startDocker() {
   if (run('docker', ['compose', 'up', '-d']) !== 0) die('docker compose up 失败');
   // `aol-db` and the agent skills read this file when ONTOLOGY_API_BASE_URL is unset.
   fs.writeFileSync(PORTS_FILE, JSON.stringify({ api: API_PORT, web: WEB_PORT, at: Date.now() }));
+  launchDesktopPet();
   ok(`栈已后台启动：API http://127.0.0.1:${API_PORT} · Web http://localhost:${WEB_PORT}`);
   info(`数据在 named volume "ontology-data" 中保留；停止用 ${IS_WIN ? 'stop.bat' : './stop.sh'}（不会删数据）`);
 }

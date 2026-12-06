@@ -24,6 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { HOSTS, hostById, hostByAlias } from './hosts.mjs';
+import { enabledFile } from './pet-launch.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const CHECKOUT_POINTER = '.ontology-checkout';
@@ -78,6 +79,7 @@ Options:
                                       aliases: ${HOST_ALIASES}
   --hosts-json                        Print the host registry as JSON and exit
   --no-skills                         Install repo dependencies only
+  --no-pet                            Skip desktop pet setup (Windows and macOS)
   --force                             Replace an unmanaged command of the same name
   --uninstall                         Remove managed skills and launchers
   -h, --help                          Show this help
@@ -112,6 +114,7 @@ function normalizeTool(value) {
 export function parseArgs(argv) {
   const tools = [];
   let noSkills = false;
+  let noPet = false;
   let force = false;
   let uninstall = false;
   let help = false;
@@ -124,6 +127,8 @@ export function parseArgs(argv) {
       hostsJson = true;
     } else if (arg === '--no-skills') {
       noSkills = true;
+    } else if (arg === '--no-pet') {
+      noPet = true;
     } else if (arg === '--force') {
       force = true;
     } else if (arg === '--uninstall') {
@@ -139,11 +144,10 @@ export function parseArgs(argv) {
       throw new UsageError(`unknown option ${arg}`);
     }
   }
-  if (help || hostsJson) return { help, hostsJson, tools, noSkills, force, uninstall };
-  if (noSkills && (tools.length > 0 || uninstall)) {
+  if (!help && !hostsJson && noSkills && (tools.length > 0 || uninstall)) {
     throw new UsageError('--no-skills cannot be combined with --tool or --uninstall');
   }
-  return { help, hostsJson, tools, noSkills, force, uninstall };
+  return { help, hostsJson, tools, noSkills, noPet, force, uninstall };
 }
 
 function binDirectory(env) {
@@ -174,7 +178,8 @@ export function shQuote(value) {
 export function renderLauncher(name, { platform, repoRoot }) {
   const spec = LAUNCHERS.find((item) => item.name === name);
   if (spec === undefined) throw new Error(`unknown launcher ${name}`);
-  const entry = path.join(repoRoot, ...spec.entry);
+  const targetPath = platform === 'win32' ? path.win32 : path.posix;
+  const entry = targetPath.join(repoRoot, ...spec.entry);
   if (platform === 'win32') {
     const rootLine = spec.repoEnv ? `set "ONTOLOGY_REPO_ROOT=${repoRoot}"\r\n` : '';
     return `@echo off\r\nrem ${INSTALLER_MARKER}\r\n${rootLine}node "${entry}" %*\r\n`;
@@ -373,7 +378,8 @@ function prepareRepo(env) {
     }
     return;
   }
-  if (!fs.existsSync(path.join(ROOT, 'node_modules', '.package-lock.json'))) {
+  if (!fs.existsSync(path.join(ROOT, 'node_modules', '.package-lock.json')) ||
+      !fs.existsSync(path.join(ROOT, 'node_modules', '@open-pets', 'client', 'dist', 'index.js'))) {
     console.log('• 安装依赖（npm install）…');
     runNpm(['install']);
   }
@@ -444,7 +450,10 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     // The launchers are shared: keep them while an untouched host still has ours.
     const stillUsed = HOSTS.map((host) => host.id)
       .filter((tool) => !tools.includes(tool) && hostHasManagedSkill(tool, env));
-    if (stillUsed.length === 0) removeManagedLaunchers(binDirectory(env));
+    if (stillUsed.length === 0) {
+      removeManagedLaunchers(binDirectory(env));
+      if (!args.noPet) fs.rmSync(enabledFile, { force: true });
+    }
     console.log(`✓ 已卸载 ${tools.join(', ')} 的托管技能`);
     return 0;
   }
@@ -454,21 +463,30 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     return 0;
   }
   const tools = selectedTools(args, env);
-  if (tools.length === 0) {
-    console.log(NO_HOST_MESSAGE);
-    return 0;
-  }
-  assertPointersWritable(tools, env, args.force);
   const destBin = binDirectory(env);
-  writeLaunchers(destBin, ROOT, args.force);
-  for (const tool of tools) {
-    const dest = skillsDir(tool, env);
-    fs.mkdirSync(dest, { recursive: true });
-    for (const skill of MANAGED_SKILLS) copySkill(skill, dest);
-    removeLegacySkills(tool, env);
-    writePointer(tool, env);
-    console.log(`✓ 已安装技能到 ${dest}`);
+  if (tools.length) {
+    assertPointersWritable(tools, env, args.force);
+    writeLaunchers(destBin, ROOT, args.force);
+    for (const tool of tools) {
+      const dest = skillsDir(tool, env);
+      fs.mkdirSync(dest, { recursive: true });
+      for (const skill of MANAGED_SKILLS) copySkill(skill, dest);
+      removeLegacySkills(tool, env);
+      writePointer(tool, env);
+      console.log(`✓ 已安装技能到 ${dest}`);
+    }
+  } else {
+    console.log(NO_HOST_MESSAGE);
   }
+  if (!args.noPet && ['win32', 'darwin'].includes(process.platform)) {
+    const result = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'pet.mjs'), 'install'], {
+      cwd: ROOT, env, stdio: 'inherit',
+    });
+    if (result.error || result.status !== 0) {
+      throw new RuntimeError('桌宠安装或启动未完成。修复上方错误后可单独运行 npm run pet:enable 重试。');
+    }
+  }
+  if (tools.length === 0) return 0;
   console.log('开始第一次数据分析：直接问一个想弄清楚的业务问题，或提供数据；没有数据也会先用练习数据带你走一遍。');
   if (!pathHasBin(destBin, env)) printPathHint(destBin);
   return 0;

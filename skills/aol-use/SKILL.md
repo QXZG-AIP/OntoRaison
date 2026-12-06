@@ -18,7 +18,7 @@ metadata:
 
 1. 按 [aol-virtual-abox 的平台取数说明](../aol-virtual-abox/references/platform-retrieval.md) P0–P4 从平台取本体和绑定正文或发布快照——平台是唯一权威来源，工作区上传导入的本体只在平台上，不得以本地目录搜索 `.aol.yaml` 代替。仅当用户明确指定使用本地草稿（如尚未发布的 `.aol.yaml` / `.aol.binding.yaml`）时才读本地文件，并在结果中注明来源。核对 `boundOntology` 和 `boundOntologyVersion`。若多个版本、绑定或同名数据源会导向不同目标，依据用户指定的环境收敛，仍有歧义再请用户选定。
 2. 用 [agent-ontology-language](../agent-ontology-language/SKILL.md) 解析 `imports`、类、属性、关系、别名与函数契约。需要确认绑定结构时查 [aol-data-binding](../aol-data-binding/SKILL.md)。
-3. 按请求加载所需流程：
+3. 选定目标类和关系后，按 [入口 §0.3](../aol/SKILL.md#03-把已选实体显示到桌宠) 报告本轮新选项，再按请求加载所需流程：
 
 | 用户意图 | 使用流程 |
 | --- | --- |

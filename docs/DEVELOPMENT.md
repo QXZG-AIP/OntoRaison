@@ -18,9 +18,12 @@ OntoRaison 自托管本体编辑器与 API monorepo。
 ```bash
 ./install.sh                          # Node、npm 依赖、shared/validator/aol-db 构建、.env（含随机数据源密钥）
 ./install.sh --tool <host>            # 另外把本体技能装进该宿主的 skills 目录，并安装 aol-validate、aol-db、aol-eq
+./install.sh --no-pet                 # 无桌面环境，跳过桌宠
 ./install.sh --uninstall              # 只删除本安装器写入的技能和命令
 node scripts/install.mjs --hosts-json # 打印宿主注册表（机器可读）
 ```
+
+Windows 和 macOS 的完整安装默认安装并启动 Raison。安装器会复用已安装的 OpenPets。首次安装会下载约 220 MB 的官方发行包并核对 SHA-256。离线安装可将 `ONTOLOGY_OPENPETS_PACKAGE` 设为对应架构的 OpenPets 4.1.0 Windows 安装 EXE 或 macOS ZIP 文件路径。使用 `--no-skills` 仅准备仓库依赖与构建产物。
 
 支持的宿主（`--tool` 取值）与技能目录：
 

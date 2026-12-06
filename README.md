@@ -119,6 +119,14 @@ https://github.com/QXZG-AIP/OntoRaison
 | **3. 连接数据源**<br>有数据库就在编辑器的「数据源」中保存连接，再选择「测试连接」；只有 Excel / CSV 文件时，直接把文件交给智能体分析。还没有数据库？[案例向导](#上手体验第一次数据分析)会准备一份只读练习库。 | [<img src="Assets/demo-datasource.gif" alt="观看添加示例数据源并测试连接的演示" width="480" />](Assets/demo-datasource.gif) |
 | **4. 开始分析**<br>用 `/aol` 提出业务问题，智能体会按业务逻辑图（本体）里定义的口径分析数据。 | [**体验电商渠道复盘 →**](#上手体验第一次数据分析) |
 
+### 桌宠 Raison
+
+<img src="Assets/raison-preview.png" alt="Raison，带有本体节点天线的蓝紫色桌宠" width="120" />
+
+在 Windows 或 macOS 上安装 OntoRaison 时，安装器默认会为当前用户准备 OpenPets、导入 Raison 并启动桌宠。已有 OpenPets 会被复用。平台启动前，Raison 会先在桌面待机。服务器或只需技能的环境可在安装时加 `--no-pet`。
+
+用 `start.bat` 或 `./start.sh` 启动平台（local 和 docker 均支持）。API 就绪时，Raison 会显示「认知已同步」。当智能体使用已有本体时，它会轮流显示本轮选定的类和关系，例如「采购订单」「供货关系」「供应商」。要关闭通知，运行 `npm run pet:disable`。
+
 ## 为什么是本体
 
 到这里你已经能上手了。下面说说 OntoRaison 的底层设计：这些业务逻辑（下文叫「口径」）为什么该固定成一份本体，而不是写进提示词就行。
