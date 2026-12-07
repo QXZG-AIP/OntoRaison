@@ -36,8 +36,8 @@
 
 ## 起手提示
 
-1. 用 `aol-creator` 技能，以本简报、[场景与能力问题](scenarios.md) 和数据源为材料建模并做数据绑定。
-2. 用 `aol-analyzer` 技能回答任务二。
+1. 让 `aol` 按其 §9 读 `skills/aol-creator/SKILL.md`，以本简报、[场景与能力问题](scenarios.md) 和数据源为材料建模并做数据绑定。
+2. 让 `aol` 按其 §9 读 `skills/aol-analyzer/SKILL.md` 回答任务二。
 3. 校验用 `aol-validate <文件>`，取数用 `aol-db query "<SQL>" --connection assembly-line-sim`。
 
 ## 完成标准

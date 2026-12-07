@@ -4,15 +4,15 @@
 
 ## 仓库提供什么
 
-9 个技能，每个是 `skills/<技能名>/SKILL.md`，带 YAML frontmatter（`name` + `description`）：
+1 个技能包 `aol`，入口是 `skills/aol/SKILL.md`（带 YAML frontmatter `name` + `description`），包内另有 8 个子技能，每个是 `skills/aol/skills/<子技能名>/SKILL.md`：
 
-`aol`（唯一入口）、`aol-creator`、`aol-analyzer`、`aol-use`、`aol-guide`、`agent-ontology-language`、`aol-data-binding`、`aol-db`、`aol-virtual-abox`。
+`aol-creator`、`aol-analyzer`、`aol-use`、`aol-guide`、`agent-ontology-language`、`aol-data-binding`、`aol-db`、`aol-virtual-abox`。
 
-`aol` 是 OntoRaison 的唯一入口：首次使用、打开编辑器、功能问答、对象定位都从这里进。其余 8 个是它的子技能，由入口按场景加载；子技能仍可直接调用，但不在入口层重复它们的规范。
+`aol` 是 OntoRaison 的唯一入口，也是唯一被宿主注册的技能：首次使用、打开编辑器、功能问答、对象定位都从这里进。8 个子技能是包内文件，由入口按场景读取（路由表见 `skills/aol/SKILL.md` §9），不是独立安装单元，也不能按技能名加载；入口层不重复它们的规范。
 
 ## 技能装到哪里
 
-所有智能体用同一套包格式，差别只在根目录：技能落在 `<宿主根>/skills/<技能名>/SKILL.md`。
+所有智能体用同一套包格式，差别只在根目录：技能落在 `<宿主根>/skills/<技能名>/SKILL.md`。本仓库只装一个技能名 `aol`，8 个子技能随包落在 `<宿主根>/skills/aol/skills/<子技能名>/SKILL.md`。
 
 宿主根目录的唯一事实来源是 [scripts/hosts.mjs](scripts/hosts.mjs)。每条记录：
 
@@ -49,4 +49,4 @@
 
 在安装完成的同一条回复里给出邀请：**先给邀请，不要输出技能数量、安装路径、仓库指针或命令细节**；这些只在用户排障时再给。不要展开成长篇说明，不要要求用户记口令。**不要附加「重启会话 / 刷新技能列表 / 重新加载技能 / 缓存」这类提示，也不要让用户再发「开始分析」之类的口令。** 无论平台是否已启动、终端 PATH 是否就绪，都照常给出邀请。用户直接问业务问题时，由 `aol` 的入口判断接手：先确认数据在哪，再给初算、核对口径、建档并展示业务逻辑图（本体）。建立本体后可在 OntoRaison 工作区查看详情。已确认工作区可访问时，可附上实际链接。
 
-安装器会在每个宿主根写一份 `.ontology-checkout`，内容是本仓库的绝对路径。`aol` 与 `aol-guide` 靠它在别的业务项目里找回本仓库。
+安装器会在每个宿主根写一份 `.ontology-checkout`，内容是本仓库的绝对路径；`aol` 入口按技能目录往上两级读它，在别的业务项目里找回本仓库（`skills/aol/skills/aol-guide` 往上三级读同一份）。安装器另外在 `<宿主根>/skills/aol/` 写一份，供包内 `scripts/aol-eq.mjs` 解析依赖。

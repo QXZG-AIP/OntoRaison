@@ -19,9 +19,9 @@
 | 3 打开平台界面 | 浏览器 | `http://localhost:3091` |
 | 4 确认数据源 | 平台「数据源」页 | 已由 `up.sh` 登记，确认连接正常 |
 | 5 先问一次（还没有本体） | 智能体对话 | 记下「无本体」时它靠猜口径给出的答案，第 10 节「为什么本体让答案可复现」用来对比 |
-| 6 建本体 | 智能体对话 | 交给 `aol-creator`，逐步确认 |
+| 6 建本体 | 智能体对话 | 交给 `aol`（按 §9 读 `skills/aol-creator/SKILL.md`），逐步确认 |
 | 7 校验与发布 | 平台界面 / 终端 | 校验 → 发布 |
-| 8 做分析 | 智能体对话 | 交给 `aol-analyzer` |
+| 8 做分析 | 智能体对话 | 交给 `aol`（按 §9 读 `skills/aol-analyzer/SKILL.md`） |
 
 ---
 
@@ -213,7 +213,7 @@ aol-db query "<SQL>" --connection ecom-channel-review
 
 跟着向导时，初算出来后回复【对照实际业务口径】。向导会读业务简报和能力问题，检查练习库结构，生成并校验本体与数据绑定。向导先介绍已建好的本体，并给出工作区的「查看本体」链接，再逐项对照实际业务口径和它最初的推测。回复【按照本体规则重算】，向导会根据本体中定义的业务关系重跑同一组问题，逐题对照两次结果和差异来源。
 
-想自己审阅建模过程时，可以请 `aol-creator` 用 `brief.md`、`scenarios.md` 和数据源 `ecom-channel-review` 来建本体。这个流程会逐步确认草稿，并交付 `.aol.yaml` 和 `.aol.binding.yaml` 文件。
+想自己审阅建模过程时，可以请 `aol`（按 §9 读 `skills/aol-creator/SKILL.md`）用 `brief.md`、`scenarios.md` 和数据源 `ecom-channel-review` 来建本体。这个流程会逐步确认草稿，并交付 `.aol.yaml` 和 `.aol.binding.yaml` 文件。
 
 ---
 
@@ -465,7 +465,7 @@ aol-validate ontologies/<name>.sqlite.aol.binding.yaml
 
 ## 9. 用本体做分析（智能体对话）
 
-跟着向导时，按公司规则重算后会看到逐题对照。手动走查时，把本体路径、绑定路径和下面的问题交给 `aol-analyzer`：
+跟着向导时，按公司规则重算后会看到逐题对照。手动走查时，把本体路径、绑定路径和下面的问题交给 `aol`（按 §9 读 `skills/aol-analyzer/SKILL.md`）：
 
 ```text
 复盘月哪个渠道没有完成销售目标？原因是什么？
