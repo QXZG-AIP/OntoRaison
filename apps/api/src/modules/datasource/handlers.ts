@@ -170,7 +170,9 @@ export function createDatasourceHandlers(): DatasourceHandlers {
     try {
       const body = (req.body ?? {}) as QueryRequest;
       const result = await executeDatasourceQuery(String(req.params.id), {
+        language: body.language,
         sql: body.sql,
+        document: body.document,
         limit: body.limit,
         timeoutSeconds: body.timeoutSeconds,
         namespace: typeof body.schema === 'string' ? body.schema.trim() || undefined : undefined,

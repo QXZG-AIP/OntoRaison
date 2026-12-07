@@ -43,7 +43,7 @@ export function sqlFamilyOf(dbtype: DatasourceType): SqlFamily {
   const family = FAMILY_BY_TYPE[dbtype];
   if (!family) {
     throw new DatasourceError(
-      `Datasource type '${dbtype}' is not supported by aol-db.`,
+      `Datasource type '${dbtype}' does not support SQL queries.`,
       400,
       'DATASOURCE_DBTYPE_UNSUPPORTED',
     );

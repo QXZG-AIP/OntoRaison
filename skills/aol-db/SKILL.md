@@ -64,6 +64,9 @@ aol-db tables --connection practice_clickhouse
 aol-db views --connection practice_clickhouse
 aol-db schema demo.cycle_statistics --connection practice_clickhouse
 aol-db query "SELECT 1 AS x" --connection practice_clickhouse
+aol-db query --language mongodb \
+  --document '{"collection":"orders","filter":{"status":"paid"},"limit":10}' \
+  --connection practice_mongo
 aol-db test --connection practice_clickhouse
 ```
 
@@ -86,7 +89,7 @@ aol-db test --connection practice_clickhouse
 | `sqlserver` | 已实现；未对真实实例实测 |
 | `doris` / `hive` | 走 MySQL 协议，没有单独验证 |
 | `oracle` | `DATASOURCE_DBTYPE_UNSUPPORTED`，退出 1 |
-| `mongodb` | 元数据支持（`test` / `tables` / `views` / `schema`）；`query` 返回 `DATASOURCE_DBTYPE_UNSUPPORTED` |
+| `mongodb` | 元数据支持（`test` / `tables` / `views` / `schema`）+ 只读文档查询（`query --language mongodb --document`） |
 
 `sqlserver` 的元数据 SQL 和行数包装只有单测。`doris` / `hive` 同理，按 MySQL 协议发语句但没有实例验证。
 
@@ -223,7 +226,15 @@ API 能连上，但请求超过了本地 HTTP 超时（`AOL_DB_TIMEOUT_SECONDS`�
 
 ### `DATASOURCE_DBTYPE_UNSUPPORTED`
 
-`oracle` 在连库之前就拒绝。`mongodb` 的元数据命令可用，但 `query` 返回这条错误；`doris` / `hive` 走 MySQL 路径，不是这条错误。
+`oracle` 在连库之前就拒绝。`mongodb` 支持元数据和文档查询；对 MongoDB 传 SQL `language`、或对 SQL 数据源传 `language=mongodb`，返回 `QUERY_LANGUAGE_MISMATCH`。`doris` / `hive` 走 MySQL 路径，不是这条错误。
+
+### `QUERY_LANGUAGE_MISMATCH`
+
+MongoDB 数据源必须使用 `--language mongodb --document <json>`；SQL 数据源使用默认 `--language sql` + SQL 位置参数。两者不能混用。
+
+### `READ_ONLY_VIOLATION`（MongoDB）
+
+MongoDB 文档查询拒绝 `$out`、`$merge`、`$where`、`$function`、`$accumulator`，包括嵌套在 `$facet` / `$lookup` 子管道里的情况。其余管道阶段放行；真正的写边界仍是只读 MongoDB 账号。
 
 ### 查询被拒绝（read-only）
 

@@ -1,4 +1,4 @@
-import { checkReadonlySql } from '@ontology/shared';
+import { checkReadonlySql, type MongoDocumentQuery } from '@ontology/shared';
 import { StorageNotInitializedError } from '../../storage/errors.js';
 import { getStore } from '../../storage/index.js';
 import type { DatasourceRecord, Storage } from '../../storage/ports.js';
@@ -10,7 +10,11 @@ import {
   isPasswordUnchanged,
   redactSecrets,
 } from './crypto.js';
-import { resolveMongoConnection } from './mongodb.js';
+import {
+  assertMongoDocumentQuery,
+  executeMongoQuery,
+  resolveMongoConnection,
+} from './mongodb.js';
 import { resolveSqliteDatasourcePath } from './sqlite.js';
 import { parseQualifiedName } from './dialects.js';
 import {
@@ -33,6 +37,7 @@ import {
   type DatasourcePublic,
   type DatasourceType,
   type DecryptedConnectionConfig,
+  type QueryLanguage,
   type TestConnectionResult,
 } from './types.js';
 
@@ -729,18 +734,76 @@ export async function readDatasourceColumns(
 }
 
 /**
- * Executes one read-only statement. A rejected write never opens a target
- * database connection; MongoDB is rejected before SQL parsing.
+ * Executes one read-only query. The target datasource is loaded to resolve its
+ * query language; SQL writes are still rejected before any target connection.
  */
 export async function executeDatasourceQuery(
   id: string,
   input: {
+    language?: QueryLanguage;
     sql?: string;
+    document?: MongoDocumentQuery;
     limit?: number;
     timeoutSeconds?: number;
     namespace?: string;
   },
 ): Promise<QueryResultSet> {
+  const record = await requireStore().datasources.findById(id);
+  if (!record) {
+    throw new DatasourceError('Datasource not found.', 404, 'NOT_FOUND');
+  }
+
+  const language = input.language ?? 'sql';
+  if (language !== 'sql' && language !== 'mongodb') {
+    throw new DatasourceError('language must be "sql" or "mongodb".', 400, 'INVALID_INPUT');
+  }
+  if (record.dbtype === 'oracle') {
+    throw new DatasourceError(
+      "Datasource type 'oracle' does not support queries.",
+      400,
+      'DATASOURCE_DBTYPE_UNSUPPORTED',
+    );
+  }
+
+  const limit = clampQueryLimit(input.limit);
+  const timeoutMs = clampQueryTimeoutSeconds(input.timeoutSeconds) * 1000;
+
+  if (record.dbtype === 'mongodb') {
+    if (language !== 'mongodb') {
+      throw new DatasourceError(
+        'MongoDB datasource requires language "mongodb" and a document query.',
+        400,
+        'QUERY_LANGUAGE_MISMATCH',
+      );
+    }
+    if (input.sql !== undefined) {
+      throw new DatasourceError(
+        'sql is not allowed when language is "mongodb".',
+        400,
+        'INVALID_INPUT',
+      );
+    }
+    const document = input.document;
+    assertMongoDocumentQuery(document);
+    return runProbe(id, (config) =>
+      executeMongoQuery(config, document, { limit, timeoutMs }),
+    );
+  }
+
+  if (language !== 'sql') {
+    throw new DatasourceError(
+      'SQL datasource requires language "sql".',
+      400,
+      'QUERY_LANGUAGE_MISMATCH',
+    );
+  }
+  if (input.document !== undefined) {
+    throw new DatasourceError(
+      'document is only supported when language is "mongodb".',
+      400,
+      'INVALID_INPUT',
+    );
+  }
   if (typeof input.sql !== 'string') {
     throw new DatasourceError('SQL must be a string.', 400, 'INVALID_INPUT');
   }
@@ -748,23 +811,10 @@ export async function executeDatasourceQuery(
   if (sql === '') {
     throw new DatasourceError('SQL is required.', 400, 'INVALID_INPUT');
   }
-  const record = await requireStore().datasources.findById(id);
-  if (!record) {
-    throw new DatasourceError('Datasource not found.', 404, 'NOT_FOUND');
-  }
-  if (record.dbtype === 'mongodb') {
-    throw new DatasourceError(
-      'MongoDB query is not supported yet.',
-      400,
-      'DATASOURCE_DBTYPE_UNSUPPORTED',
-    );
-  }
   const verdict = checkReadonlySql(sql);
   if (!verdict.ok) {
     throw new DatasourceError(verdict.reason, 400, 'READ_ONLY_VIOLATION');
   }
-  const limit = clampQueryLimit(input.limit);
-  const timeoutMs = clampQueryTimeoutSeconds(input.timeoutSeconds) * 1000;
   return runProbe(id, (config) =>
     executeQuery(config, sql, { limit, timeoutMs, namespace: input.namespace }),
   );

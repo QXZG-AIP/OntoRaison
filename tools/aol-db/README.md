@@ -38,6 +38,9 @@ aol-db tables --connection practice_clickhouse
 aol-db views --connection practice_clickhouse
 aol-db schema demo.cycle_statistics --connection practice_clickhouse
 aol-db query "SELECT 1 AS x" --connection practice_clickhouse
+aol-db query --language mongodb \
+  --document '{"collection":"orders","filter":{"status":"paid"},"limit":10}' \
+  --connection practice_mongo
 aol-db test --connection practice_clickhouse
 ```
 
@@ -52,6 +55,7 @@ aol-db test --connection practice_clickhouse
 | `views` | `--connection <name>`（必填）、`--schema <ns>`、`--json` | 0 / 1 / 2 |
 | `schema <[namespace.]table>` | `--connection <name>`（必填）、`--schema <ns>`、`--json` | 0 / 1 / 2 |
 | `query <sql>` | `--connection <name>`（必填）、`--limit <n>`、`--timeout <seconds>`、`--schema <ns>`、`--format table\|json`（默认 `json`） | 0 / 1 / 2 |
+| `query --language mongodb --document <json>` | `--connection <name>`（必填）、`--limit <n>`、`--timeout <seconds>`、`--schema <ns>`、`--format table\|json`（默认 `json`） | 0 / 1 / 2 |
 | `mutate <plan.json\|->` | `--connection <name>`（必填）、`--timeout <seconds>`、`--apply` 和 `--expect-preview <token>`（提交时成对传入） | 0 / 1 / 2 |
 | `test` | `--connection <name>`（必填） | 0 / 1 / 2（探活失败退出 1） |
 | `config set <name>` | `--dbtype <type>`（必填）；`--host --port --database --user` 四个一起给；`--password <p>` 或 `--password-stdin` 二选一；`--description <text>` | 0 / 1 / 2 |
@@ -123,6 +127,8 @@ aol-db mutate plan.json --connection demo --apply --expect-preview <token>
 
 **这条规则只挡关键字，不挡函数调用。** `SELECT pg_terminate_backend(pid) FROM pg_stat_activity`、`SELECT pg_read_file('/etc/passwd')` 都能通过。注册的数据源必须使用只读权限的账号，并收回文件 / `PROGRAM` 类权限；这道门禁是防误写的保险，不是安全边界。
 
+MongoDB 文档查询走独立规则：拒绝 `$out`、`$merge`、`$where`、`$function`、`$accumulator`（含嵌套子管道），其余管道阶段放行。真正的写边界仍是只读 MongoDB 账号。`--language mongodb` 必须配 `--document <json>`；SQL 数据源不能传 `--language mongodb`，MongoDB 数据源不能传 SQL 位置参数。
+
 ## 支持的 dbtype
 
 MongoDB 的 `/schema` 是 lazy 的：只返回 collection 名，字段用 `schema <collection>` 再取（服务端 `$sample` 最多 100 条文档）。collection 名按原样处理，允许点和 Unicode。
@@ -137,7 +143,7 @@ MongoDB 的 `/schema` 是 lazy 的：只返回 collection 名，字段用 `schem
 | `doris` | 走 MySQL 协议，没有单独验证 |
 | `hive` | 走 MySQL 协议，没有单独验证 |
 | `oracle` | `400 DATASOURCE_DBTYPE_UNSUPPORTED`，退出 1 |
-| `mongodb` | 元数据支持（`test` / `tables` / `views` / `schema`）；`query` 返回 `400 DATASOURCE_DBTYPE_UNSUPPORTED`，退出 1 |
+| `mongodb` | 元数据支持（`test` / `tables` / `views` / `schema`）+ 只读文档查询（`query --language mongodb --document`） |
 
 ## 环境变量
 
@@ -167,7 +173,7 @@ const result = await client.query(source.id, 'SELECT 1 AS x', {
 
 ## 已知限制
 
-- `POST /datasources/:id/query` 和其它数据源端点一样**没有应用层鉴权**。谁能访问 API 端口，谁就能对已登记的数据源跑只读 SQL 并读到结果。部署时要限制网络（私网、网关或 NetworkPolicy）。只读规则挡住的是写语句，不是数据被读走。
+- `POST /datasources/:id/query` 和其它数据源端点一样**没有应用层鉴权**。谁能访问 API 端口，谁就能对已登记的数据源跑只读 SQL 或 MongoDB 文档查询并读到结果。部署时要限制网络（私网、网关或 NetworkPolicy）。只读规则挡住的是写语句，不是数据被读走。
 - `mysql`、`postgresql` 的元数据 SQL 和外层行数限制已对真实实例验证；`sqlserver` 只有单测。
 - SQL Server 忽略 `--schema`。
 - `query` 为了套上行数上限会包一层外查询，内层 `ORDER BY` 只是尽力保留。

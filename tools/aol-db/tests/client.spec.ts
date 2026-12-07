@@ -153,6 +153,37 @@ describe('client requests', () => {
     });
   });
 
+  it('POST queryDocument sends language mongodb and the document payload', async () => {
+    const { fetchImpl, calls } = recorder([
+      {
+        body: {
+          columns: [{ name: '_id', type: 'string' }],
+          rows: [{ _id: 'a' }],
+          rowCount: 1,
+          truncated: false,
+        },
+      },
+    ]);
+    const client = createClient(config, fetchImpl);
+
+    const result = await client.queryDocument(
+      'ds',
+      { collection: 'orders', filter: { status: 'paid' } },
+      { limit: 10, timeoutSeconds: 5, schema: 'app' },
+    );
+
+    expect(result.rowCount).toBe(1);
+    expect(calls[0].url).toBe('http://api:3088/api/datasources/ds/query');
+    expect(calls[0].init?.method).toBe('POST');
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({
+      language: 'mongodb',
+      document: { collection: 'orders', filter: { status: 'paid' } },
+      limit: 10,
+      timeoutSeconds: 5,
+      schema: 'app',
+    });
+  });
+
   it('test(id) sends exactly the stored-datasource body', async () => {
     const { fetchImpl, calls } = recorder([
       { body: { ok: true, message: 'ok', latencyMs: 3 } },

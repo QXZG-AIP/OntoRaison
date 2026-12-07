@@ -2,7 +2,7 @@ import { MongoClient, ObjectId } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { dropMongoDatabase, mongoSuiteUri } from '../../storage/mongoSuite.testutil.js';
 import { listDatabaseSchema } from './drivers.js';
-import { mongoColumns, mongoListObjects, mongoTest } from './mongodb.js';
+import { executeMongoQuery, mongoColumns, mongoListObjects, mongoTest } from './mongodb.js';
 import type { DecryptedConnectionConfig } from './types.js';
 
 const rawUri = process.env.MONGO_TEST_URI?.trim() ?? '';
@@ -55,6 +55,26 @@ const config: DecryptedConnectionConfig = {
       name: 'orders',
       columns: [],
     });
+  });
+
+  it('runs read-only find and aggregate queries', async () => {
+    const found = await executeMongoQuery(
+      config,
+      { collection: 'orders', filter: { name: 'a' } },
+      { limit: 10, timeoutMs: 5000 },
+    );
+    expect(found.rowCount).toBe(1);
+    expect(found.rows[0]?._id).toEqual(expect.any(String));
+
+    const aggregated = await executeMongoQuery(
+      config,
+      {
+        collection: 'orders',
+        pipeline: [{ $match: { name: 'a' } }, { $project: { _id: 0, amount: 1 } }],
+      },
+      { limit: 10, timeoutMs: 5000 },
+    );
+    expect(aggregated.columns.map((column) => column.name)).toEqual(['amount']);
   });
 
   it('infers fields and handles empty and dotted collections', async () => {

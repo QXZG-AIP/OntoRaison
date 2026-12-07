@@ -153,6 +153,32 @@ describe('query handler', () => {
     });
   });
 
+  it('forwards language and document for MongoDB queries', async () => {
+    vi.mocked(service.executeDatasourceQuery).mockResolvedValue({
+      columns: [{ name: '_id', type: 'string' }],
+      rows: [{ _id: 'a' }],
+      rowCount: 1,
+      truncated: false,
+    });
+    const res = fakeResponse();
+    const document = { collection: 'orders', filter: { active: true } };
+
+    await handlers.query(
+      request({ id: 'ds-1' }, {}, { language: 'mongodb', document, limit: 10 }),
+      res,
+    );
+
+    expect(service.executeDatasourceQuery).toHaveBeenCalledWith('ds-1', {
+      language: 'mongodb',
+      sql: undefined,
+      document,
+      limit: 10,
+      timeoutSeconds: undefined,
+      namespace: undefined,
+    });
+    expect(res.statusCode).toBe(200);
+  });
+
   it('maps a read-only rejection to 400', async () => {
     vi.mocked(service.executeDatasourceQuery).mockRejectedValue(
       new DatasourceError('DELETE is not allowed in a read-only query', 400, 'READ_ONLY_VIOLATION'),

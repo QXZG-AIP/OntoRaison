@@ -1,6 +1,12 @@
 import { Binary, Decimal128, Long, ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mongoColumns, mongoListObjects, mongoTest, resolveMongoConnection } from './mongodb.js';
+import {
+  executeMongoQuery,
+  mongoColumns,
+  mongoListObjects,
+  mongoTest,
+  resolveMongoConnection,
+} from './mongodb.js';
 import type { DecryptedConnectionConfig } from './types.js';
 
 const mongoMock = vi.hoisted(() => ({
@@ -288,6 +294,214 @@ describe('mongoColumns', () => {
   it('closes the client after describing', async () => {
     aggregate.mockReturnValue({ toArray: async () => [] });
     await mongoColumns(config({ uri: 'mongodb://db:27017/app' }), 'orders');
+    expect(mongoMock.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('executeMongoQuery', () => {
+  const find = vi.fn();
+  const aggregate = vi.fn();
+  const collection = vi.fn(() => ({ find, aggregate }));
+
+  beforeEach(() => {
+    mongoMock.connect.mockClear();
+    mongoMock.close.mockClear();
+    mongoMock.db.mockReset();
+    mongoMock.db.mockReturnValue({ collection });
+    find.mockReset();
+    aggregate.mockReset();
+    collection.mockClear();
+  });
+
+  it('runs a find query with projection, sort, row cap, and timeout', async () => {
+    find.mockReturnValue({
+      toArray: async () => [
+        { _id: new ObjectId(), name: 'a', at: new Date('2026-01-01T00:00:00.000Z') },
+        { _id: new ObjectId(), name: 'b' },
+      ],
+    });
+
+    const result = await executeMongoQuery(
+      config({ uri: 'mongodb://db:27017/app' }),
+      { collection: 'orders', filter: { active: true }, projection: { name: 1 }, sort: { _id: -1 }, limit: 1 },
+      { limit: 1, timeoutMs: 5000 },
+    );
+
+    expect(find).toHaveBeenCalledWith(
+      { active: true },
+      expect.objectContaining({
+        projection: { name: 1 },
+        sort: { _id: -1 },
+        limit: 2,
+        maxTimeMS: 5000,
+      }),
+    );
+    expect(result.rows).toHaveLength(1);
+    expect(result.truncated).toBe(true);
+    expect(result.columns.map((column) => column.name)).toEqual(
+      expect.arrayContaining(['_id', 'name', 'at']),
+    );
+    expect(typeof result.rows[0]?._id).toBe('string');
+    expect(result.rows[0]?.at).toBe('2026-01-01T00:00:00.000Z');
+    expect(mongoMock.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs an aggregate pipeline and appends a row cap', async () => {
+    aggregate.mockReturnValue({
+      toArray: async () => [{ _id: 'a', count: 1 }, { _id: 'b', count: 2 }],
+    });
+
+    const result = await executeMongoQuery(
+      config({ uri: 'mongodb://db:27017/app' }),
+      { collection: 'orders', pipeline: [{ $match: { active: true } }] },
+      { limit: 1, timeoutMs: 5000 },
+    );
+
+    expect(aggregate).toHaveBeenCalledWith(
+      [{ $match: { active: true } }, { $limit: 2 }],
+      { maxTimeMS: 5000 },
+    );
+    expect(result.rows).toHaveLength(1);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('tightens an existing trailing limit instead of appending another', async () => {
+    aggregate.mockReturnValue({ toArray: async () => [] });
+
+    await executeMongoQuery(
+      config({ uri: 'mongodb://db:27017/app' }),
+      { collection: 'orders', pipeline: [{ $match: { active: true } }, { $limit: 100 }] },
+      { limit: 1, timeoutMs: 5000 },
+    );
+
+    expect(aggregate).toHaveBeenCalledWith(
+      [{ $match: { active: true } }, { $limit: 2 }],
+      { maxTimeMS: 5000 },
+    );
+  });
+
+  it.each([
+    ['$out', { pipeline: [{ $out: 'copy' }] }],
+    ['$merge', { pipeline: [{ $merge: { into: 'copy' } }] }],
+    ['$where', { filter: { $where: 'return true' } }],
+    ['$function', { pipeline: [{ $addFields: { x: { $function: { body: 'return 1', args: [], lang: 'js' } } } }] }],
+    ['$accumulator', { pipeline: [{ $group: { _id: null, x: { $accumulator: {} } } }] }],
+  ])('rejects the read-only policy violation %s before connecting', async (_name, document) => {
+    await expect(
+      executeMongoQuery(
+        config({ uri: 'mongodb://db:27017/app' }),
+        { collection: 'orders', ...document } as never,
+        { limit: 10, timeoutMs: 5000 },
+      ),
+    ).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION', status: 400 });
+    expect(mongoMock.connect).not.toHaveBeenCalled();
+  });
+
+  it('validates the document shape', async () => {
+    await expect(
+      executeMongoQuery(
+        config({ uri: 'mongodb://db:27017/app' }),
+        { collection: '' },
+        { limit: 10, timeoutMs: 5000 },
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', status: 400 });
+
+    await expect(
+      executeMongoQuery(
+        config({ uri: 'mongodb://db:27017/app' }),
+        { collection: 'orders', pipeline: [{ $match: {} }], filter: { a: 1 } },
+        { limit: 10, timeoutMs: 5000 },
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', status: 400 });
+
+    await expect(
+      executeMongoQuery(
+        config({ uri: 'mongodb://db:27017/app' }),
+        { collection: 'orders', limit: 0 },
+        { limit: 10, timeoutMs: 5000 },
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', status: 400 });
+  });
+
+  it('uses the smaller of the request and document limits', async () => {
+    find.mockReturnValue({ toArray: async () => [{ _id: new ObjectId() }, { _id: new ObjectId() }, { _id: new ObjectId() }] });
+
+    await executeMongoQuery(
+      config({ uri: 'mongodb://db:27017/app' }),
+      { collection: 'orders', limit: 2 },
+      { limit: 10, timeoutMs: 5000 },
+    );
+
+    expect(find).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ limit: 3 }),
+    );
+  });
+
+  it('keeps concurrent document queries independent', async () => {
+    find.mockReturnValue({ toArray: async () => [{ _id: new ObjectId(), value: 1 }] });
+
+    const [left, right] = await Promise.all([
+      executeMongoQuery(
+        config({ uri: 'mongodb://db:27017/app' }),
+        { collection: 'left' },
+        { limit: 10, timeoutMs: 5000 },
+      ),
+      executeMongoQuery(
+        config({ uri: 'mongodb://db:27017/app' }),
+        { collection: 'right' },
+        { limit: 10, timeoutMs: 5000 },
+      ),
+    ]);
+
+    expect(left.rowCount).toBe(1);
+    expect(right.rowCount).toBe(1);
+    expect(find).toHaveBeenCalledTimes(2);
+    expect(collection.mock.calls.map(([name]) => name)).toEqual(['left', 'right']);
+  });
+
+  it('normalizes BSON values and non-finite numbers', async () => {
+    find.mockReturnValue({
+      toArray: async () => [{
+        _id: new ObjectId(),
+        decimal: new Decimal128('1.5'),
+        binary: new Binary(Buffer.from('x')),
+        long: Long.fromString('9007199254740993'),
+        when: new Date('2026-01-01T00:00:00.000Z'),
+        nan: Number.NaN,
+        inf: Number.POSITIVE_INFINITY,
+      }],
+    });
+
+    const result = await executeMongoQuery(
+      config({ uri: 'mongodb://db:27017/app' }),
+      { collection: 'orders' },
+      { limit: 10, timeoutMs: 5000 },
+    );
+
+    expect(result.rows[0]).toMatchObject({
+      decimal: '1.5',
+      binary: Buffer.from('x').toString('base64'),
+      long: '9007199254740993',
+      when: '2026-01-01T00:00:00.000Z',
+      nan: 'NaN',
+      inf: 'Infinity',
+    });
+  });
+
+  it('wraps driver failures as a redacted driver error', async () => {
+    find.mockImplementation(() => {
+      throw new Error('not authorized mongodb://u:secret@db/app');
+    });
+
+    const error = await executeMongoQuery(
+      config({ uri: 'mongodb://u:secret@db/app' }),
+      { collection: 'orders' },
+      { limit: 10, timeoutMs: 5000 },
+    ).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ code: 'DRIVER_ERROR', status: 502 });
+    expect((error as Error).message).not.toContain('secret');
     expect(mongoMock.close).toHaveBeenCalledTimes(1);
   });
 });
