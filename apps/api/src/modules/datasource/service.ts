@@ -100,7 +100,10 @@ function withDatasourceIdLock<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-function validateInput(input: DatasourceInput, { requirePassword }: { requirePassword: boolean }) {
+function validateInput(
+  input: DatasourceInput,
+  { requirePassword, hasStoredUri = false }: { requirePassword: boolean; hasStoredUri?: boolean },
+) {
   if (!input.name?.trim()) {
     throw new DatasourceError('Name is required.', 400, 'INVALID_INPUT');
   }
@@ -132,6 +135,9 @@ function validateInput(input: DatasourceInput, { requirePassword }: { requirePas
         { type: 'mongodb', host: '', port: 0, dbname: '', username: '', password: '', uri: connection.uri.trim() },
         5000,
       );
+      return;
+    }
+    if (hasStoredUri && !connection.host?.trim() && !connection.database?.trim()) {
       return;
     }
     if (!connection.host?.trim()) {
@@ -290,6 +296,15 @@ async function buildStoredConnection(
         tls: resolved.options.tls ?? connection.tls,
       };
     }
+    if (existing?.uri && !connection.host?.trim() && !connection.database?.trim()) {
+      return {
+        uri: reuseStoredCredential(existing.uri, 'connection.uri'),
+        database: existing.database,
+        authSource: existing.authSource,
+        replicaSet: connection.replicaSet?.trim() || existing.replicaSet,
+        tls: connection.tls ?? existing.tls,
+      };
+    }
 
     const password = isPasswordUnchanged(connection.password)
       ? reuseStoredCredential(existing?.password, 'connection.password')
@@ -361,12 +376,15 @@ export async function updateDatasource(
   id: string,
   input: DatasourceInput,
 ): Promise<DatasourcePublic> {
-  validateInput(input, { requirePassword: false });
   const store = requireStore().datasources;
   const existing = await store.findById(id);
   if (!existing) {
     throw new DatasourceError('Datasource not found.', 404, 'NOT_FOUND');
   }
+  validateInput(input, {
+    requirePassword: false,
+    hasStoredUri: Boolean(existing.connection.uri),
+  });
 
   if (existing.dbtype === 'sqlite' && input.dbtype !== 'sqlite') {
     validateInput(input, { requirePassword: true });

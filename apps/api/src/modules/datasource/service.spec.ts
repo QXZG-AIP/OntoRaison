@@ -390,6 +390,26 @@ describe('datasource service credential encryption', () => {
       expect(pub.connection.database).toBe('app');
     });
 
+    it('keeps a stored MongoDB URI when an update omits it', async () => {
+      const created = await createDatasource({
+        name: 'mongo-keep',
+        dbtype: 'mongodb',
+        connection: { uri: 'mongodb://alice:secret@db:27017/app' },
+      });
+      const before = await storedConnection(created.id);
+
+      const updated = await updateDatasource(created.id, {
+        name: 'mongo-keep',
+        dbtype: 'mongodb',
+        connection: {},
+      });
+      const after = await storedConnection(created.id);
+
+      expect(after.uri).toBe(before.uri);
+      expect(after.database).toBe('app');
+      expect(updated.connection.uri).toBe(PASSWORD_MASK);
+    });
+
     it('bypasses SQL name parsing for MongoDB columns', async () => {
       const created = await createDatasource({
         name: 'mongo-columns',
