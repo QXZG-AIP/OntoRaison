@@ -2143,10 +2143,18 @@ export default function OntologyWorkspace({
       }
       return false;
     }
-    if (pendingBindingCleanup && !cleanupConfirmed) {
+    // Judge the bindings against the content that is actually being saved. The
+    // inspector persists a source this render has not seen yet (the draft model is
+    // still the previous one), so `pendingBindingCleanup` would miss what the pending
+    // edit orphans: the first save reached the API with a dangling binding and only
+    // the retry got the cleanup prompt.
+    const cleanup = activeBindingModel
+      ? orphanedOntologyBindings(activeBindingModel, parseOntology(sourceToSave))
+      : null;
+    if (cleanup && !cleanupConfirmed) {
       const names = [
-        ...pendingBindingCleanup.classBindings.map((name) => `classBindings.${name}`),
-        ...pendingBindingCleanup.relationshipBindings.map((name) => `relationshipBindings.${name}`),
+        ...cleanup.classBindings.map((name) => `classBindings.${name}`),
+        ...cleanup.relationshipBindings.map((name) => `relationshipBindings.${name}`),
       ];
       setConfirmState({
         title: localize('com_ui_ontology_binding_cleanup_title'),
@@ -2178,8 +2186,8 @@ export default function OntologyWorkspace({
         : formatOntologyYaml(sourceToSave);
       const finalVersion = parseOntology(content).metadata.version;
       const editor = bindingEditor?.ontologyId === selectedId ? bindingEditor : null;
-      let bindingContent = pendingBindingCleanup
-        ? editOntologyBindings(activeBindingContent, pendingBindingCleanup)
+      let bindingContent = cleanup
+        ? editOntologyBindings(activeBindingContent, cleanup)
         : activeBindingContent;
       if (bindingContent) {
         bindingContent = setBindingOntologyVersion(bindingContent, finalVersion);
@@ -2280,7 +2288,6 @@ export default function OntologyWorkspace({
     draft,
     localize,
     model,
-    pendingBindingCleanup,
     products,
     queryClient,
     rememberWorkingCopy,
