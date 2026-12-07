@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mongoTest, resolveMongoConnection } from './mongodb.js';
+import { mongoListObjects, mongoTest, resolveMongoConnection } from './mongodb.js';
 import type { DecryptedConnectionConfig } from './types.js';
 
 const mongoMock = vi.hoisted(() => ({
@@ -103,6 +103,59 @@ describe('mongoTest', () => {
     const result = await mongoTest(config({ uri: 'mongodb://alice:secret@db:27017/app' }), 5000);
     expect(result.ok).toBe(false);
     expect(result.message).not.toContain('secret');
+    expect(mongoMock.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('mongoListObjects', () => {
+  const listCollections = vi.fn();
+
+  beforeEach(() => {
+    mongoMock.connect.mockClear();
+    mongoMock.close.mockClear();
+    mongoMock.db.mockReset();
+    mongoMock.db.mockReturnValue({ listCollections });
+    listCollections.mockReset();
+  });
+
+  it('returns only collections with the database namespace', async () => {
+    listCollections.mockReturnValue({
+      toArray: async () => [
+        { name: 'orders', type: 'collection' },
+        { name: 'order_view', type: 'view' },
+        { name: 'events.2026', type: 'collection' },
+      ],
+    });
+
+    await expect(mongoListObjects(config({ uri: 'mongodb://db:27017/app' }), 'collection'))
+      .resolves.toEqual([
+        { namespace: 'app', name: 'orders' },
+        { namespace: 'app', name: 'events.2026' },
+      ]);
+    expect(listCollections).toHaveBeenCalledWith({}, { nameOnly: false });
+  });
+
+  it('returns only views', async () => {
+    listCollections.mockReturnValue({
+      toArray: async () => [
+        { name: 'orders', type: 'collection' },
+        { name: 'order_view', type: 'view' },
+      ],
+    });
+
+    await expect(mongoListObjects(config({ uri: 'mongodb://db:27017/app' }), 'view'))
+      .resolves.toEqual([{ namespace: 'app', name: 'order_view' }]);
+  });
+
+  it('returns an empty list for an empty database', async () => {
+    listCollections.mockReturnValue({ toArray: async () => [] });
+    await expect(mongoListObjects(config({ uri: 'mongodb://db:27017/app' }), 'collection'))
+      .resolves.toEqual([]);
+  });
+
+  it('closes the client after listing', async () => {
+    listCollections.mockReturnValue({ toArray: async () => [] });
+    await mongoListObjects(config({ uri: 'mongodb://db:27017/app' }), 'collection');
     expect(mongoMock.close).toHaveBeenCalledTimes(1);
   });
 });

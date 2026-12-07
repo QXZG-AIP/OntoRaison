@@ -1,5 +1,5 @@
 import { sqliteColumns, sqliteObjects, sqliteQuery, sqliteSchema, sqliteTest } from './sqlite.js';
-import { mongoTest } from './mongodb.js';
+import { mongoListObjects, mongoTest } from './mongodb.js';
 import { redactSecrets } from './crypto.js';
 import {
   assertSafeIdentifier,
@@ -455,6 +455,9 @@ export async function listTables(
   opts: ProbeOptions = {},
 ): Promise<DbObjectName[]> {
   if (cfg.type === 'sqlite') return sqliteObjects(cfg.dbname, 'table', opts.namespace);
+  if (cfg.type === 'mongodb') {
+    return mongoListObjects(cfg, 'collection', { timeoutMs: probeTimeout(opts) });
+  }
   const family = sqlFamilyOf(cfg.type);
   const timeoutMs = probeTimeout(opts);
   const namespace = opts.namespace ?? defaultNamespace(family, cfg);
@@ -512,6 +515,9 @@ export async function listViews(
   opts: ProbeOptions = {},
 ): Promise<DbObjectName[]> {
   if (cfg.type === 'sqlite') return sqliteObjects(cfg.dbname, 'view', opts.namespace);
+  if (cfg.type === 'mongodb') {
+    return mongoListObjects(cfg, 'view', { timeoutMs: probeTimeout(opts) });
+  }
   const family = sqlFamilyOf(cfg.type);
   const timeoutMs = probeTimeout(opts);
   const namespace = opts.namespace ?? defaultNamespace(family, cfg);
