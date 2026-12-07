@@ -125,7 +125,7 @@ For a hands-on session, start with the [case brief](examples/ecom-channel-review
 
 On Windows and macOS, the OntoRaison installer imports Raison into OpenPets and opens a draggable, transparent face display. It reuses an existing OpenPets installation. Use `--no-pet` for a headless or skills-only installation.
 
-While online and idle, the face alternates between its eyes for five seconds and “同步器就绪” (ready) for two seconds. During ontology use, it displays selected terms with recent context. A named arrow connects the endpoints of a declared relationship. After the sequence it briefly displays “认知已同步” (synchronized). A disconnected face persists until the service returns. Right-click the face or run `npm run pet:disable` to close it.
+While online and idle, the face alternates between its eyes for five seconds and “同步器就绪” (ready) for two seconds. During ontology use, it displays selected terms with recent context. A named arrow connects the endpoints of a declared relationship. After the sequence it briefly displays “认知已同步” (synchronized). A disconnected face persists until the service returns. Right-click the face and open “尺寸” (Size) to choose large, medium, or small. Raison starts at large and remembers your selection. Choose “关闭 Raison” or run `npm run pet:disable` to close it.
 
 ## Why an ontology
 

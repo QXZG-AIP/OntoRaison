@@ -11,16 +11,28 @@ $window.Background = [Windows.Media.Brushes]::Transparent
 $window.Topmost = $true
 $window.ShowInTaskbar = $false
 $window.ShowActivated = $false
-$window.Width = 216
-$window.Height = 136
+$sizes = [ordered]@{ '大' = 1.0; '中' = 0.75; '小' = 0.5 }
+$position = Join-Path $SettingsDir 'position-win.json'
+$point = $null
+if (Test-Path -LiteralPath $position) {
+    try { $point = Get-Content -Raw -LiteralPath $position | ConvertFrom-Json } catch {}
+}
+function Set-FaceSize([string]$name) {
+    $script:sizeName = $name
+    $window.Width = 216 * $sizes[$name]
+    $window.Height = 136 * $sizes[$name]
+}
+if ($point.size -and $sizes.Contains([string]$point.size)) {
+    Set-FaceSize $point.size
+} else {
+    Set-FaceSize '大'
+}
 $window.WindowStartupLocation = 'Manual'
 $area = [Windows.SystemParameters]::WorkArea
 $window.Left = $area.Right - $window.Width - 30
 $window.Top = $area.Bottom - $window.Height - 25
-$position = Join-Path $SettingsDir 'position-win.json'
-if (Test-Path -LiteralPath $position) {
+if ($null -ne $point.x -and $null -ne $point.y) {
     try {
-        $point = Get-Content -Raw -LiteralPath $position | ConvertFrom-Json
         $x = [double]$point.x
         $y = [double]$point.y
         if ($x -ge [Windows.SystemParameters]::VirtualScreenLeft -and $y -ge [Windows.SystemParameters]::VirtualScreenTop -and
@@ -39,11 +51,35 @@ $layers = New-Object Windows.Controls.Grid
 [void]$layers.Children.Add($image)
 [void]$layers.Children.Add($veil)
 $window.Content = $layers
+function Save-Placement {
+    @{x=$window.Left; y=$window.Top; size=$script:sizeName} | ConvertTo-Json | Set-Content -LiteralPath $position -Encoding UTF8
+}
 $image.Add_MouseLeftButtonDown({
     $window.DragMove()
-    @{x=$window.Left; y=$window.Top} | ConvertTo-Json | Set-Content -LiteralPath $position
+    Save-Placement
 })
 $menu = New-Object Windows.Controls.ContextMenu
+$sizeMenu = New-Object Windows.Controls.MenuItem
+$sizeMenu.Header = '尺寸'
+foreach ($name in $sizes.Keys) {
+    $option = New-Object Windows.Controls.MenuItem
+    $option.Header = $name
+    $option.IsCheckable = $true
+    $option.IsChecked = $name -eq $script:sizeName
+    $option.Add_Click({
+        param($sender, $eventArgs)
+        $centerX = $window.Left + $window.Width / 2
+        $centerY = $window.Top + $window.Height / 2
+        Set-FaceSize $sender.Header
+        $window.Left = $centerX - $window.Width / 2
+        $window.Top = $centerY - $window.Height / 2
+        foreach ($choice in $sizeMenu.Items) { $choice.IsChecked = $choice.Header -eq $script:sizeName }
+        Save-Placement
+    })
+    [void]$sizeMenu.Items.Add($option)
+}
+[void]$menu.Items.Add($sizeMenu)
+[void]$menu.Items.Add((New-Object Windows.Controls.Separator))
 $hide = New-Object Windows.Controls.MenuItem
 $hide.Header = '关闭 Raison'
 $hide.Add_Click({ [Console]::WriteLine('dismiss'); $window.Close() })
