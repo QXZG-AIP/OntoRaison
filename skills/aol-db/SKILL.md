@@ -56,7 +56,7 @@ CLI 先读仓库根 `.env`，再决定 API 根地址（空白视为未设置，�
 
 全局选项：`--api-base-url <url>`、`--json`、`--help` / `-h`、`--version`（`aol-db v0.1.0`）。查询还可以加 `--limit`、`--timeout`、`--schema`、`--format table|json`（默认 `json`）。
 
-`config set` 用 `--host --port --database --user` 四个一起给，`--password` / `--password-stdin` 二选一（都给时读 stdin），可选 `--description`。**`--uri` 只对 `mongodb` 生效**；给其它类型传 `--uri` 会直接被 CLI 拒绝：`error: USAGE --uri only applies to mongodb; use --host --port --database --user for <dbtype>`，退出 2，不发请求。
+`config set` 用 `--host --port --database --user` 四个一起给，`--password` / `--password-stdin` 二选一（都给时读 stdin），可选 `--description`。**`--uri` 只对 `mongodb` 生效**；给其它类型传 `--uri` 会直接被 CLI 拒绝：`error: USAGE --uri only applies to mongodb; use --host --port --database --user for <dbtype>`，退出 2，不发请求。MongoDB URI 自带 userinfo（`mongodb://user:pass@…`）时，`--password` 可以省略；URI 不含凭据时仍需要密码或 `--password-stdin`。
 
 ```bash
 aol-db connections
@@ -85,11 +85,14 @@ aol-db test --connection practice_clickhouse
 | `clickhouse` | 已实现（真实实例冒烟跑过） |
 | `sqlserver` | 已实现；未对真实实例实测 |
 | `doris` / `hive` | 走 MySQL 协议，没有单独验证 |
-| `oracle` / `mongodb` | `DATASOURCE_DBTYPE_UNSUPPORTED`，退出 1 |
+| `oracle` | `DATASOURCE_DBTYPE_UNSUPPORTED`，退出 1 |
+| `mongodb` | 元数据支持（`test` / `tables` / `views` / `schema`）；`query` 返回 `DATASOURCE_DBTYPE_UNSUPPORTED` |
 
 `sqlserver` 的元数据 SQL 和行数包装只有单测。`doris` / `hive` 同理，按 MySQL 协议发语句但没有实例验证。
 
-`--schema` 各后端含义不同：MySQL 是 database、ClickHouse 是 database、PostgreSQL 是 schema（会拼进 `options=-c search_path=…`，因此必须是 `[A-Za-z_][A-Za-z0-9_$]*`，否则 `INVALID_INPUT`）。SQLite 使用 `main`，可省略。其他后端不传时用连接默认值。
+MongoDB 的 `/schema` 是 lazy 的：只返回 collection 名，字段要再跑 `aol-db schema <collection>`（服务端 `$sample` 最多 100 条文档）。collection 名按原样处理，允许点和 Unicode。
+
+`--schema` 各后端含义不同：MySQL 是 database、ClickHouse 是 database、PostgreSQL 是 schema（会拼进 `options=-c search_path=…`，因此必须是 `[A-Za-z_][A-Za-z0-9_$]*`，否则 `INVALID_INPUT`）。SQLite 使用 `main`，可省略。MongoDB 的 namespace 固定为连接的 database。其他后端不传时用连接默认值。
 
 ---
 
@@ -220,7 +223,7 @@ API 能连上，但请求超过了本地 HTTP 超时（`AOL_DB_TIMEOUT_SECONDS`�
 
 ### `DATASOURCE_DBTYPE_UNSUPPORTED`
 
-`oracle` 和 `mongodb` 在连库之前就拒绝。`doris` / `hive` 走 MySQL 路径，不是这条错误。
+`oracle` 在连库之前就拒绝。`mongodb` 的元数据命令可用，但 `query` 返回这条错误；`doris` / `hive` 走 MySQL 路径，不是这条错误。
 
 ### 查询被拒绝（read-only）
 

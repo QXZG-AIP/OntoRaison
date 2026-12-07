@@ -67,7 +67,7 @@ aol-db test --connection practice_clickhouse
 
 `config set` 不覆盖已有同名登记：服务端返回 409 时 CLI 打 `error: CONFLICT …` 并退出 1。要改一条现有登记，先 `config delete` 再 `config set`。口令经 `--password` 或 `--password-stdin`（去掉尾部换行）提交；两个都给时用 stdin。平台按现有方式明文保存口令。
 
-`--uri` 只对 `mongodb` 生效。给其它类型传 `--uri` 会被 CLI 直接拒绝：`error: USAGE --uri only applies to mongodb; use --host --port --database --user for <dbtype>`，退出 2，不发请求。
+`--uri` 只对 `mongodb` 生效。给其它类型传 `--uri` 会被 CLI 直接拒绝：`error: USAGE --uri only applies to mongodb; use --host --port --database --user for <dbtype>`，退出 2，不发请求。MongoDB URI 自带 userinfo（`mongodb://user:pass@…`）时，`--password` 可以省略；URI 不含凭据时仍需要密码或 `--password-stdin`。
 
 `--limit` 是正整数，不写则用 `AOL_DB_PAGE_SIZE`（默认 2000）。`--timeout` 是正整数秒，不写则用 `AOL_DB_TIMEOUT_SECONDS`（默认 30）。服务端还会再夹一层：行数 1..5000，超时 1..120 秒。
 
@@ -125,6 +125,8 @@ aol-db mutate plan.json --connection demo --apply --expect-preview <token>
 
 ## 支持的 dbtype
 
+MongoDB 的 `/schema` 是 lazy 的：只返回 collection 名，字段用 `schema <collection>` 再取（服务端 `$sample` 最多 100 条文档）。collection 名按原样处理，允许点和 Unicode。
+
 | dbtype | 行为 |
 |---|---|
 | `mysql` | 已实现，已对真实 MySQL 8.4 实测 |
@@ -135,7 +137,7 @@ aol-db mutate plan.json --connection demo --apply --expect-preview <token>
 | `doris` | 走 MySQL 协议，没有单独验证 |
 | `hive` | 走 MySQL 协议，没有单独验证 |
 | `oracle` | `400 DATASOURCE_DBTYPE_UNSUPPORTED`，退出 1 |
-| `mongodb` | `400 DATASOURCE_DBTYPE_UNSUPPORTED`，退出 1 |
+| `mongodb` | 元数据支持（`test` / `tables` / `views` / `schema`）；`query` 返回 `400 DATASOURCE_DBTYPE_UNSUPPORTED`，退出 1 |
 
 ## 环境变量
 
