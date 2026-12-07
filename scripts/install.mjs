@@ -330,6 +330,7 @@ function prepareRepo(env) {
       `需要 Node >= ${MIN_NODE.join('.')}，当前 ${process.versions.node}`,
     );
   }
+  console.log(`• Node v${process.versions.node} 已就绪（要求 ≥ ${MIN_NODE.join('.')}）`);
   if (env.ONTOLOGY_INSTALL_SKIP_DEPS === '1') {
     const missing = [
       path.join(ROOT, 'tools', 'aol-validator', 'dist', 'bin.js'),
@@ -338,22 +339,30 @@ function prepareRepo(env) {
     if (missing.length > 0) {
       throw new RuntimeError(`缺少构建产物：${missing.join(', ')}`);
     }
+    console.log('• 已验证所需构建产物，跳过依赖安装和构建');
     return;
   }
   if (!fs.existsSync(path.join(ROOT, 'node_modules', '.package-lock.json'))) {
     console.log('• 安装依赖（npm install）…');
     runNpm(['install']);
+  } else {
+    console.log('• npm 依赖已安装，跳过下载');
   }
   if (!fs.existsSync(path.join(ROOT, 'packages', 'shared', 'dist', 'index.js'))) {
     console.log('• 构建 @ontology/shared …');
     runNpm(['run', 'build:shared']);
+  } else {
+    console.log('• @ontology/shared 已构建，复用现有产物');
   }
   console.log('• 构建 @ontology/aol-validator …');
   runNpm(['run', 'build:validator']);
   console.log('• 构建 @ontology/aol-db …');
   runNpm(['run', 'build:aol-db']);
+  console.log('✓ 依赖与构建已就绪');
   if (ensureEnvFile(ROOT)) {
     console.log('• 已根据 .env.example 生成 .env（含随机 DATASOURCE_ENCRYPTION_KEY）');
+  } else {
+    console.log('• 已有 .env，沿用现有配置');
   }
 }
 
@@ -381,15 +390,11 @@ function pathHasBin(dir, env) {
 }
 
 function printPathHint(dir) {
-  if (process.platform === 'win32') {
-    console.log(`! 请将 ${dir} 加入系统用户环境变量 PATH，并重新打开终端`);
-    return;
-  }
   const home = os.homedir();
-  const shown = dir.startsWith(`${home}${path.sep}`) ? `~${dir.slice(home.length)}` : dir;
-  console.log(
-    `! 请将 ${shown} 加入 PATH（例如在 ~/.bashrc 或 ~/.zshrc 中添加 export PATH="${shown}:$PATH"）`,
-  );
+  const shown = process.platform !== 'win32' && dir.startsWith(`${home}${path.sep}`)
+    ? `~${dir.slice(home.length)}`
+    : dir;
+  console.log(`可选：若想在终端直接输入 aol-validate、aol-db 或 aol-eq，可将 ${shown} 加入 PATH。做案例无需设置 PATH 或重开终端。`);
 }
 
 export function main(argv = process.argv.slice(2), env = process.env) {
@@ -415,6 +420,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     console.log(`✓ 已卸载 ${tools.join(', ')} 的托管技能`);
     return 0;
   }
+  console.log('开始安装 OntoRaison');
   prepareRepo(env);
   if (args.noSkills) {
     console.log('✓ 依赖与构建已完成（已跳过技能安装）');
@@ -425,9 +431,11 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     console.log(NO_HOST_MESSAGE);
     return 0;
   }
+  console.log(`• 安装技能与命令，宿主 ${tools.join('、')}`);
   assertPointersWritable(tools, env, args.force);
   const destBin = binDirectory(env);
   writeLaunchers(destBin, ROOT, args.force);
+  console.log(`✓ 已安装 CLI 命令到 ${destBin}`);
   for (const tool of tools) {
     const dest = skillsDir(tool, env);
     fs.mkdirSync(dest, { recursive: true });
@@ -435,6 +443,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     writePointer(tool, env);
     console.log(`✓ 已安装技能到 ${dest}`);
   }
+  console.log('✓ OntoRaison 安装完成');
   console.log('首次使用建议先跟着案例走一遍。请在新的智能体对话里发送【带我做案例】。选好案例后，向导会准备平台和练习数据。');
   if (!pathHasBin(destBin, env)) printPathHint(destBin);
   return 0;

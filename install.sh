@@ -6,7 +6,7 @@ set -euo pipefail
 REQUIRED_NODE="22.13"  # node:sqlite 可用的最低版本
 NVM_VERSION="0.40.3"   # 官方 nvm 钉版
 NVM_INSTALL_URL="https://raw.githubusercontent.com/nvm-sh/nvm/v${NVM_VERSION}/install.sh"
-ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 PIN_NODE="$(head -n1 "$ROOT_DIR/.nvmrc")"
 
 node_ok() {
@@ -23,6 +23,7 @@ bootstrap_node() {
   # 官方 nvm 安装脚本要求存在 shell profile，裸 HOME（容器/全新用户）下会直接退出
   [ -e "$HOME/.bashrc" ] || [ -e "$HOME/.bash_profile" ] || [ -e "$HOME/.zprofile" ] || [ -e "$HOME/.zshrc" ] || [ -e "$HOME/.profile" ] || touch "$HOME/.bashrc"
   if [ ! -s "$NVM_DIR/nvm.sh" ]; then
+    echo "[install] 下载并安装 nvm ${NVM_VERSION}…"
     if command -v curl >/dev/null 2>&1; then
       curl -fsSL "$NVM_INSTALL_URL" | bash
     elif command -v wget >/dev/null 2>&1; then
@@ -40,6 +41,7 @@ bootstrap_node() {
   # shellcheck source=/dev/null
   . "$NVM_DIR/nvm.sh" || true
   set -u
+  echo "[install] 准备 Node ${PIN_NODE}，首次下载可能需要几分钟…"
   nvm install "$PIN_NODE" || {
     echo "[install] Node 下载失败（官方 nodejs.org）。国内网络可用镜像重试：" >&2
     echo "        NVM_NODEJS_ORG_MIRROR=https://npmmirror.com/mirrors/node ./install.sh" >&2
