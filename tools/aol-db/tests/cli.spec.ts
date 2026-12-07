@@ -236,6 +236,27 @@ describe('tables, views, and schema', () => {
 });
 
 describe('query', () => {
+  it('reports the server MongoDB query rejection with a non-zero exit', async () => {
+    const { client, io, err } = harness();
+    client.query = async () => {
+      throw new AolDbError(
+        'MongoDB query is not supported yet.',
+        'DATASOURCE_DBTYPE_UNSUPPORTED',
+        1,
+      );
+    };
+
+    const code = await runCli(['query', 'SELECT 1', '--connection', 'x'], {
+      io,
+      client,
+      config,
+    });
+
+    expect(code).toBe(1);
+    expect(err[0]).toContain('error: DATASOURCE_DBTYPE_UNSUPPORTED');
+    expect(err[0]).toContain('MongoDB query is not supported yet.');
+  });
+
   it('prints the row array as JSON', async () => {
     const { calls, client, io, out } = harness();
 
@@ -495,6 +516,31 @@ describe('test and config', () => {
         name: 'mongo',
         dbtype: 'mongodb',
         connection: { uri: 'mongodb://h/db', password: 'pw' },
+      },
+    ]);
+  });
+
+  it('accepts a mongodb uri with credentials without a password flag', async () => {
+    const { calls, client, io } = harness();
+    expect(
+      await runCli(
+        [
+          'config',
+          'set',
+          'mongo',
+          '--dbtype',
+          'mongodb',
+          '--uri',
+          'mongodb://alice:secret@h/db',
+        ],
+        { io, client, config },
+      ),
+    ).toBe(0);
+    expect(calls.create).toEqual([
+      {
+        name: 'mongo',
+        dbtype: 'mongodb',
+        connection: { uri: 'mongodb://alice:secret@h/db' },
       },
     ]);
   });

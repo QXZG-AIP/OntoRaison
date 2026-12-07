@@ -52,6 +52,8 @@ type TDatasource = {
     port?: string;
     database?: string;
     authSource?: string;
+    replicaSet?: string;
+    tls?: boolean;
     uri?: string;
   };
 };
@@ -67,6 +69,8 @@ type TDatasourceInput = {
     username?: string;
     password?: string;
     authSource?: string;
+    replicaSet?: string;
+    tls?: boolean;
     uri?: string;
   };
 };
@@ -85,6 +89,8 @@ type ConnectionState = {
   username: string;
   password: string;
   authSource: string;
+  replicaSet: string;
+  tls: boolean;
   uri: string;
 };
 
@@ -105,6 +111,8 @@ const emptyConnection = (port = ''): ConnectionState => ({
   username: '',
   password: '',
   authSource: '',
+  replicaSet: '',
+  tls: false,
   uri: '',
 });
 
@@ -161,6 +169,8 @@ function formFromInitial(initial: TDatasource): FormState {
       username: '',
       password: '',
       authSource: initial.connection.authSource ?? '',
+      replicaSet: initial.connection.replicaSet ?? '',
+      tls: initial.connection.tls ?? false,
       uri: '',
     },
   };
@@ -205,6 +215,10 @@ function toInput(
       ...(dbtype === 'mongodb' && form.connection.authSource.trim()
         ? { authSource: form.connection.authSource.trim() }
         : {}),
+      ...(dbtype === 'mongodb' && form.connection.replicaSet.trim()
+        ? { replicaSet: form.connection.replicaSet.trim() }
+        : {}),
+      ...(dbtype === 'mongodb' ? { tls: form.connection.tls } : {}),
     },
   };
 }
@@ -326,10 +340,14 @@ export default function DatasourceForm({ initial, onBack, onSaved }: DatasourceF
       if (!form.connection.database.trim()) {
         next.database = localize('com_ui_datasource_error_database_required');
       }
-      if (!hasExistingCredentials && !form.connection.username.trim()) {
+      if (
+        form.dbtype !== 'mongodb' &&
+        !hasExistingCredentials &&
+        !form.connection.username.trim()
+      ) {
         next.username = localize('com_ui_datasource_error_username_required');
       }
-      if (!hasExistingCredentials && !form.connection.password) {
+      if (form.dbtype !== 'mongodb' && !hasExistingCredentials && !form.connection.password) {
         next.password = localize('com_ui_datasource_error_password_required');
       }
     }
@@ -607,14 +625,34 @@ export default function DatasourceForm({ initial, onBack, onSaved }: DatasourceF
                 </label>
 
                 {form.dbtype === 'mongodb' ? (
-                  <label className="flex flex-col gap-1.5">
-                    <FieldLabel>{localize('com_ui_datasource_auth_source')}</FieldLabel>
-                    <Input
-                      value={form.connection.authSource}
-                      onChange={(e) => setConnectionField('authSource', e.target.value)}
-                      placeholder={localize('com_ui_datasource_auth_source_placeholder')}
-                    />
-                  </label>
+                  <>
+                    <label className="flex flex-col gap-1.5">
+                      <FieldLabel>{localize('com_ui_datasource_auth_source')}</FieldLabel>
+                      <Input
+                        value={form.connection.authSource}
+                        onChange={(e) => setConnectionField('authSource', e.target.value)}
+                        placeholder={localize('com_ui_datasource_auth_source_placeholder')}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5">
+                      <FieldLabel>{localize('com_ui_datasource_replica_set')}</FieldLabel>
+                      <Input
+                        value={form.connection.replicaSet}
+                        onChange={(e) => setConnectionField('replicaSet', e.target.value)}
+                        placeholder={localize('com_ui_datasource_replica_set_placeholder')}
+                      />
+                    </label>
+                    <label className="flex items-center gap-2 pt-6 text-sm text-text-primary">
+                      <input
+                        type="checkbox"
+                        checked={form.connection.tls}
+                        onChange={(e) => setConnectionField('tls', e.target.checked)}
+                        aria-label={localize('com_ui_datasource_tls')}
+                        className="size-4 rounded border-border-light"
+                      />
+                      <span>{localize('com_ui_datasource_tls')}</span>
+                    </label>
+                  </>
                 ) : null}
               </div>
             ) : null}

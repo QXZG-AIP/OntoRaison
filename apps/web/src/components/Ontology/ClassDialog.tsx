@@ -8,8 +8,12 @@ import { HintTip } from './HintTip';
 import { isValidOntologyIdentifier, localizeOntologyApiError } from './issues';
 import { ONTOLOGY_CARDINALITIES, ONTOLOGY_PRIMITIVE_TYPES } from '@ontology/shared';
 import { useLocalize } from '~/hooks';
-import { useDatasourceSchemaMutation, useGetDatasourcesQuery } from '~/data-provider';
-import type { DatabaseSchemaTable } from './binding/model';
+import {
+  useDatasourceColumnsMutation,
+  useDatasourceSchemaMutation,
+  useGetDatasourcesQuery,
+} from '~/data-provider';
+import type { DatabaseSchemaColumn, DatabaseSchemaTable } from './binding/model';
 
 import { planImport, suggestClassName } from './binding/importPlan';
 import ImportPreview from './binding/ImportPreview';
@@ -97,6 +101,11 @@ function readDatasources(data: unknown): Datasource[] {
 
 function readTables(data: unknown): DatabaseSchemaTable[] {
   const values = (data as { tables?: DatabaseSchemaTable[] } | undefined)?.tables;
+  return Array.isArray(values) ? values : [];
+}
+
+function readColumns(data: unknown): DatabaseSchemaColumn[] {
+  const values = (data as { columns?: DatabaseSchemaColumn[] } | undefined)?.columns;
   return Array.isArray(values) ? values : [];
 }
 
@@ -220,15 +229,19 @@ export default function ClassDialog({
   clearErrorRef.current = clearError;
   const datasourcesQuery = useGetDatasourcesQuery();
   const schemaMutation = useDatasourceSchemaMutation();
+  const columnsMutation = useDatasourceColumnsMutation();
   const [datasourceId, setDatasourceId] = useState('');
   const [tables, setTables] = useState<DatabaseSchemaTable[]>([]);
   const [tableName, setTableName] = useState('');
   const [selectedColumns, setSelectedColumns] = useState<Set<string>>(new Set());
   const [importPending, setImportPending] = useState(false);
   const [fieldsOpen, setFieldsOpen] = useState(false);
+  const [columnsLoading, setColumnsLoading] = useState(false);
   const fieldsId = useId();
   const rowCounter = useRef(0);
   const schemaRequest = useRef(0);
+  const columnsRequest = useRef(0);
+  const columnsAttempted = useRef('');
 
   const datasources = readDatasources(datasourcesQuery.data);
   const datasource = datasources.find((item) => item.id === (datasourceId || datasources[0]?.id));
@@ -247,6 +260,9 @@ export default function ClassDialog({
       setSelectedColumns(new Set());
       setImportPending(false);
       setFieldsOpen(false);
+      setColumnsLoading(false);
+      columnsAttempted.current = '';
+      columnsRequest.current += 1;
     }
   }, [open]);
 
@@ -323,6 +339,8 @@ export default function ClassDialog({
         setTables(next);
         setTableName(next[0]?.name ?? '');
         setImportPending(false);
+        columnsAttempted.current = '';
+        columnsRequest.current += 1;
       },
       onError: (error) => {
         if (request !== schemaRequest.current) return;
@@ -332,11 +350,50 @@ export default function ClassDialog({
   };
 
   useEffect(() => {
+    if (!datasource || !table || datasource.dbtype !== 'mongodb') {
+      setColumnsLoading(false);
+      return;
+    }
+    if (table.columns.length > 0) {
+      setColumnsLoading(false);
+      return;
+    }
+    const key = `${datasource.id}:${table.name}`;
+    if (columnsAttempted.current === key) {
+      return;
+    }
+    columnsAttempted.current = key;
+    const request = ++columnsRequest.current;
+    setColumnsLoading(true);
+    columnsMutation.mutate(
+      { id: datasource.id, table: table.name },
+      {
+        onSuccess: (data) => {
+          if (request !== columnsRequest.current) return;
+          const columns = readColumns(data);
+          setTables((current) =>
+            current.map((item) => (item.name === table.name ? { ...item, columns } : item)),
+          );
+          setSelectedColumns(new Set(columns.map((column) => column.name)));
+          setColumnsLoading(false);
+        },
+        onError: (error) => {
+          if (request !== columnsRequest.current) return;
+          setLocalError(
+            localizeOntologyApiError(localize, error, 'com_ui_ontology_binding_schema_error'),
+          );
+          setColumnsLoading(false);
+        },
+      },
+    );
+  }, [columnsMutation, datasource, localize, table]);
+
+  useEffect(() => {
     if (!table) return;
     setTableName(table.name);
     setSelectedColumns(new Set(table.columns.map((column) => column.name)));
     setFieldsOpen(false);
-  }, [table?.name]);
+  }, [table?.name, table?.columns]);
 
   const sameImportSource = draft.binding?.table.name === table?.name &&
     draft.binding?.datasource.name === datasource?.name;
@@ -478,6 +535,11 @@ export default function ClassDialog({
             clearError();
           }}
         />
+        {columnsLoading ? (
+          <p className="text-xs text-text-secondary">
+            {localize('com_ui_ontology_binding_sync_loading')}
+          </p>
+        ) : null}
         <button
           type="button"
           onClick={() => setFieldsOpen((current) => !current)}

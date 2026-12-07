@@ -492,8 +492,19 @@ async function configSet(ctx: Ctx): Promise<number> {
     } else if (!complete) {
       throw new UsageError('config set needs --host --port --database --user, or --uri for mongodb');
     }
-    const password = await readPassword(ctx);
-    connection = { password };
+    let uriHasCredentials = false;
+    if (uri) {
+      try {
+        uriHasCredentials = new URL(uri).username !== '';
+      } catch {
+        uriHasCredentials = false;
+      }
+    }
+    const password =
+      uriHasCredentials && ctx.values.password === undefined && ctx.values['password-stdin'] !== true
+        ? undefined
+        : await readPassword(ctx);
+    connection = password === undefined ? {} : { password };
     if (uri) {
       connection.uri = uri;
     }

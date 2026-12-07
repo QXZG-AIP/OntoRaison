@@ -42,3 +42,10 @@ export function useTestDatasourceMutation() {
 export function useDatasourceSchemaMutation() {
   return useMutation(async (id: string) => (await api.get(`/datasources/${id}/schema`)).data);
 }
+
+export function useDatasourceColumnsMutation() {
+  return useMutation(
+    async ({ id, table, schema }: { id: string; table: string; schema?: string }) =>
+      (await api.get(`/datasources/${id}/columns`, { params: { table, schema } })).data,
+  );
+}
