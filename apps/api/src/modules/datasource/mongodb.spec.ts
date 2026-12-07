@@ -76,6 +76,20 @@ describe('resolveMongoConnection', () => {
     const resolved = resolveMongoConnection(config({ replicaSet: 'rs0', tls: true }), 5000);
     expect(resolved.options).toMatchObject({ replicaSet: 'rs0', tls: true });
   });
+
+  it('parses mongodb+srv without resolving DNS', () => {
+    const resolved = resolveMongoConnection(
+      config({ uri: 'mongodb+srv://db.example.com/app?authSource=admin' }),
+      5000,
+    );
+    expect(resolved.database).toBe('app');
+    expect(resolved.options.authSource).toBe('admin');
+  });
+
+  it('rejects a non-mongodb URI scheme', () => {
+    expect(() => resolveMongoConnection(config({ uri: 'postgresql://db/app' }), 5000))
+      .toThrowError(expect.objectContaining({ code: 'INVALID_INPUT', status: 400 }));
+  });
 });
 
 describe('mongoTest', () => {
