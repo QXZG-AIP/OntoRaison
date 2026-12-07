@@ -177,7 +177,9 @@ export function createDatasourceHandlers(): DatasourceHandlers {
     const startedAt = Date.now();
     try {
       const result = await executeDatasourceQuery(datasourceId, {
+        language: body.language,
         sql: body.sql,
+        document: body.document,
         limit: body.limit,
         timeoutSeconds: body.timeoutSeconds,
         namespace: typeof body.schema === 'string' ? body.schema.trim() || undefined : undefined,

@@ -6,6 +6,7 @@ import type { DatasourceConnection } from '@ontology/shared';
 import { getStore, initStorage } from '../../storage/index.js';
 import type { DatasourceRecord } from '../../storage/ports.js';
 import { describeTable, testDatasourceConnection } from './drivers.js';
+import { executeMongoQuery } from './mongodb.js';
 import {
   decryptCredential,
   encryptCredential,
@@ -25,6 +26,18 @@ import {
 } from './service.js';
 
 vi.mock('./drivers.js');
+vi.mock('./mongodb.js', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    executeMongoQuery: vi.fn(async () => ({
+      columns: [],
+      rows: [],
+      rowCount: 0,
+      truncated: false,
+    })),
+  };
+});
 
 // Wrap encryptCredential in a spy so tests can assert the unchanged-field path
 // never re-encrypts; every other crypto helper stays real.
@@ -92,6 +105,13 @@ describe('datasource service credential encryption', () => {
     resetDatasourceKeyCache();
     vi.mocked(encryptCredential).mockClear();
     vi.mocked(describeTable).mockReset();
+    vi.mocked(executeMongoQuery).mockClear();
+    vi.mocked(executeMongoQuery).mockResolvedValue({
+      columns: [],
+      rows: [],
+      rowCount: 0,
+      truncated: false,
+    });
   });
 
   afterEach(async () => {
@@ -431,16 +451,71 @@ describe('datasource service credential encryption', () => {
       );
     });
 
-    it('rejects MongoDB queries before SQL parsing', async () => {
+    it('routes language= mongodb to the document query executor', async () => {
       const created = await createDatasource({
-        name: 'mongo-query',
+        name: 'mongo-doc',
+        dbtype: 'mongodb',
+        connection: { uri: 'mongodb://db:27017/app' },
+      });
+      vi.mocked(executeMongoQuery).mockResolvedValueOnce({
+        columns: [{ name: '_id', type: 'string' }],
+        rows: [{ _id: 'a' }],
+        rowCount: 1,
+        truncated: false,
+      });
+
+      await expect(
+        executeDatasourceQuery(created.id, {
+          language: 'mongodb',
+          document: { collection: 'orders', filter: { active: true } },
+          limit: 10,
+        }),
+      ).resolves.toEqual({
+        columns: [{ name: '_id', type: 'string' }],
+        rows: [{ _id: 'a' }],
+        rowCount: 1,
+        truncated: false,
+      });
+      expect(executeMongoQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'mongodb' }),
+        { collection: 'orders', filter: { active: true } },
+        { limit: 10, timeoutMs: 30_000 },
+      );
+    });
+
+    it('requires language=mongodb and a document for MongoDB datasources', async () => {
+      const created = await createDatasource({
+        name: 'mongo-language',
         dbtype: 'mongodb',
         connection: { uri: 'mongodb://db:27017/app' },
       });
 
       await expect(
-        executeDatasourceQuery(created.id, { sql: 'DELETE FROM t' }),
-      ).rejects.toMatchObject({ code: 'DATASOURCE_DBTYPE_UNSUPPORTED', status: 400 });
+        executeDatasourceQuery(created.id, { sql: 'SELECT 1' }),
+      ).rejects.toMatchObject({ code: 'QUERY_LANGUAGE_MISMATCH', status: 400 });
+      await expect(
+        executeDatasourceQuery(created.id, { language: 'mongodb' }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', status: 400 });
+      await expect(
+        executeDatasourceQuery(created.id, {
+          language: 'mongodb',
+          sql: 'SELECT 1',
+          document: { collection: 'orders' },
+        }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', status: 400 });
+      expect(executeMongoQuery).not.toHaveBeenCalled();
+    });
+
+    it('rejects mongodb language on a SQL datasource', async () => {
+      const created = await createDatasource(hostInput());
+
+      await expect(
+        executeDatasourceQuery(created.id, {
+          language: 'mongodb',
+          document: { collection: 'orders' },
+        }),
+      ).rejects.toMatchObject({ code: 'QUERY_LANGUAGE_MISMATCH', status: 400 });
+      expect(executeMongoQuery).not.toHaveBeenCalled();
     });
   });
 

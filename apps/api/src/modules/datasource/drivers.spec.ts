@@ -71,6 +71,7 @@ describe('unsupported datasource types', () => {
       await expect(executeQuery(config(type), 'SELECT 1', { limit: 1 })).rejects.toMatchObject(
         expected,
       );
+      await expect(listDatabaseSchema(config(type))).rejects.toMatchObject(expected);
       expectNoConnection();
     });
   }

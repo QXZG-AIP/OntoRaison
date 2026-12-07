@@ -1020,5 +1020,9 @@ export async function listDatabaseSchema(
       await pool.close().catch(() => undefined);
     }
   }
-  throw new Error(`Cannot read schema for datasource type ${cfg.type}.`);
+  throw new DatasourceError(
+    `Cannot read schema for datasource type ${cfg.type}.`,
+    400,
+    'DATASOURCE_DBTYPE_UNSUPPORTED',
+  );
 }
