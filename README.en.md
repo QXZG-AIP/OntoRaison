@@ -31,14 +31,12 @@
 </p>
 
 <p align="center">
-  <a href="#installation-prompt"><strong>Install now →</strong></a>　·　<a href="#what-it-helps-you-do">What it helps you do</a>　·　<a href="#why-the-results-are-reliable">Why the results are reliable</a>
+  <a href="#install"><strong>Install via prompt →</strong></a>　·　<a href="docs/DEVELOPMENT.md">Install manually</a>　·　<a href="#what-it-helps-you-do">What it helps you do</a>　·　<a href="#why-the-results-are-reliable">Why the results are reliable</a>
 </p>
 
 ## What it helps you do
 
-You don't lack data. What's missing is an assistant that understands your business and doesn't make things up.
-
-With OntoRaison, you ask questions the way you'd chat, and the agent analyzes them by the business logic as you understand it:
+Ask your questions directly and the agent analyzes them by the business logic as you understand it—not by guessing:
 
 - **Performance reviews:** which channel or category missed its target, and where the gap comes from.
 - **Business analysis:** growth, conversion, average order value, refunds—all read through the same business logic.
@@ -49,50 +47,25 @@ With OntoRaison, you ask questions the way you'd chat, and the agent analyzes th
 
 We've already used it to serve real customers and earn real revenue—but we still chose to open-source it, so more people doing data analysis can use it too.
 
-Hand your data straight to an LLM and it will guess the business logic for you: how sales is computed, whether an order counts, which month it lands in. Ask the same question on a different model or with different wording, and the answer can change.
+For the same business question, a database often has several "correct-looking" answers: which column counts as sales, which orders qualify, which month a record belongs to. None of that is written down, so if you ask an LLM directly, it has to guess—and a wrong guess becomes a polished but wrong report.
 
-Here's a real case. Same database, same question—the only difference is whether the business logic was pinned down, which is what we'll call an "ontology" later on.
+OntoRaison's approach is simple: pin down these "how to compute" rules into an ontology before analyzing. From then on, every analysis pulls data by the same rules, so the answer is the same no matter who asks, on what model, or when.
 
-**Without an ontology** (the agent guesses: sales from `gmv`, month by `created_at`, every order counted):
+Want to see how much "guessing" vs "pinning down" matters? [Your first data analysis](#try-it-your-first-data-analysis) includes a real side-by-side: same database, same question—and the two answers come to opposite conclusions.
 
-| Channel | Target | Sales | Attainment | On target? |
-|---|---|---|---|---|
-| Live | 120,000 | 145,001 | 1.21 | ✅ |
-| Search | 130,000 | 213,296 | 1.64 | ✅ |
-| Community group buy | 27,000 | 46,600 | 1.73 | ✅ |
-| Private domain | 43,000 | 54,315 | 1.26 | ✅ |
-| Content community | 43,000 | 62,011 | 1.44 | ✅ |
+## What makes OntoRaison different
 
-**Conclusion (wrong): all five channels hit their targets—the review meeting has nothing to discuss.**
-
-**With an ontology** (definitions fixed: settled sales = paid amount minus refunds on effective orders, attributed by payment time):
-
-| Channel | Target | Settled sales | Attainment | On target? |
-|---|---|---|---|---|
-| **Live** | 120,000 | **88,572** | **0.74** | ❌ **31,428 short** |
-| Search | 130,000 | 152,583 | 1.17 | ✅ |
-| Community group buy | 27,000 | 29,500 | 1.09 | ✅ |
-| Private domain | 43,000 | 45,587 | 1.06 | ✅ |
-| Content community | 43,000 | 48,073 | 1.12 | ✅ |
-
-**Conclusion (right): only Live missed its target, and the gap comes from the entire beauty category going out of stock on October 16.**
-
-Four points where guessing and defining part ways—and the results differ completely:
-
-| Point of divergence | Without an ontology (guessed) | With an ontology (fixed) |
-|---|---|---|
-| What "sales" means | Went with `gmv` (gross order value) | Effective orders' paid amount **minus refunds** |
-| What counts as an order | Every order counted | Excludes test orders, gift orders, unpaid / cancelled / refunded |
-| Which month it belongs to | Went with `created_at` | `paid_at` (payment time) |
-| How average order value is derived | Averaging the ready-made price column = 501 | Settled sales ÷ effective order count = 697 |
-
-Once the business logic is pinned down, the answer is the same no matter who asks, which model runs it, or when: 100% guess-free and reproducible. Want to reproduce this yourself? [Run it on a practice dataset →](#try-your-first-data-analysis)
+- **Not explaining the database—focusing on the business.** It centers on business rules, definitions, and processes, so the agent analyzes data the way the business understands it, instead of walking the model through every field's "semantic meaning" the traditional way.
+- **Not just for technical experts—people who know the business but not databases can use it too.** You don't need to learn ontology engineering, database knowledge, or SQL. Just work with the agent to gradually write down your business logic, and it can analyze the business, write reports, and make decisions.
+- **Not a heavy platform, but a lower-barrier, open-source, lightweight solution.** Install it easily on any agent without a complex system. And it's open source, so more people can afford it and use it.
 
 ## Quick start
 
-### Installation prompt
+### Install
 
-Send the prompt below to your AI assistant. It will install OntoRaison and its agent skills by following the repo instructions (or [install manually](docs/DEVELOPMENT.md)):
+**Option 1: Install via prompt (recommended, no command line needed)**
+
+Send the prompt below to your AI assistant. It will install OntoRaison and its agent skills by following the repo instructions:
 
 ```text
 Please install OntoRaison and its agent skills.
@@ -102,11 +75,15 @@ Read AGENTS.md at the repository root first and follow the installation instruct
 After installation, briefly confirm it is done and take me through a first data analysis: tell me to just ask a business question or provide data; use a practice dataset if there is none.
 ```
 
+**Option 2: Install manually**
+
+Prefer to do it yourself? Follow the instructions in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
 ### Try it: your first data analysis
 
 Ask a business question in an agent chat with the skills installed (for example, "which channel missed its target last month?"), or hand over your data. The entry skill asks where the data lives (a business system, Excel/CSV files, a data colleague, or no data yet). It computes a first pass, then lists the business definitions it guessed and asks you to confirm them. Once confirmed, it records those rules as a business logic map (ontology), publishes it, and opens the editor. It then walks you through creating, editing, and browsing pages with your own business scenario.
 
-No data yet? Say 【walk me through a case】 and choose 【E-commerce channel review】—the same flow runs on a practice dataset, so you can reproduce the "without an ontology / with an ontology" comparison above in your own chat.
+No data yet? Say 【walk me through a case】 and choose 【E-commerce channel review】—the same flow runs on a practice dataset, so you can reproduce the "without an ontology / with an ontology" comparison in the case in your own chat.
 
 For a hands-on session, start with the [case brief](examples/ecom-channel-review/brief/brief.en.md), then check your work against the [walkthrough and reference answers](examples/ecom-channel-review/guide.en.md).
 
@@ -114,10 +91,10 @@ For a hands-on session, start with the [case brief](examples/ecom-channel-review
 
 | Step | Demos and practice |
 | :--- | :--- |
-| **1. Install OntoRaison**<br>Send the [prompt above](#installation-prompt) to your AI assistant, or [install manually](docs/DEVELOPMENT.md). | [<img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills using the README prompt" width="480" />](Assets/demo-install.gif) |
+| **1. Install OntoRaison**<br>Send the [prompt above](#install) to your AI assistant, or [install manually](docs/DEVELOPMENT.md). | [<img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills using the README prompt" width="480" />](Assets/demo-install.gif) |
 | **2. Record the rules as a business logic map (ontology)**<br>Use `/aol` with your question and data location, check the first pass and confirm the business definitions, then save them as a business logic map (ontology). Not sure what an ontology is? [Read this section](#what-the-ontology-actually-solves). | [<img src="Assets/demo-ontology.gif" alt="Watch how to validate and publish a production-line ontology" width="480" />](Assets/demo-ontology.gif) |
-| **3. Connect a data source**<br>With a database, save the connection in **Data sources** and select **Test connection**. With only Excel/CSV files, hand the file to the agent directly. No database yet? [The case guide](#try-your-first-data-analysis) sets up a read-only practice library for you. | [<img src="Assets/demo-datasource.gif" alt="Watch how to add and test the demo data connection" width="480" />](Assets/demo-datasource.gif) |
-| **4. Analyze your data**<br>Ask `/aol` a business question. It analyzes by the business definitions recorded in your business logic map (ontology). | [**Try the e-commerce case →**](#try-your-first-data-analysis) |
+| **3. Connect a data source**<br>With a database, save the connection in **Data sources** and select **Test connection**. With only Excel/CSV files, hand the file to the agent directly. No database yet? [The case guide](#try-it-your-first-data-analysis) sets up a read-only practice library for you. | [<img src="Assets/demo-datasource.gif" alt="Watch how to add and test the demo data connection" width="480" />](Assets/demo-datasource.gif) |
+| **4. Analyze your data**<br>Ask `/aol` a business question. It analyzes by the business definitions recorded in your business logic map (ontology). | [**Try the e-commerce case →**](#try-it-your-first-data-analysis) |
 
 ## Why an ontology
 
