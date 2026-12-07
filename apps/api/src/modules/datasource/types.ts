@@ -21,6 +21,8 @@ export type DatasourceConnectionPublic = {
   /** Always masked in API responses when present */
   password?: typeof PASSWORD_MASK;
   authSource?: string;
+  replicaSet?: string;
+  tls?: boolean;
   /** Always masked when present — URI may contain credentials */
   uri?: typeof PASSWORD_MASK;
 };
@@ -33,6 +35,8 @@ export type DatasourceConnectionInput = {
   username?: string;
   password?: string;
   authSource?: string;
+  replicaSet?: string;
+  tls?: boolean;
   uri?: string;
 };
 
@@ -63,6 +67,8 @@ export type DecryptedConnectionConfig = {
   username: string;
   password: string;
   authSource?: string;
+  replicaSet?: string;
+  tls?: boolean;
   uri?: string;
   protocol?: string;
 };

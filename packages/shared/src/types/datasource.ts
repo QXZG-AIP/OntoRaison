@@ -26,6 +26,8 @@ export type DatasourceConnection = {
   username?: string;
   password?: string;
   authSource?: string;
+  replicaSet?: string;
+  tls?: boolean;
   uri?: string;
 };
 
