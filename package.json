@@ -31,7 +31,7 @@
     "test:validator": "vitest run --config tools/aol-validator/vitest.config.ts",
     "test:shared": "vitest run --config packages/shared/vitest.config.ts",
     "test:aol-db": "npm run build:shared && vitest run --config tools/aol-db/vitest.config.ts",
-    "test:install": "npm run build:shared && npm run build:validator && npm run build:aol-db && node --test scripts/install.test.mjs scripts/dev-ready.test.mjs skills/aol-creator/scripts/aol-eq.test.mjs",
+    "test:install": "npm run build:shared && npm run build:validator && npm run build:aol-db && node --test scripts/install.test.mjs scripts/dev-ready.test.mjs skills/aol/scripts/aol-eq.test.mjs",
     "test:examples": "node --test examples/practice-database.test.mjs examples/assembly-line-sim/tests/dataset.test.mjs examples/assembly-line-sim/tests/sql.test.mjs examples/assembly-line-sim/tests/case.test.mjs examples/ecom-channel-review/tests/dataset.test.mjs examples/ecom-channel-review/tests/sql.test.mjs examples/ecom-channel-review/tests/case.test.mjs",
     "install:skills": "node scripts/install.mjs",
     "dev": "npm run dev:api"

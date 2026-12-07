@@ -3,7 +3,7 @@
  * Installs this repo's agent skills and command launchers for a host tool.
  * Installing skills also writes `<hostRoot>/.ontology-checkout`.
  * The second line is this checkout's absolute path.
- * `aol-guide` reads it when the workspace is another project.
+ * `aol` reads it when the workspace is another project.
  *
  * Usage:
  *   ./install.sh --tool <host>            # or install.bat on Windows
@@ -30,8 +30,10 @@ export const CHECKOUT_POINTER = '.ontology-checkout';
 export const INSTALLER_MARKER = 'managed-by: ontology-skills-installer';
 const MIN_NODE = [22, 13];
 
-export const MANAGED_SKILLS = [
-  'aol',
+export const MANAGED_SKILLS = ['aol'];
+
+/** Skill directories renamed in this checkout; removed on install/uninstall. */
+export const LEGACY_SKILLS = [
   'aol-creator',
   'aol-analyzer',
   'aol-use',
@@ -40,10 +42,6 @@ export const MANAGED_SKILLS = [
   'aol-db',
   'aol-virtual-abox',
   'aol-guide',
-];
-
-/** Skill directories renamed in this checkout; removed on install/uninstall. */
-export const LEGACY_SKILLS = [
   'aol-editor',
   'ontology-editor',
   'ontology-creator',
@@ -55,7 +53,7 @@ export const LEGACY_SKILLS = [
 const LAUNCHERS = [
   { name: 'aol-validate', entry: ['tools', 'aol-validator', 'dist', 'bin.js'], repoEnv: false },
   { name: 'aol-db', entry: ['tools', 'aol-db', 'dist', 'bin.js'], repoEnv: true },
-  { name: 'aol-eq', entry: ['skills', 'aol-creator', 'scripts', 'aol-eq.mjs'], repoEnv: true },
+  { name: 'aol-eq', entry: ['skills', 'aol', 'scripts', 'aol-eq.mjs'], repoEnv: true },
 ];
 
 const HOST_IDS = HOSTS.map((host) => host.id).join(', ');
@@ -249,7 +247,7 @@ function copySkill(skill, destSkills) {
       if (file.endsWith('.mjs')) fs.chmodSync(file, 0o755);
     }
   }
-  if (skill === 'aol-creator') {
+  if (skill === 'aol') {
     // Copied scripts use this to resolve the checkout's `yaml` dependency.
     fs.writeFileSync(path.join(dest, CHECKOUT_POINTER), `${ROOT}\n`);
   }
