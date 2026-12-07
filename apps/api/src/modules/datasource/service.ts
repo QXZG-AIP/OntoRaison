@@ -10,6 +10,7 @@ import {
   isPasswordUnchanged,
   redactSecrets,
 } from './crypto.js';
+import { resolveMongoConnection } from './mongodb.js';
 import { resolveSqliteDatasourcePath } from './sqlite.js';
 import { parseQualifiedName } from './dialects.js';
 import {
@@ -119,12 +120,31 @@ function validateInput(input: DatasourceInput, { requirePassword }: { requirePas
     resolveSqliteDatasourcePath(connection.database);
     return;
   }
-  if (isUriMode(input.dbtype, connection)) {
-    if (!connection.uri?.trim()) {
-      throw new DatasourceError('MongoDB URI is required.', 400, 'INVALID_INPUT');
+  if (input.dbtype === 'mongodb') {
+    if (isUriMode(input.dbtype, connection)) {
+      if (!connection.uri?.trim()) {
+        throw new DatasourceError('MongoDB URI is required.', 400, 'INVALID_INPUT');
+      }
+      if (requirePassword && isPasswordUnchanged(connection.uri)) {
+        throw new DatasourceError('MongoDB URI is required.', 400, 'INVALID_INPUT');
+      }
+      resolveMongoConnection(
+        { type: 'mongodb', host: '', port: 0, dbname: '', username: '', password: '', uri: connection.uri.trim() },
+        5000,
+      );
+      return;
     }
-    if (requirePassword && (isPasswordUnchanged(connection.uri) || !connection.uri.trim())) {
-      throw new DatasourceError('MongoDB URI is required.', 400, 'INVALID_INPUT');
+    if (!connection.host?.trim()) {
+      throw new DatasourceError('Host is required.', 400, 'INVALID_INPUT');
+    }
+    if (connection.port != null && connection.port !== '') {
+      const port = parsePort(connection.port);
+      if (!Number.isFinite(port) || port <= 0 || port > 65535) {
+        throw new DatasourceError('Port must be between 1 and 65535.', 400, 'INVALID_INPUT');
+      }
+    }
+    if (!connection.database?.trim()) {
+      throw new DatasourceError('Database name is required.', 400, 'INVALID_INPUT');
     }
     return;
   }
@@ -155,6 +175,8 @@ type LeanConnection = {
   username?: string;
   password?: string;
   authSource?: string;
+  replicaSet?: string;
+  tls?: boolean;
   uri?: string;
 };
 
@@ -177,7 +199,8 @@ export async function toPublicDatasource(record: DatasourceRecord): Promise<Data
   const updatedAt = record.updatedAt.toISOString();
   const lastCheckedAt = record.lastCheckedAt ? record.lastCheckedAt.toISOString() : undefined;
   const hasUri = Boolean(record.connection.uri);
-  const hasStructuredCredentials = !hasUri && record.dbtype !== 'sqlite';
+  const hasUsername = !hasUri && Boolean(record.connection.username);
+  const hasPassword = !hasUri && Boolean(record.connection.password);
 
   return {
     id: record.id,
@@ -190,10 +213,12 @@ export async function toPublicDatasource(record: DatasourceRecord): Promise<Data
       database: record.connection.database,
       schema: record.connection.schema,
       /** Never expose stored username over the API */
-      username: hasStructuredCredentials ? PASSWORD_MASK : undefined,
+      username: hasUsername ? PASSWORD_MASK : undefined,
       /** Never expose stored password over the API */
-      password: hasStructuredCredentials ? PASSWORD_MASK : undefined,
+      password: hasPassword ? PASSWORD_MASK : undefined,
       authSource: record.connection.authSource,
+      replicaSet: record.connection.replicaSet,
+      tls: record.connection.tls,
       /** Never expose stored URI (may contain credentials) over the API */
       uri: hasUri ? PASSWORD_MASK : undefined,
     },
@@ -241,11 +266,52 @@ async function buildStoredConnection(
   if (input.dbtype === 'sqlite') {
     return { database: connection.database!.trim() };
   }
-  if (isUriMode(input.dbtype, connection)) {
-    const uri = isPasswordUnchanged(connection.uri)
-      ? reuseStoredCredential(existing?.uri, 'connection.uri')
-      : await encryptCredential(connection.uri!.trim());
-    return { uri };
+  if (input.dbtype === 'mongodb') {
+    if (isUriMode(input.dbtype, connection)) {
+      if (isPasswordUnchanged(connection.uri)) {
+        return {
+          uri: reuseStoredCredential(existing?.uri, 'connection.uri'),
+          database: existing?.database,
+          authSource: existing?.authSource,
+          replicaSet: connection.replicaSet?.trim() || existing?.replicaSet,
+          tls: connection.tls ?? existing?.tls,
+        };
+      }
+      const uri = connection.uri!.trim();
+      const resolved = resolveMongoConnection(
+        { type: 'mongodb', host: '', port: 0, dbname: '', username: '', password: '', uri },
+        5000,
+      );
+      return {
+        uri: await encryptCredential(uri),
+        database: resolved.database,
+        authSource: resolved.options.authSource ?? connection.authSource?.trim(),
+        replicaSet: resolved.options.replicaSet ?? connection.replicaSet?.trim(),
+        tls: resolved.options.tls ?? connection.tls,
+      };
+    }
+
+    const password = isPasswordUnchanged(connection.password)
+      ? reuseStoredCredential(existing?.password, 'connection.password')
+      : connection.password
+        ? await encryptCredential(connection.password)
+        : undefined;
+    const username = isPasswordUnchanged(connection.username)
+      ? reuseStoredCredential(existing?.username, 'connection.username')
+      : connection.username?.trim()
+        ? await encryptCredential(connection.username.trim())
+        : undefined;
+
+    return {
+      host: connection.host?.trim(),
+      port: normalizePortString(connection.port),
+      database: connection.database?.trim(),
+      username,
+      password,
+      authSource: connection.authSource?.trim() || existing?.authSource,
+      replicaSet: connection.replicaSet?.trim() || existing?.replicaSet,
+      tls: connection.tls ?? existing?.tls,
+    };
   }
 
   const password = isPasswordUnchanged(connection.password)
@@ -360,9 +426,12 @@ async function resolveConnectionConfig(
         type: body.dbtype ?? existing.dbtype,
         host: '',
         port: 0,
-        dbname: '',
+        dbname: existing.connection.database || '',
         username: '',
         password: '',
+        authSource: existing.connection.authSource,
+        replicaSet: conn.replicaSet?.trim() || existing.connection.replicaSet,
+        tls: conn.tls ?? existing.connection.tls,
         uri,
       };
     }
@@ -374,11 +443,13 @@ async function resolveConnectionConfig(
       schema: conn.schema?.trim() || existing.connection.schema,
       username: isPasswordUnchanged(conn.username)
         ? await readStoredSecret(existing.connection.username)
-        : conn.username!.trim(),
+        : conn.username?.trim() || '',
       password: isPasswordUnchanged(conn.password)
         ? await readStoredSecret(existing.connection.password)
-        : (conn.password as string),
+        : (conn.password as string | undefined) || '',
       authSource: conn.authSource?.trim() || existing.connection.authSource,
+      replicaSet: conn.replicaSet?.trim() || existing.connection.replicaSet,
+      tls: conn.tls ?? existing.connection.tls,
     };
   }
 
@@ -391,9 +462,12 @@ async function resolveConnectionConfig(
       type: body.dbtype,
       host: '',
       port: 0,
-      dbname: '',
+      dbname: body.connection.database?.trim() || '',
       username: '',
       password: '',
+      authSource: body.connection.authSource?.trim(),
+      replicaSet: body.connection.replicaSet?.trim(),
+      tls: body.connection.tls,
       uri: body.connection.uri?.trim(),
     };
   }
@@ -404,8 +478,10 @@ async function resolveConnectionConfig(
     dbname: body.connection.database?.trim() || '',
     schema: body.connection.schema?.trim(),
     username: body.connection.username?.trim() || '',
-    password: body.connection.password as string,
+    password: (body.connection.password as string | undefined) || '',
     authSource: body.connection.authSource?.trim(),
+    replicaSet: body.connection.replicaSet?.trim(),
+    tls: body.connection.tls,
   };
 }
 
@@ -429,6 +505,9 @@ export async function loadDatasourceConfigByName(
       dbname: connection.database || '',
       username: '',
       password: '',
+      authSource: connection.authSource,
+      replicaSet: connection.replicaSet,
+      tls: connection.tls,
       uri: await readStoredSecret(connection.uri),
     };
   }
@@ -441,6 +520,8 @@ export async function loadDatasourceConfigByName(
     username: await readStoredSecret(connection.username),
     password: await readStoredSecret(connection.password),
     authSource: connection.authSource,
+    replicaSet: connection.replicaSet,
+    tls: connection.tls,
   };
 }
 
@@ -543,6 +624,9 @@ export async function loadDatasourceConfigByIdStrict(
       dbname: connection.database || '',
       username: '',
       password: '',
+      authSource: connection.authSource,
+      replicaSet: connection.replicaSet,
+      tls: connection.tls,
       uri: await reveal(connection.uri),
     };
   }
@@ -554,14 +638,15 @@ export async function loadDatasourceConfigByIdStrict(
     username: await reveal(connection.username),
     password: await reveal(connection.password),
     authSource: connection.authSource,
+    replicaSet: connection.replicaSet,
+    tls: connection.tls,
   };
 }
 
-async function runProbe<T>(
-  id: string,
+async function runProbeWithConfig<T>(
+  config: DecryptedConnectionConfig,
   run: (config: DecryptedConnectionConfig) => Promise<T>,
 ): Promise<T> {
-  const config = await loadDatasourceConfigByIdStrict(id);
   try {
     return await run(config);
   } catch (error) {
@@ -572,6 +657,13 @@ async function runProbe<T>(
       error instanceof Error ? redactSecrets(error.message) : 'Datasource probe failed.';
     throw new DatasourceError(message, 502, 'DRIVER_ERROR');
   }
+}
+
+async function runProbe<T>(
+  id: string,
+  run: (config: DecryptedConnectionConfig) => Promise<T>,
+): Promise<T> {
+  return runProbeWithConfig(await loadDatasourceConfigByIdStrict(id), run);
 }
 
 export async function listDatasourceTables(
@@ -601,9 +693,16 @@ export async function readDatasourceColumns(
   table: string,
   namespace?: string,
 ): Promise<{ table: DbObjectName; columns: DbTableColumn[] }> {
+  const config = await loadDatasourceConfigByIdStrict(id);
+  if (config.type === 'mongodb') {
+    const columns = await runProbeWithConfig(config, (loaded) =>
+      describeTable(loaded, table, { timeoutMs: PROBE_TIMEOUT_MS }),
+    );
+    return { table: { namespace: '', name: table }, columns };
+  }
   const target = parseQualifiedName(table, namespace);
-  const columns = await runProbe(id, (config) =>
-    describeTable(config, target.name, {
+  const columns = await runProbeWithConfig(config, (loaded) =>
+    describeTable(loaded, target.name, {
       namespace: target.namespace || undefined,
       timeoutMs: PROBE_TIMEOUT_MS,
     }),
@@ -612,8 +711,8 @@ export async function readDatasourceColumns(
 }
 
 /**
- * Executes one read-only statement. The guard runs before any store or
- * database access, so a rejected write never reaches a datasource.
+ * Executes one read-only statement. A rejected write never opens a target
+ * database connection; MongoDB is rejected before SQL parsing.
  */
 export async function executeDatasourceQuery(
   id: string,
@@ -630,6 +729,17 @@ export async function executeDatasourceQuery(
   const sql = input.sql.trim();
   if (sql === '') {
     throw new DatasourceError('SQL is required.', 400, 'INVALID_INPUT');
+  }
+  const record = await requireStore().datasources.findById(id);
+  if (!record) {
+    throw new DatasourceError('Datasource not found.', 404, 'NOT_FOUND');
+  }
+  if (record.dbtype === 'mongodb') {
+    throw new DatasourceError(
+      'MongoDB query is not supported yet.',
+      400,
+      'DATASOURCE_DBTYPE_UNSUPPORTED',
+    );
   }
   const verdict = checkReadonlySql(sql);
   if (!verdict.ok) {

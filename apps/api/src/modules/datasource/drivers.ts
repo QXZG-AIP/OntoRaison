@@ -881,6 +881,10 @@ export async function listDatabaseSchema(
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<DbSchemaTable[]> {
   if (cfg.type === 'sqlite') return sqliteSchema(cfg.dbname);
+  if (cfg.type === 'mongodb') {
+    const objects = await mongoListObjects(cfg, 'collection', { timeoutMs });
+    return objects.map(({ name }) => ({ name, columns: [] }));
+  }
   if (cfg.type === 'mysql' || cfg.type === 'doris' || cfg.type === 'hive') {
     const mysql = await import('mysql2/promise');
     const connection = await withTimeout(
