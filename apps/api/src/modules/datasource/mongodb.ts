@@ -1,7 +1,7 @@
-import { MongoClient } from 'mongodb';
+import { Binary, Decimal128, Long, MongoClient, ObjectId } from 'mongodb';
 import type { Db, MongoClientOptions } from 'mongodb';
 import { redactSecrets } from './crypto.js';
-import type { DbObjectName } from './dialects.js';
+import type { DbObjectName, DbTableColumn } from './dialects.js';
 import {
   DatasourceError,
   type DecryptedConnectionConfig,
@@ -145,4 +145,58 @@ export async function mongoListObjects(
       .filter((info) => info.type === kind)
       .map((info) => ({ namespace: connection.database, name: info.name }));
   });
+}
+
+function mongoFieldType(value: unknown): string {
+  if (value instanceof ObjectId || value instanceof Binary) return 'string';
+  if (value instanceof Decimal128) return 'number';
+  if (Long.isLong(value)) return 'integer';
+  if (typeof value === 'string') return 'string';
+  if (typeof value === 'boolean') return 'boolean';
+  if (typeof value === 'bigint') return 'integer';
+  if (typeof value === 'number') return Number.isInteger(value) ? 'integer' : 'number';
+  if (value instanceof Date) return 'datetime';
+  if (Array.isArray(value)) return 'array';
+  if (value && typeof value === 'object') return 'object';
+  return 'string';
+}
+
+export async function mongoColumns(
+  cfg: DecryptedConnectionConfig,
+  collection: string,
+  opts: { timeoutMs?: number } = {},
+): Promise<DbTableColumn[]> {
+  const timeoutMs = opts.timeoutMs ?? 5000;
+  try {
+    return await withMongo(cfg, timeoutMs, async (db) => {
+      const docs = await db
+        .collection(collection)
+        .aggregate([{ $sample: { size: 100 } }], { maxTimeMS: timeoutMs })
+        .toArray();
+      const fields = new Map<string, { type: string; seen: number; nulls: number }>();
+      for (const doc of docs) {
+        for (const [name, value] of Object.entries(doc)) {
+          const current = fields.get(name) ?? { type: '', seen: 0, nulls: 0 };
+          current.seen += 1;
+          if (value === null || value === undefined) {
+            current.nulls += 1;
+          } else if (!current.type) {
+            current.type = mongoFieldType(value);
+          }
+          fields.set(name, current);
+        }
+      }
+      return [...fields.entries()].map(([name, field]) => ({
+        name,
+        type: field.type || 'string',
+        primary: name === '_id',
+        nullable: field.nulls > 0 || field.seen < docs.length,
+      }));
+    });
+  } catch (error) {
+    if (error instanceof DatasourceError) throw error;
+    const message =
+      error instanceof Error ? redactSecrets(error.message) : 'MongoDB describe failed.';
+    throw new DatasourceError(message, 502, 'DRIVER_ERROR');
+  }
 }
