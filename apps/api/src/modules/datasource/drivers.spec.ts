@@ -7,6 +7,7 @@ const driverMocks = vi.hoisted(() => ({
   clickhouseCreateClient: vi.fn(),
   mssqlConnect: vi.fn(),
   mongoTest: vi.fn(async () => ({ ok: true, message: 'Connection successful.', latencyMs: 1 })),
+  mongoListObjects: vi.fn(async () => []),
 }));
 
 vi.mock('mysql2/promise', () => ({ createConnection: driverMocks.mysqlCreateConnection }));
@@ -17,7 +18,11 @@ vi.mock('mssql', () => ({
 }));
 vi.mock('./mongodb.js', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, mongoTest: driverMocks.mongoTest };
+  return {
+    ...actual,
+    mongoTest: driverMocks.mongoTest,
+    mongoListObjects: driverMocks.mongoListObjects,
+  };
 });
 
 const { describeTable, executeQuery, listDatabaseSchema, listTables, listViews, testDatasourceConnection } =
@@ -30,6 +35,8 @@ beforeEach(() => {
   driverMocks.mssqlConnect.mockReset();
   driverMocks.mongoTest.mockReset();
   driverMocks.mongoTest.mockResolvedValue({ ok: true, message: 'Connection successful.', latencyMs: 1 });
+  driverMocks.mongoListObjects.mockReset();
+  driverMocks.mongoListObjects.mockResolvedValue([]);
 });
 
 function config(type: DecryptedConnectionConfig['type']): DecryptedConnectionConfig {
@@ -62,6 +69,31 @@ describe('unsupported datasource types', () => {
     expect(result.ok).toBe(true);
     expect(driverMocks.mongoTest).toHaveBeenCalledTimes(1);
     expect(result.message).not.toContain('not implemented');
+  });
+
+  it('lists mongodb collections and views through the mongodb driver', async () => {
+    driverMocks.mongoListObjects
+      .mockResolvedValueOnce([{ namespace: 'app', name: 'orders' }])
+      .mockResolvedValueOnce([{ namespace: 'app', name: 'order_view' }]);
+
+    await expect(listTables(config('mongodb'))).resolves.toEqual([
+      { namespace: 'app', name: 'orders' },
+    ]);
+    await expect(listViews(config('mongodb'))).resolves.toEqual([
+      { namespace: 'app', name: 'order_view' },
+    ]);
+    expect(driverMocks.mongoListObjects).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      'collection',
+      expect.anything(),
+    );
+    expect(driverMocks.mongoListObjects).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      'view',
+      expect.anything(),
+    );
   });
 });
 

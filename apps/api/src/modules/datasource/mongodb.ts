@@ -1,6 +1,7 @@
 import { MongoClient } from 'mongodb';
 import type { Db, MongoClientOptions } from 'mongodb';
 import { redactSecrets } from './crypto.js';
+import type { DbObjectName } from './dialects.js';
 import {
   DatasourceError,
   type DecryptedConnectionConfig,
@@ -130,4 +131,18 @@ export async function mongoTest(
       error instanceof Error ? redactSecrets(error.message) : 'Connection test failed.';
     return { ok: false, message };
   }
+}
+
+export async function mongoListObjects(
+  cfg: DecryptedConnectionConfig,
+  kind: 'collection' | 'view',
+  opts: { timeoutMs?: number } = {},
+): Promise<DbObjectName[]> {
+  const timeoutMs = opts.timeoutMs ?? 5000;
+  return withMongo(cfg, timeoutMs, async (db, connection) => {
+    const infos = await db.listCollections({}, { nameOnly: false }).toArray();
+    return infos
+      .filter((info) => info.type === kind)
+      .map((info) => ({ namespace: connection.database, name: info.name }));
+  });
 }
