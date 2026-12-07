@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
+import { copyFile, link, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -29,6 +29,31 @@ export async function verifyPackage(file, digest) {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(file)) hash.update(chunk);
   if (hash.digest('hex') !== digest) throw new Error('OpenPets 安装包 SHA-256 校验失败。');
+}
+
+export async function prepareOpenPetsFirstLaunch(appData = process.platform === 'darwin'
+  ? path.join(os.homedir(), 'Library', 'Application Support')
+  : process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming')) {
+  // OpenPets 4.1 stores its Electron profile under the scoped package name.
+  const profile = path.join(appData, '@open-pets', 'desktop');
+  const state = path.join(profile, 'openpets-state.json');
+  if (existsSync(state)) return;
+  await mkdir(profile, { recursive: true, mode: 0o700 });
+  const stage = await mkdtemp(path.join(profile, '.raison-'));
+  try {
+    const seed = path.join(stage, 'openpets-state.json');
+    await writeFile(seed, JSON.stringify({
+      version: 1,
+      // OpenPets normally marks the current changelog as seen when no state file exists.
+      preferences: { openDefaultPetOnLaunch: false, lastSeenWhatsNewVersion: version },
+    }), { mode: 0o600 });
+    // Publish the complete profile only if neither OpenPets nor another installer created it.
+    await link(seed, state);
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
 }
 
 async function installedApp() {
@@ -75,6 +100,8 @@ async function installApp() {
       }
     }
     await verifyPackage(file, asset.digest);
+    // Prepare the profile before the Windows installer has a chance to launch the app.
+    await prepareOpenPetsFirstLaunch();
     console.log('• 正在为当前用户安装 OpenPets …');
     if (process.platform === 'win32') {
       await run(path.resolve(file), ['/S', '/currentuser'], { windowsHide: true });
@@ -109,6 +136,7 @@ export async function ensureOpenPetsRunning(client, requireInstallation = false)
   if (!['darwin', 'win32'].includes(process.platform)) throw new Error('请先在本机打开 OpenPets。');
   const installed = await installedApp();
   if (installed && running) return;
+  if (installed) await prepareOpenPetsFirstLaunch();
   const app = installed ?? await installApp();
   console.log('• 正在启动 OpenPets …');
   if (process.platform === 'darwin') {

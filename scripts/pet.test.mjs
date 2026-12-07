@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, existsSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, existsSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -12,7 +12,7 @@ import { promisify } from 'node:util';
 import { loadAolFile } from '@ontology/aol-validator';
 import { faceSequence, selectedEvents } from './pet.mjs';
 import { checkout } from './pet-launch.mjs';
-import { releaseAsset, verifyPackage } from './openpets-install.mjs';
+import { prepareOpenPetsFirstLaunch, releaseAsset, verifyPackage } from './openpets-install.mjs';
 
 const erp = path.join(checkout, 'skills/aol-virtual-abox/references/erp.aol.yaml');
 const terms = ['classes.PurchaseOrder', 'relationships.suppliedBy', 'classes.Supplier'];
@@ -27,6 +27,21 @@ test('desktop installers select the published Windows and macOS packages and rej
     assert.match(asset.digest, /^[a-f0-9]{64}$/);
   }
   await assert.rejects(verifyPackage(erp, releaseAsset('win32', 'x64').digest), /SHA-256/);
+});
+
+test('first launch hides the OpenPets default pet and subsequent setup preserves the user profile', async (t) => {
+  const appData = mkdtempSync(path.join(tmpdir(), 'raison-openpets-test-'));
+  t.after(() => rmSync(appData, { recursive: true, force: true }));
+  const file = path.join(appData, '@open-pets', 'desktop', 'openpets-state.json');
+  await Promise.all([prepareOpenPetsFirstLaunch(appData), prepareOpenPetsFirstLaunch(appData)]);
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).preferences.openDefaultPetOnLaunch, false);
+
+  const existing = JSON.stringify({
+    preferences: { openDefaultPetOnLaunch: true, defaultPetId: 'my-cat', pinnedPets: ['my-dog'] },
+  }, null, 2);
+  writeFileSync(file, existing);
+  await prepareOpenPetsFirstLaunch(appData);
+  assert.equal(readFileSync(file, 'utf8'), existing);
 });
 
 test('only declared relationship endpoints produce an arrow', () => {
@@ -76,7 +91,7 @@ async function waitUntil(predicate, description) {
 }
 
 test('enable, reports, disconnect and reconnect drive a single face window', async (t) => {
-  const root = mkdtempSync(path.join(tmpdir(), 'raison-pet-test-'));
+  const root = mkdtempSync(path.join(realpathSync(tmpdir()), 'raison-pet-test-'));
   const scripts = path.join(root, 'scripts');
   mkdirSync(scripts);
   for (const file of ['dev.mjs', 'pet-launch.mjs', 'pet.mjs', 'openpets-install.mjs']) {

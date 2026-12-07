@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { satisfies } from 'semver';
@@ -79,7 +79,7 @@ function skillFile(host, name) {
 test('full install starts desktop setup by default, dependencies-only and opt-out skip it', (t) => {
   const dirs = layout();
   t.after(() => rmSync(dirs.base, { recursive: true, force: true }));
-  const root = path.join(dirs.base, 'checkout');
+  const root = path.join(realpathSync(dirs.base), 'checkout');
   const scripts = path.join(root, 'scripts');
   mkdirSync(scripts, { recursive: true });
   for (const file of ['install.mjs', 'hosts.mjs', 'pet-launch.mjs']) {
