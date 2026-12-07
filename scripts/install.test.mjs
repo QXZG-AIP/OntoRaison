@@ -17,6 +17,7 @@ const ONTOLOGY = path.join(
   'production-line.aol.yaml',
 );
 const SKILLS = [
+  'aol',
   'aol-creator',
   'aol-analyzer',
   'aol-use',
@@ -162,7 +163,8 @@ test('--tool claudecode copies skills, skips tests, writes the marker and launch
   const dirs = layout();
   const result = run(['--tool', 'claudecode'], dirs);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /首次使用建议先跟着案例走一遍。.*【带我做案例】/);
+  assert.match(result.stdout, /开始第一次数据分析：.*直接问一个想弄清楚的业务问题/);
+  assert.doesNotMatch(result.stdout, /让我们来一次数据分析吧/);
   for (const name of SKILLS) {
     assert.equal(existsSync(skillFile(dirs.claude, name)), true, name);
   }
@@ -468,14 +470,15 @@ test('--tool workbuddy installs the workbuddy host and writes launchers', () => 
   assert.match(result.stdout, /Node v.* 已就绪/);
   assert.match(result.stdout, /已验证所需构建产物，跳过依赖安装和构建/);
   assert.match(result.stdout, /✓ 已安装 CLI 命令到/);
-  const recommendation = result.stdout.indexOf('首次使用建议先跟着案例走一遍。');
+  const recommendation = result.stdout.indexOf('开始第一次数据分析：');
   const completion = result.stdout.indexOf('✓ OntoRaison 安装完成');
   const pathHint = result.stdout.indexOf('可选：若想在终端直接输入');
   assert.ok(completion > result.stdout.indexOf('已安装技能到'));
   assert.ok(recommendation > completion);
   assert.ok(pathHint > recommendation, result.stdout);
   assert.match(result.stdout, /做案例无需设置 PATH 或重开终端/);
-  assert.match(result.stdout, /新的智能体对话里发送【带我做案例】/);
+  assert.match(result.stdout, /直接问一个想弄清楚的业务问题/);
+  assert.doesNotMatch(result.stdout, /让我们来一次数据分析吧/);
   for (const name of SKILLS) {
     assert.equal(existsSync(skillFile(dirs.workbuddy, name)), true, name);
   }
@@ -794,25 +797,193 @@ test('aol-guide reads the host pointer from the skill directory', () => {
   assert.doesNotMatch(text, /只在 OntoRaison 仓库根目录工作/);
 });
 
-test('aol-editor delegates model edits to aol-creator', () => {
-  const editor = readFileSync(path.join(ROOT, 'skills', 'aol-editor', 'SKILL.md'), 'utf8');
+test('aol entry delegates model edits to aol-creator', () => {
+  const entry = readFileSync(path.join(ROOT, 'skills', 'aol', 'SKILL.md'), 'utf8');
   const creator = readFileSync(path.join(ROOT, 'skills', 'aol-creator', 'SKILL.md'), 'utf8');
-  assert.match(editor, /aol-creator`? §2\.1/);
-  assert.doesNotMatch(editor, /保存编辑基线/);
+  assert.match(entry, /aol-creator`? §2\.1/);
+  assert.doesNotMatch(entry, /保存编辑基线/);
   assert.match(creator, /### 2\.1 编辑模式/);
+  assert.match(creator, /### 2\.2 首次建档模式/);
+  assert.match(creator, /首次建档模式例外/);
+  assert.match(creator, /由 `aol` §1\.3 进入时/);
   assert.match(creator, /默认只存草稿/);
   assert.match(creator, /#### 7\.7\.5 保存草稿与发布/);
   assert.match(creator, /\/ontologies\/\$ID\/draft/);
 });
 
-test('aol-editor resolves its checkout once before starting', () => {
-  const editor = readFileSync(path.join(ROOT, 'skills', 'aol-editor', 'SKILL.md'), 'utf8');
-  assert.match(editor, /\.ontology-checkout/);
-  assert.match(editor, /WorkBuddy 的宿主根是/);
-  assert.match(editor, /45 秒/);
-  assert.doesNotMatch(editor, /最长 90 秒/);
-  assert.doesNotMatch(editor, /focus=<ClassName>/);
-  assert.doesNotMatch(editor, /npx aol-validate <file>/);
+test('aol entry resolves its checkout once before starting', () => {
+  const entry = readFileSync(path.join(ROOT, 'skills', 'aol', 'SKILL.md'), 'utf8');
+  assert.match(entry, /\.ontology-checkout/);
+  assert.match(entry, /不要按宿主名字猜/);
+  assert.match(entry, /45 秒/);
+  assert.doesNotMatch(entry, /最长 90 秒/);
+  assert.doesNotMatch(entry, /focus=<ClassName>/);
+  assert.doesNotMatch(entry, /npx aol-validate <file>/);
+});
+
+test('aol is the single entry with intent-based onboarding copy', () => {
+  const entry = readFileSync(path.join(ROOT, 'skills', 'aol', 'SKILL.md'), 'utf8');
+  assert.match(entry, /^name: aol$/m);
+  assert.match(entry, /OntoRaison 的唯一入口/);
+  assert.match(entry, /需要用到自己的业务\/经营数据/);
+  assert.match(entry, /新建、修改、删除本体/);
+  assert.match(entry, /第一次使用、带我做案例、打开编辑器/);
+  assert.match(entry, /改数据源、看用户手册/);
+  assert.match(entry, /不确定时也先加载/);
+  assert.match(entry, /不需要业务数据的问题/);
+  assert.match(entry, /不认识的词先按业务问题接住/);
+  assert.doesNotMatch(entry, /Not for pure AOL syntax/);
+  assert.match(entry, /不依赖固定说法/);
+  assert.match(entry, /不要因为措辞不像「分析」/);
+  assert.match(entry, /不要求任何固定口令/);
+  assert.match(entry, /没有可用本体/);
+  assert.match(entry, /唯一命中/);
+  assert.match(entry, /直接按该本体分析/);
+  const firstRun = readFileSync(
+    path.join(ROOT, 'skills', 'aol', 'references', 'first-run.md'),
+    'utf8',
+  );
+  assert.match(firstRun, /业务逻辑图（本体）/);
+  assert.match(firstRun, /发布前不打开平台页面/);
+  assert.match(firstRun, /这几条和你们实际一致吗/);
+  assert.doesNotMatch(firstRun, /三样/);
+});
+
+test('aol-analyzer checks preconditions and separates file mode from inference', () => {
+  const analyzer = readFileSync(path.join(ROOT, 'skills', 'aol-analyzer', 'SKILL.md'), 'utf8');
+  assert.match(analyzer, /前置检查/);
+  assert.match(analyzer, /加载 `aol` §1/);
+  assert.match(analyzer, /0a 没有可用本体/);
+  assert.match(analyzer, /0b 有本体、没有绑定、用户给的是文件/);
+  assert.match(analyzer, /口径来源与缺口/);
+  assert.equal(
+    existsSync(path.join(ROOT, 'skills', 'aol-analyzer', 'references', 'file-mode.md')),
+    true,
+  );
+});
+
+test('aol ships evals for natural business questions', () => {
+  const evals = JSON.parse(
+    readFileSync(path.join(ROOT, 'skills', 'aol', 'evals', 'evals.json'), 'utf8'),
+  );
+  assert.equal(evals.skill_name, 'aol');
+  assert.ok(evals.evals.length >= 5);
+  assert.match(JSON.stringify(evals), /上个月哪个渠道没达标/);
+});
+
+test('aol enforces display, install-consent and terminology rules', () => {
+  const entry = readFileSync(path.join(ROOT, 'skills', 'aol', 'SKILL.md'), 'utf8');
+  assert.match(entry, /链接文字与地址完全相同/);
+  assert.match(entry, /不代表用户看到了页面/);
+  assert.match(entry, /不要自行动手安装、构建或重建/);
+  assert.match(entry, /四条路一次给全/);
+  assert.match(entry, /子技能面向用户的输出同样遵守/);
+  assert.match(entry, /临时目录/);
+  assert.match(entry, /展示后不要结束本轮/);
+  assert.match(entry, /展示不是终点/);
+  assert.match(entry, /固定 8 项、顺序不变/);
+  assert.match(entry, /页面上也能编辑/);
+  assert.match(entry, /最可能出错的 top 3/);
+  assert.match(entry, /创建本体、修改本体、新增指标/);
+  assert.match(entry, /用户手册 \/ 使用手册 \/ 操作说明/);
+  assert.doesNotMatch(entry, /示例固定/);
+  assert.doesNotMatch(entry, /按用户业务替换/);
+  assert.match(entry, /不要把整轮问题交给它后直接采用它的答案/);
+  assert.match(entry, /文件和表格类问题也走完整首启/);
+  assert.match(entry, /用户一上来就带 Excel\/CSV 并问业务问题/);
+  assert.match(entry, /不加载子技能、不进入分析/);
+  assert.match(entry, /先分清实例还是模型/);
+  assert.match(entry, /是新建一台具体设备，还是先把/);
+  assert.match(entry, /没有本体、也不是在填数据源时/);
+  assert.match(entry, /按需打开页面/);
+  assert.match(entry, /日常分析中维护本体/);
+  assert.match(entry, /先查已有本体，再问数据从哪来/);
+  assert.match(entry, /命中后\*\*不要问数据来源\*\*/);
+  assert.match(entry, /没有可用本体时，才问数据位置/);
+  assert.match(entry, /不能省掉第 2 步/);
+  assert.match(entry, /要不要把这几条补进业务逻辑图（本体）/);
+  assert.match(entry, /一次分析最多问一次/);
+  assert.match(entry, /按 `agent-ontology-language` 定义的本体语义结构/);
+  assert.match(entry, /不要按行业或关键词套固定规则/);
+  assert.match(entry, /用户只要一个数字时，先给数字/);
+});
+
+test('aol feature examples keep a fixed 8-item order', () => {
+  const tour = readFileSync(
+    path.join(ROOT, 'skills', 'aol', 'references', 'features-tour.md'),
+    'utf8',
+  );
+  const labels = [
+    '创建本体',
+    '修改本体',
+    '新增指标',
+    '修改指标',
+    '修改关系',
+    '基于本体问数',
+    '基于本体分析',
+    '用户手册',
+  ];
+  let last = -1;
+  for (const label of labels) {
+    const at = tour.indexOf(label);
+    assert.ok(at > last, `${label} 顺序不对`);
+    last = at;
+  }
+  assert.match(tour, /标题和顺序固定/);
+  assert.match(tour, /只把 `\/aol` 后面的业务内容/);
+});
+
+test('aol-guide uses the paired business-logic term in user-facing copy', () => {
+  const guide = readFileSync(path.join(ROOT, 'skills', 'aol-guide', 'SKILL.md'), 'utf8');
+  assert.match(guide, /业务逻辑图（本体）/);
+  assert.doesNotMatch(guide, /已建好的本体/);
+  assert.doesNotMatch(guide, /查看本体/);
+  assert.doesNotMatch(guide, /按照本体规则重算/);
+  assert.match(guide, /练习数据是虚构的/);
+  assert.match(guide, /练习数据缺用户问题所需的表或字段/);
+  assert.match(guide, /用户手册模式/);
+  assert.match(guide, /不要用「按这个字段算，结果更像题目/);
+});
+
+test('every sub-skill declares aol as its parent', () => {
+  for (const name of SKILLS.filter((skill) => skill !== 'aol')) {
+    const text = readFileSync(path.join(ROOT, 'skills', name, 'SKILL.md'), 'utf8');
+    assert.match(text, /parent: aol/, name);
+    assert.match(text, /role: sub-skill/, name);
+    assert.match(text, /【AOL 子技能/, name);
+  }
+});
+
+test('install removes legacy aol-editor and ontology-* skill directories', () => {
+  const dirs = layout();
+  const skills = path.join(dirs.claude, 'skills');
+  const legacy = [
+    ['aol-editor', 'OntoRaison usage guide and editor entry'],
+    ['ontology-editor', 'OntoRaison usage guide and editor entry'],
+    ['ontology-guide', 'Guide a user through an OntoRaison case'],
+  ];
+  for (const [name, description] of legacy) {
+    mkdirSync(path.join(skills, name), { recursive: true });
+    writeFileSync(
+      path.join(skills, name, 'SKILL.md'),
+      `---\nname: ${name}\ndescription: ${description}\n---\n`,
+    );
+  }
+  mkdirSync(path.join(skills, 'ontology-use'), { recursive: true });
+  writeFileSync(
+    path.join(skills, 'ontology-use', 'SKILL.md'),
+    '---\nname: ontology-use\ndescription: unrelated third-party skill\n---\n',
+  );
+
+  const result = run(['--tool', 'claudecode'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  for (const [name] of legacy) {
+    assert.match(result.stdout, new RegExp(`已移除旧版技能 ${name}`));
+    assert.equal(existsSync(path.join(skills, name)), false, name);
+  }
+  assert.equal(existsSync(path.join(skills, 'ontology-use')), true);
+  assert.match(result.stdout, /ontology-use.*无法确认由本仓安装/);
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol')), true);
 });
 
 test('hostRoot reads the registry root for every added host', async () => {

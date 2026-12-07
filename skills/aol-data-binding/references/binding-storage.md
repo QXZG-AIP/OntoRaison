@@ -15,7 +15,7 @@
 
 | 项 | 值 |
 |---|---|
-| 服务根 | 默认 `http://127.0.0.1:3088/api`（仓库内先 `./install.sh`，再按 `aol-editor` §0.2 的统一命令启动） |
+| 服务根 | 默认 `http://127.0.0.1:3088/api`（仓库内先 `./install.sh`，再按 `aol` §0.2 的统一命令启动） |
 | 列表 / 新建 | `GET` / `POST` **`/ontologies/{ontologyId}/bindings`**，`ontologyId` = `ont_` + 16 位十六进制 |
 | 更新 / 删除 | `PUT` / `DELETE` **`/ontologies/{ontologyId}/bindings/{bindingId}`**，`bindingId` = `bind_…` |
 | 定位本体 | `GET /ontologies` 用 `ontologyKey` 匹配语义名 |
@@ -25,7 +25,7 @@ YAML 里的 `boundOntology` / `boundOntologyVersion` 只用于内容配对与版
 
 ## 前置条件
 
-- 平台已启动（仓库内先 `./install.sh`，再按 `aol-editor` §0.2 启动；`GET /health` 返回 `{"ok":true,...}`）。
+- 平台已启动（仓库内先 `./install.sh`，再按 `aol` §0.2 启动；`GET /health` 返回 `{"ok":true,...}`）。
 - 明确父本体的服务端 `ontologyId`：先用 `GET /ontologies` 按 `ontologyKey` 查找，由用户明确目标后再操作；同名或本地文件不能代替目标确认。
 - 已在本地用 `aol-validate` 把本体与绑定都跑到 0 error。
 - 用户明确确认本次是新建还是更新。

@@ -1,11 +1,13 @@
 ---
 name: aol-db
-description: Inspect registered datasource schemas, run read-only SQL, or preview and execute PostgreSQL data changes with aol-db. Use when asked to list tables, check a schema, query data, or write records by primary key.
+description: 【AOL 子技能·由 aol 加载】Inspect registered datasource schemas, run read-only SQL, or preview and execute PostgreSQL data changes with aol-db. Use when asked to list tables, check a schema, query data, or write records by primary key.
 version: 1.0.0
 author: QXZG
 license: Apache-2.0
 platforms: [linux, macos, windows]
 metadata:
+  parent: aol
+  role: sub-skill
   hermes:
     tags: [AOL, aol-db, database, SQL, schema, query, connection, datasource]
     related_skills: [aol-data-binding]
@@ -50,7 +52,7 @@ CLI 先读仓库根 `.env`，再决定 API 根地址（空白视为未设置，�
 2. `API_GATEWAY_BASE_URL` 拼接 `/ontology-platform/api`
 3. `http://127.0.0.1:3088/api`
 
-本机默认按 `aol-editor` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务）。可选：`AOL_DB_PAGE_SIZE`（默认 2000，1..5000）、`AOL_DB_TIMEOUT_SECONDS`（默认 30；CLI 夹到 1..300，服务端执行再夹到 120 秒）。
+本机默认按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务）。可选：`AOL_DB_PAGE_SIZE`（默认 2000，1..5000）、`AOL_DB_TIMEOUT_SECONDS`（默认 30；CLI 夹到 1..300，服务端执行再夹到 120 秒）。
 
 全局选项：`--api-base-url <url>`、`--json`、`--help` / `-h`、`--version`（`aol-db v0.1.0`）。查询还可以加 `--limit`、`--timeout`、`--schema`、`--format table|json`（默认 `json`）。
 
@@ -202,7 +204,7 @@ aol-db mutate plan.json --connection erp_test --apply --expect-preview <预览�
 
 ### `API_UNREACHABLE`
 
-stderr 含 `API_UNREACHABLE` 和实际使用的 base URL，退出 1。按 `aol-editor` §0.2 启动，或用 `--api-base-url` 指定。使用 gateway 部署时确认 `API_GATEWAY_BASE_URL` 能拼出 `/ontology-platform/api`。
+stderr 含 `API_UNREACHABLE` 和实际使用的 base URL，退出 1。按 `aol` §0.2 启动，或用 `--api-base-url` 指定。使用 gateway 部署时确认 `API_GATEWAY_BASE_URL` 能拼出 `/ontology-platform/api`。
 
 ### `API_TIMEOUT`
 

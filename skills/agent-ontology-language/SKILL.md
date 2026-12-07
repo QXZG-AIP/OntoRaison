@@ -1,11 +1,13 @@
 ---
 name: agent-ontology-language
-description: Reference for AOL (Agent Ontology Language) syntax and rules — classes, relationships, cardinality, functions, top-level metrics and standards, naming, YAML/JSON format, and JSON Schema validation. Use when AOL syntax, data types, constraints, or validation rules are needed.
+description: 【AOL 子技能·由 aol 加载】Reference for AOL (Agent Ontology Language) syntax and rules — classes, relationships, cardinality, functions, top-level metrics and standards, naming, YAML/JSON format, and JSON Schema validation. Use when AOL syntax, data types, constraints, or validation rules are needed.
 version: 1.0.0
 author: QXZG
 license: Apache-2.0
 platforms: [linux, macos, windows]
 metadata:
+  parent: aol
+  role: sub-skill
   hermes:
     tags: [AOL, ontology, syntax, schema, validation, reference]
     related_skills: [aol-creator]

@@ -5,7 +5,7 @@ set -euo pipefail
 
 REQUIRED_NODE="22.13"  # node:sqlite 可用的最低版本
 NVM_VERSION="0.40.3"   # 官方 nvm 钉版
-NVM_INSTALL_URL="https://raw.githubusercontent.com/nvm-sh/nvm/v${NVM_VERSION}/install.sh"
+NVM_INSTALL_URL="${NVM_INSTALL_URL:-https://raw.githubusercontent.com/nvm-sh/nvm/v${NVM_VERSION}/install.sh}"
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 PIN_NODE="$(head -n1 "$ROOT_DIR/.nvmrc")"
 

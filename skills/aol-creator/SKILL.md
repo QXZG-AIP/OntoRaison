@@ -1,14 +1,16 @@
 ---
 name: aol-creator
-description: Build a business-domain ontology from a description, documents, DDL, or a database, then bind the confirmed model to RDBMS data. Also provides the edit-mode workflow that `aol-editor` loads for model changes to an existing ontology. Use when asked to 构建领域本体, 知识建模, 领域建模, convert DDL or schema to AOL, or ask how these concepts should be organized. For pure AOL syntax or standalone binding-file questions use `agent-ontology-language` or `aol-data-binding`.
+description: 【AOL 子技能·由 aol 加载】Build a business-domain ontology from a description, documents, DDL, or a database, then bind the confirmed model to RDBMS data. Also provides the onboarding build mode (file-only, no binding) and the edit-mode workflow that `aol` loads for model changes to an existing ontology. Use when asked to 构建领域本体, 知识建模, 领域建模, convert DDL or schema to AOL, or ask how these concepts should be organized. For pure AOL syntax or standalone binding-file questions use `agent-ontology-language` or `aol-data-binding`.
 version: 3.4.0
 author: QXZG
 license: Apache-2.0
 platforms: [linux, macos, windows]
 metadata:
+  parent: aol
+  role: sub-skill
   hermes:
     tags: [ontology, knowledge-engineering, domain-modeling, AOL, semantic-web, construction, ontology-skills]
-    related_skills: [agent-ontology-language, aol-db, aol-data-binding, aol-editor]
+    related_skills: [agent-ontology-language, aol-db, aol-data-binding, aol]
 ---
 
 # Ontology Creator — 场景驱动的本体构建智能体
@@ -45,17 +47,19 @@ metadata:
 >
 > **触发条件**：本技能被调用的那一轮，无论用户第一句是「构建图书馆本体」还是只贴了一份 DDL，都先做这件事。不要因为「用户只想先聊概念」而跳过。
 >
-> **编辑模式例外**：由 `aol-editor` 进入编辑模式时，不要执行本节；沿用 editor 已锁定的 `$BASE` 和具体 `?ontology=` URL，直接到 §2.1。
+> **编辑模式例外**：由 `aol` 进入编辑模式时，不要执行本节；沿用 editor 已锁定的 `$BASE` 和具体 `?ontology=` URL，直接到 §2.1。
+>
+> **首次建档模式例外**：由 `aol` §1.1 进入 §2.2 时，不要执行本节，也不要在没有本体时打开根页面；发布成功后由 `aol` 打开 `?ontology=` 展示。
 
 按顺序执行：
 
 1. **定端口**：仓库根（OntoRaison 仓库目录）有 `.dev.local.ports` 就取其中 `api`、`web` 字段；没有就按缺省 `3088` / `3091`。`./start.sh` 会把实际端口写进这个文件（默认端口被占用时后移），所以**启动后要重读一次**。
 2. **探活**：`curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:<api 端口>/api/health"`，返回 `200` 视为平台已在运行。
 3. **已运行**：跳过启动，直接到第 5 步。
-4. **未运行**：按 `aol-editor` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务执行），不要用 `Start-Process` / `nohup` 自己包一层。启动后重读 `.dev.local.ports` 拿实际端口，再每 3 秒请求一次 `/api/health`，90 秒内收到 HTTP 200 才继续；超时按失败处理，说明平台已在后台启动但尚未就绪。不要运行 `./start.sh docker`。
+4. **未运行**：按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务执行），不要用 `Start-Process` / `nohup` 自己包一层。启动后重读 `.dev.local.ports` 拿实际端口，再每 3 秒请求一次 `/api/health`，90 秒内收到 HTTP 200 才继续；超时按失败处理，说明平台已在后台启动但尚未就绪。不要运行 `./start.sh docker`。
 5. **打开编辑器页面**（这一步必须执行，只给链接等于没做）：地址端口取 `.dev.local.ports` 的 `web` 字段（缺省 `3091`）。**按能力优先选一种方式即可，不要重复开两次**：
 
-   1. **宿主自带的开页面能力（首选）**：若当前宿主提供打开页面/预览的工具或命令——例如 Trae 的 `OpenPreview` 工具、IDE 的预览面板或内置浏览器——优先用它打开 `http://localhost:<web 端口>`。用 `OpenPreview` 这类工具时，必须传入**本次真实启动或探活那条命令的 command_id** 与完整 URL，不要凭空构造。
+   1. **宿主自带的开页面能力（首选）**：若当前宿主提供打开页面/预览的工具或命令——如预览面板、内置浏览器——优先用它打开 `http://localhost:<web 端口>`。这类工具通常要求传入**本次真实启动或探活那条命令的 command_id** 与完整 URL，不要凭空构造。
    2. **系统默认浏览器（宿主没有原生方式时）**：macOS `open "http://localhost:<web 端口>"`；Windows `start "" "http://localhost:<web 端口>"`；Linux `xdg-open "http://localhost:<web 端口>"`。命令退出码为 `0` 即视为已交给浏览器；**不要**因为该命令挂了前台而阻塞——它会立刻返回。
 
    两种方式都不可用（无图形界面、SSH / 容器、相关工具不存在或调用失败）时，不重试、不报错中断，直接进入第 6 步用链接兜底，并在回复里说明「未能自动打开页面，请点下方链接」。
@@ -78,7 +82,7 @@ metadata:
 - **默认目的**：除非用户明确说明其他用途，全程按「智能体应用底座」推进，不单独提问构建目的；在收集确认/草稿呈现中声明，用户可纠正。
 - **验收标准**：能力问题是本体的验收标准；绑定覆盖矩阵与 `aol-validate` 报告是数据绑定的验收标准。
 - **产出**：固定 `.aol.yaml`；有已确认 RDBMS 数据源时追加独立 `.aol.binding.yaml`。
-- **两种入口**：从零构建走 §2 的五段流程；编辑既有本体由 `aol-editor` 进入 §2.1 的编辑模式。
+- **三种入口**：从零构建走 §2 的五段流程；编辑既有本体由 `aol` 进入 §2.1 的编辑模式；首次使用由 `aol` §1.1 交给 §2.2 的首次建档模式（文件模式无数据源，只交付本体，不做绑定）。
 
 ## 2. 五段流程总览
 
@@ -92,11 +96,11 @@ metadata:
       ↑________________________|  （Stage 5 发现模型冲突，经用户同意可回退 Stage 4）
 ```
 
-> **编辑既有本体**：不进入上面五段流程。由 `aol-editor` 传入上下文后，直接按 §2.1 执行；不执行 §0.1 的默认打开。
+> **编辑既有本体**：不进入上面五段流程。由 `aol` 传入上下文后，直接按 §2.1 执行；不执行 §0.1 的默认打开。
 
-### 2.1 编辑模式（由 `aol-editor` 进入）
+### 2.1 编辑模式（由 `aol` 进入）
 
-> 入口：用户要修改**已经存在**的本体。`aol-editor` 负责锁定平台、定位对象、取得写入授权并把上下文交到这里。进入本节后不要执行 Stage 1–5 的新建流程，也不要执行 §0.1 的默认打开根页面；按下面的编辑流程执行。默认只存草稿，发布必须由用户明确授权。
+> 入口：用户要修改**已经存在**的本体。`aol` 负责锁定平台、定位对象、取得写入授权并把上下文交到这里。由 `aol` §1.3 进入时，只处理这次确认的缺口，不重跑五段流程。进入本节后不要执行 Stage 1–5 的新建流程，也不要执行 §0.1 的默认打开根页面；按下面的编辑流程执行。默认只存草稿，发布必须由用户明确授权。
 
 交接上下文：`$BASE`、本体 `id` / `ontologyKey`、平台 `revision`、用户要改什么、授权级别（draft-only / publish）、本次涉及的绑定，以及已打开的 `?ontology=` URL。缺任一项先补齐；平台不明确时停下问用户，不回退本地。
 
@@ -111,6 +115,28 @@ metadata:
 **草稿与发布**：只存草稿不产生新版本；只带本体时，受影响的现有绑定也须通过配对校验。若需同步修绑定，先确认；`/draft` 一次只能带一份绑定，多份需要一起调整时先确定分步方案，不写入明知不兼容的草稿。发布新版本先核对平台现有绑定和上一版 `bindingSnapshot`；有已发布绑定时默认保留其映射；平台可编辑绑定与快照内容不同，或有多份候选时，先展示差异并请用户选定，不能拿旧快照默默覆盖现有绑定。发布只固化一份，其余不改。仅当平台没有现有绑定且上一版也没有绑定快照，或用户明确接受本次版本不带绑定时，才能省略 `binding`。版本查重、`aol-eq` 比对、版本号处理和改号后重新校验按 §7.7.4 / §7.9 的第 5–8 步执行；不套用 §7.9 的自动发布、未找到就新建、发布前刷新 revision 的流程。不覆盖同号版本，改用未占用的版本号。
 
 **失败与冲突**：并发冲突时读回本体和绑定的最新原文与 revision，把差异告诉用户；只有用户确认后，才能在新基线上重新应用改动、重新校验和确认写入，不得只更换 revision 重试。写入超时、连接中断、写入报错或回读不一致时，不自动重试；可先探活，但必须用同一 `$BASE` 只读核对实际状态：本体草稿、受影响绑定、版本列表和版本详情。对照基线和候选内容，分别报告已落盘、未落盘和无法确认的部分；部分写入或无法确认时停下，不自动撤销或重复提交。非 2xx 报告 HTTP 状态和脱敏后的 `code` / `message` 或 `error`；无 HTTP 响应则报告传输错误。不根据失败响应推断「完全没写入」，也不在回读确认前声称已保存或已发布。
+
+### 2.2 首次建档模式（由 `aol` 首启流程进入）
+
+> 入口：`aol` §1.1 已完成初算，用户确认或纠正了口径。目标是把已确认的规则一次落成最小可用的本体并发布；不做五段流程的逐阶段确认，也不重新追问已经回答过的问题。
+
+交接内容（缺任一项先补齐，不要回退到猜测）：
+
+- 已确认口径表：每条含口径名、字段或做法、适用对象、例外；
+- 本次回答的问题与结果（每题用了哪条口径）；
+- 数据位置：文件模式只有文件说明与样本字段，没有数据源；数据库模式传已测试通过的数据源名与 `$BASE`；
+- `$ROOT`、Web 端口、是否已授权发布（用户说过「存下来」）；
+- 需要标 `待补充` 的项。
+
+执行顺序：
+
+1. **建模**：只建覆盖本次问题所需的对象、关系和指标；不扩展用户没确认的业务规则。口径落不到的字段或关系标 `待补充`，不用猜测补齐。
+2. **无数据源时跳过 Stage 5**，只交付本体；有数据源时按 §7 生成绑定并配对校验。
+3. **校验**：`aol-validate` 0 ERROR；有绑定时用 `validatePair` 配对校验。
+4. **发布**：按 §7.7.5 发布并回读；用户已明确「存下来」才直接发布，否则先问一句。版本号按 §7.7.4 处理。
+5. **交付**：返回本体 `id`、`ontologyKey`、版本号、`?ontology=` 链接，以及一段面向业务用户的摘要（对象、关系、口径各一句），不要输出日志或命令；面向业务用户时称「业务逻辑图（本体）」，不需要用户理解「本体」这个词。
+
+边界：用户后续要补规则、改口径时，按 §2.1 编辑模式处理，不再走本模式。
 
 ### 交互原则
 
@@ -938,7 +964,7 @@ classes:
 - `agent-ontology-language`：本体字段合法值、数据类型、约束、命名、关系、边属性 `properties`、术语别名 `aliases` 和完整 AOL 示例；Stage 4 回退修订本体时也查阅。
 - `aol-db`：Stage 2 与 Stage 5 的连接确认、tables/views/schema 探查及必要的只读查询。
 - `aol-data-binding`：生成、审查和修订 `datasources`、`classBindings`、`relationshipBindings`（含关系边属性 `props` 映射与概念类端点），以及处理 FK、组合键、bridge/query 等绑定结构。
-- `aol-editor`：OntoRaison 使用入口与对象定位；编辑既有本体时由它传入平台、目标、revision 与写入授权，本技能按 §2.1 执行。数据源管理仍归它。
+- `aol`：OntoRaison 使用入口与对象定位；编辑既有本体时由它传入平台、目标、revision 与写入授权，本技能按 §2.1 执行。数据源管理仍归它。
 - `aol-virtual-abox`：本体与绑定都已就位、用户要用本体回答单次实例级或单指标级数据问题时查阅——虚拟 ABox（不物化，直接生成只读 SQL 经 `aol-db` 执行）。
 - `aol-analyzer`：本体与绑定已就位、用户要基于本体开展多步业务数据分析、指标对比、标准分档评判或沿关系链下钻归因时查阅。
 - **校验能力**以 `tools/aol-validator/README.md` 与 `aol-validate` 的实际输出为准（仓库内未做全局安装时用 `npx aol-validate`；本仓没有独立的 `aol-validator` 技能）。规则目录 42 条：19 条本体规则 + 23 条绑定规则，B26 已删除。
