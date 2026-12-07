@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import type { DatasourceConnection } from '@ontology/shared';
 import { getStore, initStorage } from '../../storage/index.js';
 import type { DatasourceRecord } from '../../storage/ports.js';
-import { testDatasourceConnection } from './drivers.js';
+import { describeTable, testDatasourceConnection } from './drivers.js';
 import {
   decryptCredential,
   encryptCredential,
@@ -16,8 +16,10 @@ import {
 import { PASSWORD_MASK, type DatasourceInput } from './types.js';
 import {
   createDatasource,
+  executeDatasourceQuery,
   getDatasource,
   loadDatasourceConfigByName,
+  readDatasourceColumns,
   testDatasource,
   updateDatasource,
 } from './service.js';
@@ -89,6 +91,7 @@ describe('datasource service credential encryption', () => {
     delete process.env.DATASOURCE_ENCRYPTION_KEY_FILE;
     resetDatasourceKeyCache();
     vi.mocked(encryptCredential).mockClear();
+    vi.mocked(describeTable).mockReset();
   });
 
   afterEach(async () => {
@@ -328,6 +331,96 @@ describe('datasource service credential encryption', () => {
       await updateDatasource(id, hostInput({ username: '', password: '' }));
 
       expect(encryptCredential).toHaveBeenCalledTimes(0);
+    });
+  });
+
+  describe('MongoDB configuration and probe routing', () => {
+    it('accepts structured MongoDB without credentials and stores replicaSet/tls', async () => {
+      const created = await createDatasource({
+        name: 'mongo-structured',
+        dbtype: 'mongodb',
+        connection: {
+          host: 'db',
+          port: '27017',
+          database: 'app',
+          authSource: 'admin',
+          replicaSet: 'rs0',
+          tls: true,
+        },
+      });
+      const stored = await storedConnection(created.id);
+
+      expect(stored.username).toBeUndefined();
+      expect(stored.password).toBeUndefined();
+      expect(stored.replicaSet).toBe('rs0');
+      expect(stored.tls).toBe(true);
+      const pub = await getDatasource(created.id);
+      expect(pub.connection).toMatchObject({
+        authSource: 'admin',
+        replicaSet: 'rs0',
+        tls: true,
+      });
+      expect(pub.connection.username).toBeUndefined();
+      expect(pub.connection.password).toBeUndefined();
+    });
+
+    it('rejects a MongoDB URI without a database', async () => {
+      await expect(
+        createDatasource({
+          name: 'mongo-bad-uri',
+          dbtype: 'mongodb',
+          connection: { uri: 'mongodb://db:27017' },
+        }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', status: 400 });
+      await expect(storedRows()).resolves.toHaveLength(0);
+    });
+
+    it('stores a MongoDB URI and exposes a masked URI with parsed database', async () => {
+      const created = await createDatasource({
+        name: 'mongo-uri',
+        dbtype: 'mongodb',
+        connection: { uri: 'mongodb://alice:secret@db:27017/app' },
+      });
+      const stored = await storedConnection(created.id);
+
+      expect(isEncryptedCredential(stored.uri)).toBe(true);
+      expect(stored.database).toBe('app');
+      const pub = await getDatasource(created.id);
+      expect(pub.connection.uri).toBe(PASSWORD_MASK);
+      expect(pub.connection.database).toBe('app');
+    });
+
+    it('bypasses SQL name parsing for MongoDB columns', async () => {
+      const created = await createDatasource({
+        name: 'mongo-columns',
+        dbtype: 'mongodb',
+        connection: { uri: 'mongodb://db:27017/app' },
+      });
+      vi.mocked(describeTable).mockResolvedValueOnce([
+        { name: '_id', type: 'string', primary: true, nullable: false },
+      ]);
+
+      await expect(readDatasourceColumns(created.id, 'events.2026')).resolves.toEqual({
+        table: { namespace: '', name: 'events.2026' },
+        columns: [{ name: '_id', type: 'string', primary: true, nullable: false }],
+      });
+      expect(describeTable).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'mongodb' }),
+        'events.2026',
+        expect.anything(),
+      );
+    });
+
+    it('rejects MongoDB queries before SQL parsing', async () => {
+      const created = await createDatasource({
+        name: 'mongo-query',
+        dbtype: 'mongodb',
+        connection: { uri: 'mongodb://db:27017/app' },
+      });
+
+      await expect(
+        executeDatasourceQuery(created.id, { sql: 'DELETE FROM t' }),
+      ).rejects.toMatchObject({ code: 'DATASOURCE_DBTYPE_UNSUPPORTED', status: 400 });
     });
   });
 

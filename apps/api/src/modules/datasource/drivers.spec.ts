@@ -128,6 +128,22 @@ describe('unsupported datasource types', () => {
       { name: '_id', type: 'string' },
     ]);
   });
+
+  it('returns lazy MongoDB schema without sampling columns', async () => {
+    driverMocks.mongoListObjects.mockResolvedValueOnce([
+      { namespace: 'app', name: 'orders' },
+    ]);
+
+    await expect(listDatabaseSchema(config('mongodb'))).resolves.toEqual([
+      { name: 'orders', columns: [] },
+    ]);
+    expect(driverMocks.mongoListObjects).toHaveBeenCalledWith(
+      expect.anything(),
+      'collection',
+      expect.anything(),
+    );
+    expect(driverMocks.mongoColumns).not.toHaveBeenCalled();
+  });
 });
 
 function mockPgClient(connect: () => Promise<void> = async () => undefined): void {
