@@ -102,6 +102,14 @@ export const HOSTS = [
     docs: 'https://qwenwork.cn/docs/features/skills',
   },
   {
+    // MiniMax Code（MCode）的数据根目录，技能落在 `~/.minimax/skills/<技能名>/SKILL.md`。
+    id: 'mcode',
+    aliases: ['mcode', 'minimaxcode', 'minimax-code'],
+    envVar: 'MINIMAX_DATA_DIR',
+    root: '.minimax',
+    docs: 'https://agent.minimaxi.com/docs/code/agents/skills',
+  },
+  {
     id: 'qwenwork-intl',
     aliases: ['qwenwork-intl', 'qwenwork-global'],
     envVar: 'QWENWORK_INTL_HOME',
