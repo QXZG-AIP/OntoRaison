@@ -1,4 +1,5 @@
 import { sqliteColumns, sqliteObjects, sqliteQuery, sqliteSchema, sqliteTest } from './sqlite.js';
+import { mongoTest } from './mongodb.js';
 import { redactSecrets } from './crypto.js';
 import {
   assertSafeIdentifier,
@@ -269,12 +270,7 @@ const drivers: Record<DatasourceType, DriverModule> = {
       message: 'Oracle connection test is not implemented yet.',
     }),
   },
-  mongodb: {
-    test: async () => ({
-      ok: false,
-      message: 'MongoDB connection test is not implemented yet.',
-    }),
-  },
+  mongodb: { test: mongoTest },
 };
 
 export async function testDatasourceConnection(

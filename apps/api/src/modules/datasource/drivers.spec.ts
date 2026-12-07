@@ -6,6 +6,7 @@ const driverMocks = vi.hoisted(() => ({
   pgClient: vi.fn(),
   clickhouseCreateClient: vi.fn(),
   mssqlConnect: vi.fn(),
+  mongoTest: vi.fn(async () => ({ ok: true, message: 'Connection successful.', latencyMs: 1 })),
 }));
 
 vi.mock('mysql2/promise', () => ({ createConnection: driverMocks.mysqlCreateConnection }));
@@ -14,6 +15,10 @@ vi.mock('@clickhouse/client', () => ({ createClient: driverMocks.clickhouseCreat
 vi.mock('mssql', () => ({
   default: { connect: driverMocks.mssqlConnect, NVarChar: 'nvarchar' },
 }));
+vi.mock('./mongodb.js', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return { ...actual, mongoTest: driverMocks.mongoTest };
+});
 
 const { describeTable, executeQuery, listDatabaseSchema, listTables, listViews, testDatasourceConnection } =
   await import('./drivers.js');
@@ -23,6 +28,8 @@ beforeEach(() => {
   driverMocks.pgClient.mockReset();
   driverMocks.clickhouseCreateClient.mockReset();
   driverMocks.mssqlConnect.mockReset();
+  driverMocks.mongoTest.mockReset();
+  driverMocks.mongoTest.mockResolvedValue({ ok: true, message: 'Connection successful.', latencyMs: 1 });
 });
 
 function config(type: DecryptedConnectionConfig['type']): DecryptedConnectionConfig {
@@ -37,7 +44,7 @@ function expectNoConnection(): void {
 }
 
 describe('unsupported datasource types', () => {
-  for (const type of ['oracle', 'mongodb'] as const) {
+  for (const type of ['oracle'] as const) {
     it(`rejects ${type} before opening any connection`, async () => {
       const expected = { code: 'DATASOURCE_DBTYPE_UNSUPPORTED', status: 400 };
       await expect(listTables(config(type))).rejects.toMatchObject(expected);
@@ -49,6 +56,13 @@ describe('unsupported datasource types', () => {
       expectNoConnection();
     });
   }
+
+  it('dispatches mongodb connection tests to the mongodb driver', async () => {
+    const result = await testDatasourceConnection(config('mongodb'));
+    expect(result.ok).toBe(true);
+    expect(driverMocks.mongoTest).toHaveBeenCalledTimes(1);
+    expect(result.message).not.toContain('not implemented');
+  });
 });
 
 function mockPgClient(connect: () => Promise<void> = async () => undefined): void {
