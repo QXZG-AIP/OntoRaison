@@ -1,5 +1,5 @@
 import { sqliteColumns, sqliteObjects, sqliteQuery, sqliteSchema, sqliteTest } from './sqlite.js';
-import { mongoListObjects, mongoTest } from './mongodb.js';
+import { mongoColumns, mongoListObjects, mongoTest } from './mongodb.js';
 import { redactSecrets } from './crypto.js';
 import {
   assertSafeIdentifier,
@@ -580,6 +580,9 @@ export async function describeTable(
     throw new DatasourceError('Table name is required.', 400, 'INVALID_INPUT');
   }
   if (cfg.type === 'sqlite') return sqliteColumns(cfg.dbname, trimmed, opts.namespace);
+  if (cfg.type === 'mongodb') {
+    return mongoColumns(cfg, trimmed, { timeoutMs: probeTimeout(opts) });
+  }
   const family = sqlFamilyOf(cfg.type);
   const timeoutMs = probeTimeout(opts);
   const target = parseQualifiedName(trimmed, opts.namespace ?? defaultNamespace(family, cfg));
@@ -672,6 +675,10 @@ export async function listTableColumns(
     return [];
   }
   if (cfg.type === 'sqlite') return sqliteColumns(cfg.dbname, table);
+  if (cfg.type === 'mongodb') {
+    const columns = await mongoColumns(cfg, table, { timeoutMs });
+    return columns.map(({ name, type }) => ({ name, type }));
+  }
   if (cfg.type === 'mysql' || cfg.type === 'doris' || cfg.type === 'hive') {
     return withMysql(cfg, timeoutMs, undefined, async (connection) => {
       const [rows] = await withTimeout(

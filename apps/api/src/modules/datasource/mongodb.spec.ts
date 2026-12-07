@@ -1,5 +1,6 @@
+import { Binary, Decimal128, Long, ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mongoListObjects, mongoTest, resolveMongoConnection } from './mongodb.js';
+import { mongoColumns, mongoListObjects, mongoTest, resolveMongoConnection } from './mongodb.js';
 import type { DecryptedConnectionConfig } from './types.js';
 
 const mongoMock = vi.hoisted(() => ({
@@ -156,6 +157,123 @@ describe('mongoListObjects', () => {
   it('closes the client after listing', async () => {
     listCollections.mockReturnValue({ toArray: async () => [] });
     await mongoListObjects(config({ uri: 'mongodb://db:27017/app' }), 'collection');
+    expect(mongoMock.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('mongoColumns', () => {
+  const aggregate = vi.fn();
+  const collection = vi.fn(() => ({ aggregate }));
+
+  beforeEach(() => {
+    mongoMock.connect.mockClear();
+    mongoMock.close.mockClear();
+    mongoMock.db.mockReset();
+    mongoMock.db.mockReturnValue({ collection });
+    aggregate.mockReset();
+    collection.mockClear();
+  });
+
+  it('returns empty columns for an empty collection', async () => {
+    aggregate.mockReturnValue({ toArray: async () => [] });
+
+    await expect(mongoColumns(config({ uri: 'mongodb://db:27017/app' }), 'empty'))
+      .resolves.toEqual([]);
+    expect(aggregate).toHaveBeenCalledWith(
+      [{ $sample: { size: 100 } }],
+      expect.objectContaining({ maxTimeMS: expect.any(Number) }),
+    );
+  });
+
+  it('infers fields, marks _id primary, and tracks nullability', async () => {
+    aggregate.mockReturnValue({
+      toArray: async () => [
+        { _id: new ObjectId(), name: 'a', amount: new Decimal128('1.5') },
+        { _id: new ObjectId(), name: null, active: true },
+      ],
+    });
+
+    const columns = await mongoColumns(config({ uri: 'mongodb://db:27017/app' }), 'orders');
+
+    expect(columns).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: '_id', primary: true, nullable: false }),
+      expect.objectContaining({ name: 'name', type: 'string', nullable: true }),
+      expect.objectContaining({ name: 'amount', type: 'number', nullable: true }),
+      expect.objectContaining({ name: 'active', type: 'boolean', nullable: true }),
+    ]));
+  });
+
+  it('maps BSON and scalar types to stable names', async () => {
+    aggregate.mockReturnValue({
+      toArray: async () => [{
+        _id: new ObjectId(),
+        blob: new Binary(Buffer.from('x')),
+        decimal: new Decimal128('2.5'),
+        long: Long.fromString('9007199254740993'),
+        int: 3,
+        float: 1.5,
+        bool: true,
+        date: new Date(),
+        obj: { a: 1 },
+        arr: [1],
+        missingType: null,
+      }],
+    });
+
+    const columns = await mongoColumns(config({ uri: 'mongodb://db:27017/app' }), 'types');
+    const byName = new Map(columns.map((column) => [column.name, column.type]));
+
+    expect(byName.get('_id')).toBe('string');
+    expect(byName.get('blob')).toBe('string');
+    expect(byName.get('decimal')).toBe('number');
+    expect(byName.get('long')).toBe('integer');
+    expect(byName.get('int')).toBe('integer');
+    expect(byName.get('float')).toBe('number');
+    expect(byName.get('bool')).toBe('boolean');
+    expect(byName.get('date')).toBe('datetime');
+    expect(byName.get('obj')).toBe('object');
+    expect(byName.get('arr')).toBe('array');
+    expect(byName.get('missingType')).toBe('string');
+  });
+
+  it('samples at most 100 documents and calls aggregate once', async () => {
+    aggregate.mockReturnValue({ toArray: async () => [{ a: 1 }] });
+
+    await mongoColumns(config({ uri: 'mongodb://db:27017/app' }), 'orders');
+
+    expect(aggregate).toHaveBeenCalledTimes(1);
+    expect(aggregate.mock.calls[0]?.[0]).toEqual([{ $sample: { size: 100 } }]);
+  });
+
+  it('wraps aggregate failures as redacted driver errors', async () => {
+    aggregate.mockRejectedValueOnce(new Error('not authorized mongodb://u:secret@db/app'));
+
+    const error = await mongoColumns(
+      config({ uri: 'mongodb://u:secret@db/app' }),
+      'orders',
+    ).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ code: 'DRIVER_ERROR', status: 502 });
+    expect((error as Error).message).not.toContain('secret');
+  });
+
+  it('keeps concurrent collection requests independent', async () => {
+    aggregate.mockReturnValue({ toArray: async () => [{ _id: new ObjectId(), value: 1 }] });
+
+    const [left, right] = await Promise.all([
+      mongoColumns(config({ uri: 'mongodb://db:27017/app' }), 'left'),
+      mongoColumns(config({ uri: 'mongodb://db:27017/app' }), 'right'),
+    ]);
+
+    expect(left).toHaveLength(2);
+    expect(right).toHaveLength(2);
+    expect(aggregate).toHaveBeenCalledTimes(2);
+    expect(collection.mock.calls.map(([name]) => name)).toEqual(['left', 'right']);
+  });
+
+  it('closes the client after describing', async () => {
+    aggregate.mockReturnValue({ toArray: async () => [] });
+    await mongoColumns(config({ uri: 'mongodb://db:27017/app' }), 'orders');
     expect(mongoMock.close).toHaveBeenCalledTimes(1);
   });
 });

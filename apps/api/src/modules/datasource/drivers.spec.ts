@@ -8,6 +8,7 @@ const driverMocks = vi.hoisted(() => ({
   mssqlConnect: vi.fn(),
   mongoTest: vi.fn(async () => ({ ok: true, message: 'Connection successful.', latencyMs: 1 })),
   mongoListObjects: vi.fn(async () => []),
+  mongoColumns: vi.fn(async () => []),
 }));
 
 vi.mock('mysql2/promise', () => ({ createConnection: driverMocks.mysqlCreateConnection }));
@@ -22,11 +23,19 @@ vi.mock('./mongodb.js', async (importOriginal) => {
     ...actual,
     mongoTest: driverMocks.mongoTest,
     mongoListObjects: driverMocks.mongoListObjects,
+    mongoColumns: driverMocks.mongoColumns,
   };
 });
 
-const { describeTable, executeQuery, listDatabaseSchema, listTables, listViews, testDatasourceConnection } =
-  await import('./drivers.js');
+const {
+  describeTable,
+  executeQuery,
+  listDatabaseSchema,
+  listTables,
+  listTableColumns,
+  listViews,
+  testDatasourceConnection,
+} = await import('./drivers.js');
 
 beforeEach(() => {
   driverMocks.mysqlCreateConnection.mockReset();
@@ -37,6 +46,8 @@ beforeEach(() => {
   driverMocks.mongoTest.mockResolvedValue({ ok: true, message: 'Connection successful.', latencyMs: 1 });
   driverMocks.mongoListObjects.mockReset();
   driverMocks.mongoListObjects.mockResolvedValue([]);
+  driverMocks.mongoColumns.mockReset();
+  driverMocks.mongoColumns.mockResolvedValue([]);
 });
 
 function config(type: DecryptedConnectionConfig['type']): DecryptedConnectionConfig {
@@ -94,6 +105,28 @@ describe('unsupported datasource types', () => {
       'view',
       expect.anything(),
     );
+  });
+
+  it('describes mongodb columns without SQL name parsing', async () => {
+    driverMocks.mongoColumns.mockResolvedValueOnce([
+      { name: '_id', type: 'string', primary: true, nullable: false },
+    ]);
+
+    await expect(describeTable(config('mongodb'), 'events.2026')).resolves.toEqual([
+      { name: '_id', type: 'string', primary: true, nullable: false },
+    ]);
+    expect(driverMocks.mongoColumns).toHaveBeenCalledWith(
+      expect.anything(),
+      'events.2026',
+      expect.anything(),
+    );
+
+    driverMocks.mongoColumns.mockResolvedValueOnce([
+      { name: '_id', type: 'string', primary: true, nullable: false },
+    ]);
+    await expect(listTableColumns(config('mongodb'), 'events.2026')).resolves.toEqual([
+      { name: '_id', type: 'string' },
+    ]);
   });
 });
 
