@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { satisfies } from 'semver';
-import { ensureEnvFile, renderLauncher } from './install.mjs';
+import { BUILD_STEPS, ensureEnvFile, renderLauncher } from './install.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const INSTALL = path.join(ROOT, 'scripts', 'install.mjs');
@@ -75,6 +75,13 @@ function run(args, dirs, env = {}) {
 function skillFile(host, name) {
   return path.join(host, 'skills', name, 'SKILL.md');
 }
+
+test('installer always rebuilds shared before validator and aol-db', () => {
+  assert.deepEqual(
+    BUILD_STEPS.map((step) => step.script),
+    ['build:shared', 'build:validator', 'build:aol-db'],
+  );
+});
 
 test('first install writes .env with a generated datasource key', () => {
   const base = mkdtempSync(path.join(tmpdir(), 'ontology-env-'));
