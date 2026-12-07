@@ -6,6 +6,9 @@ vi.mock('~/data-provider', () => ({
   useGetDatasourcesQuery: () => ({
     data: { datasources: [{ id: 'warehouse', name: 'Warehouse', dbtype: 'postgresql' }] },
   }),
+  useDatasourceColumnsMutation: () => ({
+    mutate: vi.fn(),
+  }),
   useDatasourceSchemaMutation: () => ({
     mutate: (_id: string, options: { onSuccess: (data: unknown) => void }) =>
       options.onSuccess({

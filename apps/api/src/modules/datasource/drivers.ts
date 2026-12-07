@@ -1,4 +1,5 @@
 import { sqliteColumns, sqliteObjects, sqliteQuery, sqliteSchema, sqliteTest } from './sqlite.js';
+import { mongoColumns, mongoListObjects, mongoTest } from './mongodb.js';
 import { redactSecrets } from './crypto.js';
 import {
   assertSafeIdentifier,
@@ -269,12 +270,7 @@ const drivers: Record<DatasourceType, DriverModule> = {
       message: 'Oracle connection test is not implemented yet.',
     }),
   },
-  mongodb: {
-    test: async () => ({
-      ok: false,
-      message: 'MongoDB connection test is not implemented yet.',
-    }),
-  },
+  mongodb: { test: mongoTest },
 };
 
 export async function testDatasourceConnection(
@@ -459,6 +455,9 @@ export async function listTables(
   opts: ProbeOptions = {},
 ): Promise<DbObjectName[]> {
   if (cfg.type === 'sqlite') return sqliteObjects(cfg.dbname, 'table', opts.namespace);
+  if (cfg.type === 'mongodb') {
+    return mongoListObjects(cfg, 'collection', { timeoutMs: probeTimeout(opts) });
+  }
   const family = sqlFamilyOf(cfg.type);
   const timeoutMs = probeTimeout(opts);
   const namespace = opts.namespace ?? defaultNamespace(family, cfg);
@@ -516,6 +515,9 @@ export async function listViews(
   opts: ProbeOptions = {},
 ): Promise<DbObjectName[]> {
   if (cfg.type === 'sqlite') return sqliteObjects(cfg.dbname, 'view', opts.namespace);
+  if (cfg.type === 'mongodb') {
+    return mongoListObjects(cfg, 'view', { timeoutMs: probeTimeout(opts) });
+  }
   const family = sqlFamilyOf(cfg.type);
   const timeoutMs = probeTimeout(opts);
   const namespace = opts.namespace ?? defaultNamespace(family, cfg);
@@ -578,6 +580,9 @@ export async function describeTable(
     throw new DatasourceError('Table name is required.', 400, 'INVALID_INPUT');
   }
   if (cfg.type === 'sqlite') return sqliteColumns(cfg.dbname, trimmed, opts.namespace);
+  if (cfg.type === 'mongodb') {
+    return mongoColumns(cfg, trimmed, { timeoutMs: probeTimeout(opts) });
+  }
   const family = sqlFamilyOf(cfg.type);
   const timeoutMs = probeTimeout(opts);
   const target = parseQualifiedName(trimmed, opts.namespace ?? defaultNamespace(family, cfg));
@@ -670,6 +675,10 @@ export async function listTableColumns(
     return [];
   }
   if (cfg.type === 'sqlite') return sqliteColumns(cfg.dbname, table);
+  if (cfg.type === 'mongodb') {
+    const columns = await mongoColumns(cfg, table, { timeoutMs });
+    return columns.map(({ name, type }) => ({ name, type }));
+  }
   if (cfg.type === 'mysql' || cfg.type === 'doris' || cfg.type === 'hive') {
     return withMysql(cfg, timeoutMs, undefined, async (connection) => {
       const [rows] = await withTimeout(
@@ -872,6 +881,10 @@ export async function listDatabaseSchema(
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<DbSchemaTable[]> {
   if (cfg.type === 'sqlite') return sqliteSchema(cfg.dbname);
+  if (cfg.type === 'mongodb') {
+    const objects = await mongoListObjects(cfg, 'collection', { timeoutMs });
+    return objects.map(({ name }) => ({ name, columns: [] }));
+  }
   if (cfg.type === 'mysql' || cfg.type === 'doris' || cfg.type === 'hive') {
     const mysql = await import('mysql2/promise');
     const connection = await withTimeout(
@@ -1007,5 +1020,9 @@ export async function listDatabaseSchema(
       await pool.close().catch(() => undefined);
     }
   }
-  throw new Error(`Cannot read schema for datasource type ${cfg.type}.`);
+  throw new DatasourceError(
+    `Cannot read schema for datasource type ${cfg.type}.`,
+    400,
+    'DATASOURCE_DBTYPE_UNSUPPORTED',
+  );
 }

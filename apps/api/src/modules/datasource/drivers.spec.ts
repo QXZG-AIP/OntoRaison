@@ -6,6 +6,9 @@ const driverMocks = vi.hoisted(() => ({
   pgClient: vi.fn(),
   clickhouseCreateClient: vi.fn(),
   mssqlConnect: vi.fn(),
+  mongoTest: vi.fn(async () => ({ ok: true, message: 'Connection successful.', latencyMs: 1 })),
+  mongoListObjects: vi.fn(async () => []),
+  mongoColumns: vi.fn(async () => []),
 }));
 
 vi.mock('mysql2/promise', () => ({ createConnection: driverMocks.mysqlCreateConnection }));
@@ -14,15 +17,37 @@ vi.mock('@clickhouse/client', () => ({ createClient: driverMocks.clickhouseCreat
 vi.mock('mssql', () => ({
   default: { connect: driverMocks.mssqlConnect, NVarChar: 'nvarchar' },
 }));
+vi.mock('./mongodb.js', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    mongoTest: driverMocks.mongoTest,
+    mongoListObjects: driverMocks.mongoListObjects,
+    mongoColumns: driverMocks.mongoColumns,
+  };
+});
 
-const { describeTable, executeQuery, listDatabaseSchema, listTables, listViews, testDatasourceConnection } =
-  await import('./drivers.js');
+const {
+  describeTable,
+  executeQuery,
+  listDatabaseSchema,
+  listTables,
+  listTableColumns,
+  listViews,
+  testDatasourceConnection,
+} = await import('./drivers.js');
 
 beforeEach(() => {
   driverMocks.mysqlCreateConnection.mockReset();
   driverMocks.pgClient.mockReset();
   driverMocks.clickhouseCreateClient.mockReset();
   driverMocks.mssqlConnect.mockReset();
+  driverMocks.mongoTest.mockReset();
+  driverMocks.mongoTest.mockResolvedValue({ ok: true, message: 'Connection successful.', latencyMs: 1 });
+  driverMocks.mongoListObjects.mockReset();
+  driverMocks.mongoListObjects.mockResolvedValue([]);
+  driverMocks.mongoColumns.mockReset();
+  driverMocks.mongoColumns.mockResolvedValue([]);
 });
 
 function config(type: DecryptedConnectionConfig['type']): DecryptedConnectionConfig {
@@ -37,7 +62,7 @@ function expectNoConnection(): void {
 }
 
 describe('unsupported datasource types', () => {
-  for (const type of ['oracle', 'mongodb'] as const) {
+  for (const type of ['oracle'] as const) {
     it(`rejects ${type} before opening any connection`, async () => {
       const expected = { code: 'DATASOURCE_DBTYPE_UNSUPPORTED', status: 400 };
       await expect(listTables(config(type))).rejects.toMatchObject(expected);
@@ -46,9 +71,80 @@ describe('unsupported datasource types', () => {
       await expect(executeQuery(config(type), 'SELECT 1', { limit: 1 })).rejects.toMatchObject(
         expected,
       );
+      await expect(listDatabaseSchema(config(type))).rejects.toMatchObject(expected);
       expectNoConnection();
     });
   }
+
+  it('dispatches mongodb connection tests to the mongodb driver', async () => {
+    const result = await testDatasourceConnection(config('mongodb'));
+    expect(result.ok).toBe(true);
+    expect(driverMocks.mongoTest).toHaveBeenCalledTimes(1);
+    expect(result.message).not.toContain('not implemented');
+  });
+
+  it('lists mongodb collections and views through the mongodb driver', async () => {
+    driverMocks.mongoListObjects
+      .mockResolvedValueOnce([{ namespace: 'app', name: 'orders' }])
+      .mockResolvedValueOnce([{ namespace: 'app', name: 'order_view' }]);
+
+    await expect(listTables(config('mongodb'))).resolves.toEqual([
+      { namespace: 'app', name: 'orders' },
+    ]);
+    await expect(listViews(config('mongodb'))).resolves.toEqual([
+      { namespace: 'app', name: 'order_view' },
+    ]);
+    expect(driverMocks.mongoListObjects).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      'collection',
+      expect.anything(),
+    );
+    expect(driverMocks.mongoListObjects).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      'view',
+      expect.anything(),
+    );
+  });
+
+  it('describes mongodb columns without SQL name parsing', async () => {
+    driverMocks.mongoColumns.mockResolvedValueOnce([
+      { name: '_id', type: 'string', primary: true, nullable: false },
+    ]);
+
+    await expect(describeTable(config('mongodb'), 'events.2026')).resolves.toEqual([
+      { name: '_id', type: 'string', primary: true, nullable: false },
+    ]);
+    expect(driverMocks.mongoColumns).toHaveBeenCalledWith(
+      expect.anything(),
+      'events.2026',
+      expect.anything(),
+    );
+
+    driverMocks.mongoColumns.mockResolvedValueOnce([
+      { name: '_id', type: 'string', primary: true, nullable: false },
+    ]);
+    await expect(listTableColumns(config('mongodb'), 'events.2026')).resolves.toEqual([
+      { name: '_id', type: 'string' },
+    ]);
+  });
+
+  it('returns lazy MongoDB schema without sampling columns', async () => {
+    driverMocks.mongoListObjects.mockResolvedValueOnce([
+      { namespace: 'app', name: 'orders' },
+    ]);
+
+    await expect(listDatabaseSchema(config('mongodb'))).resolves.toEqual([
+      { name: 'orders', columns: [] },
+    ]);
+    expect(driverMocks.mongoListObjects).toHaveBeenCalledWith(
+      expect.anything(),
+      'collection',
+      expect.anything(),
+    );
+    expect(driverMocks.mongoColumns).not.toHaveBeenCalled();
+  });
 });
 
 function mockPgClient(connect: () => Promise<void> = async () => undefined): void {

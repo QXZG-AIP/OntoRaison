@@ -1,4 +1,8 @@
-import { DATASOURCE_DB_TYPES, type DatasourceDbType } from '@ontology/shared';
+import {
+  DATASOURCE_DB_TYPES,
+  type DatasourceDbType,
+  type MongoDocumentQuery,
+} from '@ontology/shared';
 
 export const DATASOURCE_TYPES = DATASOURCE_DB_TYPES;
 export type DatasourceType = DatasourceDbType;
@@ -21,6 +25,8 @@ export type DatasourceConnectionPublic = {
   /** Always masked in API responses when present */
   password?: typeof PASSWORD_MASK;
   authSource?: string;
+  replicaSet?: string;
+  tls?: boolean;
   /** Always masked when present — URI may contain credentials */
   uri?: typeof PASSWORD_MASK;
 };
@@ -33,6 +39,8 @@ export type DatasourceConnectionInput = {
   username?: string;
   password?: string;
   authSource?: string;
+  replicaSet?: string;
+  tls?: boolean;
   uri?: string;
 };
 
@@ -63,6 +71,8 @@ export type DecryptedConnectionConfig = {
   username: string;
   password: string;
   authSource?: string;
+  replicaSet?: string;
+  tls?: boolean;
   uri?: string;
   protocol?: string;
 };
@@ -73,8 +83,14 @@ export type TestConnectionResult = {
   latencyMs?: number;
 };
 
+export type QueryLanguage = 'sql' | 'mongodb';
+
 export type QueryRequest = {
+  /** Defaults to `sql` for backward compatibility. */
+  language?: QueryLanguage;
   sql?: string;
+  /** Required when `language` is `mongodb`. */
+  document?: MongoDocumentQuery;
   limit?: number;
   timeoutSeconds?: number;
   /** Public name for the service's `namespace` argument. */
@@ -93,6 +109,7 @@ export type DatasourceErrorCode =
   | 'DRIVER_ERROR'
   | 'READ_ONLY_VIOLATION'
   | 'AMBIGUOUS_COLUMNS'
+  | 'QUERY_LANGUAGE_MISMATCH'
   | 'INTERNAL_ERROR'
   | 'DATASOURCE_DBTYPE_UNSUPPORTED';
 

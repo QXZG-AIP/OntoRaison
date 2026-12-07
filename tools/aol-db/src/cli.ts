@@ -6,7 +6,7 @@
 
 import { parseArgs } from 'node:util';
 import { readFile } from 'node:fs/promises';
-import { checkReadonlySql } from '@ontology/shared';
+import { checkReadonlySql, type MongoDocumentQuery } from '@ontology/shared';
 import { AolDbError, createClient, redactSecrets, type AolDbClient } from './client.js';
 import { loadRepoEnv, MAX_PAGE_SIZE, resolveConfig } from './config.js';
 import { mutatePostgres, parseMutationPlan } from './mutate.js';
@@ -17,7 +17,12 @@ import {
   formatRowsAsTable,
   formatTestResult,
 } from './format.js';
-import type { DatasourceCreateInput, DatasourceSummary, ToolConfig } from './types.js';
+import type {
+  DatasourceCreateInput,
+  DatasourceSummary,
+  QueryResultSet,
+  ToolConfig,
+} from './types.js';
 
 export const VERSION = '0.1.0';
 
@@ -41,6 +46,7 @@ Usage:
   aol-db views --connection <name> [--schema <ns>] [--json]
   aol-db schema <[namespace.]table> --connection <name> [--schema <ns>] [--json]
   aol-db query <sql> --connection <name> [--limit <n>] [--timeout <seconds>] [--schema <ns>] [--format table|json]
+  aol-db query --language mongodb --document <json> --connection <name> [--limit <n>] [--timeout <seconds>] [--schema <ns>] [--format table|json]
   aol-db mutate <plan.json|-> --connection <name> [--timeout <seconds>] [--apply --expect-preview <token>]
   aol-db test --connection <name>
   aol-db config set <name> --dbtype <type> --host <h> --port <p> --database <d> --user <u> (--password <p> | --password-stdin) [--description <text>]
@@ -65,6 +71,8 @@ const OPTIONS = {
   apply: { type: 'boolean' },
   'expect-preview': { type: 'string' },
   format: { type: 'string' },
+  language: { type: 'string' },
+  document: { type: 'string' },
   dbtype: { type: 'string' },
   host: { type: 'string' },
   port: { type: 'string' },
@@ -88,6 +96,8 @@ type FlagValues = {
   apply?: boolean;
   'expect-preview'?: string;
   format?: string;
+  language?: string;
+  document?: string;
   dbtype?: string;
   host?: string;
   port?: string;
@@ -191,6 +201,20 @@ function emitError(io: CliIo, code: string, message: string): void {
   io.stderr(redactSecrets(`error: ${code} ${message}`));
 }
 
+function writeQueryResult(ctx: Ctx, result: QueryResultSet, format: string): void {
+  if (format === 'table') {
+    // Query rows are user data: `redactSecrets` would rewrite cell values such
+    // as "password=hunter2". Structured output escapes the same regexes for the
+    // same reason, so the masking stays limited to connection metadata.
+    ctx.io.stdout(formatRowsAsTable(result.columns, result.rows));
+  } else {
+    emitJson(ctx.io, result.rows);
+  }
+  if (result.truncated) {
+    ctx.io.stderr(redactSecrets('warning: RESULT_TRUNCATED'));
+  }
+}
+
 function runtime(ctx: Ctx): { config: ToolConfig; client: AolDbClient } {
   const flagged = stringFlag(ctx.values['api-base-url']);
   let config: ToolConfig;
@@ -281,9 +305,9 @@ async function schemaCommand(ctx: Ctx): Promise<number> {
 }
 
 async function queryCommand(ctx: Ctx): Promise<number> {
-  const sql = ctx.positionals.slice(1).join(' ').trim();
-  if (sql === '') {
-    throw new UsageError('query needs a SQL statement');
+  const language = stringFlag(ctx.values.language) ?? 'sql';
+  if (language !== 'sql' && language !== 'mongodb') {
+    throw new UsageError('--language must be sql or mongodb');
   }
   const format = stringFlag(ctx.values.format) ?? 'json';
   if (format !== 'json' && format !== 'table') {
@@ -292,13 +316,7 @@ async function queryCommand(ctx: Ctx): Promise<number> {
   const connectionName = requireConnection(ctx);
   assertPositiveFlag('--limit', ctx.values.limit);
   assertPositiveFlag('--timeout', ctx.values.timeout);
-  const verdict = checkReadonlySql(sql);
-  if (!verdict.ok) {
-    emitError(ctx.io, 'READ_ONLY_VIOLATION', verdict.reason);
-    return 1;
-  }
   const { config, client } = runtime(ctx);
-  const found = await client.resolveConnection(connectionName);
   const requestedLimit = ctx.values.limit === undefined ? config.pageSize : Number(ctx.values.limit);
   if (requestedLimit > MAX_PAGE_SIZE) {
     ctx.io.stderr(redactSecrets(`warning: LIMIT_CLAMPED ${MAX_PAGE_SIZE}`));
@@ -310,18 +328,49 @@ async function queryCommand(ctx: Ctx): Promise<number> {
       : Number(ctx.values.timeout);
   const schema = stringFlag(ctx.values.schema);
   const opts = { limit, timeoutSeconds, ...(schema ? { schema } : {}) };
+
+  if (language === 'mongodb') {
+    if (ctx.positionals.length > 1) {
+      throw new UsageError('mongodb query takes --document, not a SQL positional');
+    }
+    const rawDocument = stringFlag(ctx.values.document);
+    if (rawDocument === undefined || rawDocument.trim() === '') {
+      throw new UsageError('--document <json> is required with --language mongodb');
+    }
+    let document: unknown;
+    try {
+      document = JSON.parse(rawDocument);
+    } catch {
+      throw new UsageError('--document must be valid JSON');
+    }
+    if (typeof document !== 'object' || document === null || Array.isArray(document)) {
+      throw new UsageError('--document must be a JSON object');
+    }
+    const found = await client.resolveConnection(connectionName);
+    const result = await client.queryDocument(
+      found.id,
+      document as MongoDocumentQuery,
+      opts,
+    );
+    writeQueryResult(ctx, result, format);
+    return 0;
+  }
+
+  if (ctx.values.document !== undefined) {
+    throw new UsageError('--document requires --language mongodb');
+  }
+  const sql = ctx.positionals.slice(1).join(' ').trim();
+  if (sql === '') {
+    throw new UsageError('query needs a SQL statement');
+  }
+  const verdict = checkReadonlySql(sql);
+  if (!verdict.ok) {
+    emitError(ctx.io, 'READ_ONLY_VIOLATION', verdict.reason);
+    return 1;
+  }
+  const found = await client.resolveConnection(connectionName);
   const result = await client.query(found.id, sql, opts);
-  if (format === 'table') {
-    // Query rows are user data: `redactSecrets` would rewrite cell values such
-    // as "password=hunter2". Structured output escapes the same regexes for the
-    // same reason, so the masking stays limited to connection metadata.
-    ctx.io.stdout(formatRowsAsTable(result.columns, result.rows));
-  } else {
-    emitJson(ctx.io, result.rows);
-  }
-  if (result.truncated) {
-    ctx.io.stderr(redactSecrets('warning: RESULT_TRUNCATED'));
-  }
+  writeQueryResult(ctx, result, format);
   return 0;
 }
 
@@ -492,8 +541,19 @@ async function configSet(ctx: Ctx): Promise<number> {
     } else if (!complete) {
       throw new UsageError('config set needs --host --port --database --user, or --uri for mongodb');
     }
-    const password = await readPassword(ctx);
-    connection = { password };
+    let uriHasCredentials = false;
+    if (uri) {
+      try {
+        uriHasCredentials = new URL(uri).username !== '';
+      } catch {
+        uriHasCredentials = false;
+      }
+    }
+    const password =
+      uriHasCredentials && ctx.values.password === undefined && ctx.values['password-stdin'] !== true
+        ? undefined
+        : await readPassword(ctx);
+    connection = password === undefined ? {} : { password };
     if (uri) {
       connection.uri = uri;
     }

@@ -1,3 +1,4 @@
+import type { MongoDocumentQuery } from '@ontology/shared';
 import type {
   DatasourceCreateInput,
   DatasourceSummary,
@@ -51,6 +52,11 @@ export type AolDbClient = {
   query(
     id: string,
     sql: string,
+    opts: { limit: number; timeoutSeconds: number; schema?: string },
+  ): Promise<QueryResultSet>;
+  queryDocument(
+    id: string,
+    document: MongoDocumentQuery,
     opts: { limit: number; timeoutSeconds: number; schema?: string },
   ): Promise<QueryResultSet>;
   test(id: string): Promise<TestConnectionResult>;
@@ -189,6 +195,23 @@ export function createClient(config: ToolConfig, fetchImpl: FetchLike = fetch): 
     async query(id, sql, opts) {
       const body: Record<string, unknown> = {
         sql,
+        limit: opts.limit,
+        timeoutSeconds: opts.timeoutSeconds,
+      };
+      if (opts.schema !== undefined && opts.schema !== '') {
+        body.schema = opts.schema;
+      }
+      return (await post(
+        `/datasources/${encodeURIComponent(id)}/query`,
+        body,
+        opts.timeoutSeconds * 1000,
+      )) as QueryResultSet;
+    },
+
+    async queryDocument(id, document, opts) {
+      const body: Record<string, unknown> = {
+        language: 'mongodb',
+        document,
         limit: opts.limit,
         timeoutSeconds: opts.timeoutSeconds,
       };
