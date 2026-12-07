@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { parseEnv } from 'node:util';
+import { parseArgs, parseEnv } from 'node:util';
 
 const repo = path.resolve(import.meta.dirname, '..');
 
@@ -18,9 +18,10 @@ function datasourceDirectory() {
   return path.resolve(repo, env.SQLITE_DATASOURCE_ROOT?.trim() || 'data/datasources');
 }
 
-function apiBase() {
-  if (process.env.ONTOLOGY_API_BASE_URL?.trim()) {
-    return process.env.ONTOLOGY_API_BASE_URL.trim().replace(/\/+$/, '');
+function apiBase(explicit) {
+  const override = explicit ?? process.env.ONTOLOGY_API_BASE_URL?.trim();
+  if (override) {
+    return override.replace(/\/+$/, '');
   }
   const file = path.join(repo, '.dev.local.ports');
   const port = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).api : 3088;
@@ -62,8 +63,7 @@ export function planRegistration(current, target, legacy) {
   return 'conflict';
 }
 
-async function prepareCase({ caseDir, name, title, legacy }) {
-  const base = apiBase();
+async function prepareCase({ caseDir, name, title, legacy }, base) {
   const request = async (endpoint, { method = 'GET', body } = {}) => {
     const response = await fetch(base + endpoint, {
       method,
@@ -114,7 +114,12 @@ async function prepareCase({ caseDir, name, title, legacy }) {
 
 export async function startPracticeCase(options) {
   try {
-    await prepareCase(options);
+    const { values } = parseArgs({
+      options: { 'api-base-url': { type: 'string' } },
+    });
+    const explicit = values['api-base-url']?.trim();
+    if (explicit === '') throw new Error('--api-base-url 需要一个非空的 API 地址。');
+    await prepareCase(options, apiBase(explicit));
   } catch (error) {
     console.error(`✗ ${error.message}`);
     process.exitCode = 1;

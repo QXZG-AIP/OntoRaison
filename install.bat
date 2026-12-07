@@ -35,9 +35,11 @@ set "NODE_DIR=%ProgramFiles%\nodejs"
 set "NODE_CMD=%NODE_DIR%\node.exe"
 where winget >nul 2>nul
 if errorlevel 1 goto :install_msi
+echo [install] 通过 winget 安装 Node LTS，请等待安装完成…
 winget install -e --id OpenJS.NodeJS.LTS --accept-source-agreements --accept-package-agreements
 if not errorlevel 1 goto :verify_installed
 rem 机器上已有旧版 Node 时 install 会拒绝，转 upgrade
+echo [install] 尝试通过 winget 升级已有的 Node…
 winget upgrade -e --id OpenJS.NodeJS.LTS --accept-source-agreements --accept-package-agreements
 if not errorlevel 1 goto :verify_installed
 echo [install] winget 安装失败，回退官方 MSI…
@@ -49,11 +51,12 @@ if /I "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "MSI_ARCH=arm64"
 set "MSI_URL=https://nodejs.org/dist/v%NODE_MSI_VERSION%/node-v%NODE_MSI_VERSION%-%MSI_ARCH%.msi"
 set "MSI_PATH=%TEMP%\node-v%NODE_MSI_VERSION%-%MSI_ARCH%.msi"
 echo [install] 下载 %MSI_URL%
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -Uri '%MSI_URL%' -OutFile '%MSI_PATH%'"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri '%MSI_URL%' -OutFile '%MSI_PATH%'"
 if errorlevel 1 (
   echo [install] MSI 下载失败，请检查网络后重试。
   exit /b 1
 )
+echo [install] MSI 下载完成，正在安装 Node。若系统弹出授权窗口，请确认后等待…
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process msiexec.exe -Wait -Verb RunAs -ArgumentList '/i','\"%MSI_PATH%\"','/qn','/norestart'"
 if errorlevel 1 (
   echo [install] MSI 安装失败或授权被拒绝，请手动安装后重试：https://nodejs.org
