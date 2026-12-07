@@ -1,4 +1,4 @@
-# 来源：skills/aol-data-binding/references/erp.pg.aol.binding.yaml（同步自 ontology-specification examples/erp.pg.aol.binding.yaml）
+# 来源：skills/aol/skills/aol-data-binding/references/erp.pg.aol.binding.yaml（同步自 ontology-specification examples/erp.pg.aol.binding.yaml）
 # AOL 数据绑定示例 —— ERP PostgreSQL 生产环境绑定
 # 与 spec/data-binding.md §8 和 examples/erp.aol.yaml 配套
 # 演示：4 种资源类型（tables / views / queries）+ 5 个类绑定

@@ -42,7 +42,7 @@ function anchorsFor(repoRoot) {
 
 /**
  * The installer drops `.ontology-checkout` next to the copied skill so a script
- * living in `~/.claude/skills/aol-creator/scripts/` can still resolve the
+ * living in `~/.claude/skills/aol/scripts/` can still resolve the
  * checkout's `yaml` dependency.
  */
 function pathFromMarker(rel) {

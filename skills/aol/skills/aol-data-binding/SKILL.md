@@ -1,19 +1,15 @@
 ---
 name: aol-data-binding
-description: 【AOL 子技能·由 aol 加载】Generate, review, or fix AOL RDBMS data bindings (.aol.binding.yaml / .aol.binding.json) that map an ontology onto datasources. Use when asked to 给本体构建数据源映射, write a PostgreSQL binding for this AOL ontology, check whether a binding is valid, or fix a mapping error.
+description: Generate, review, or fix AOL RDBMS data bindings (.aol.binding.yaml / .aol.binding.json) that map an ontology onto datasources. Use when asked to 给本体构建数据源映射, write a PostgreSQL binding for this AOL ontology, check whether a binding is valid, or fix a mapping error.
 version: 1.1.0
 author: QXZG
 license: Apache-2.0
 platforms: [linux, macos, windows]
-metadata:
-  parent: aol
-  role: sub-skill
-  hermes:
-    tags: [AOL, ontology, data-binding, mapping, RDBMS, datasource, schema, validation]
-    related_skills: [agent-ontology-language]
 ---
 
 # AOL 数据绑定（Data Binding）——生成 / 审查 / 修复指南
+
+> **本包内引用约定**：本文件属于 `aol` 技能包，与其他子技能平级。文中「`aol` §x」指包根 `../../SKILL.md` 的对应章节；文中其他子技能名（如 `aol-creator`）指同级 `../<名字>/SKILL.md`。一律用文件读取工具按路径读取，不要按技能名加载。
 
 > 对齐规范：`ontology-specification` 仓库 `spec/data-binding.md` v0.5.0（仅 RDBMS）
 > 校验 Schema：`references/aol.binding.schema.json`（JSON Schema 2020-12）

@@ -107,7 +107,7 @@ aol-db mutate plan.json --connection demo
 aol-db mutate plan.json --connection demo --apply --expect-preview <token>
 ```
 
-预览返回 JSON，包含 `plannedRows` 和 `preview`。提交时传入同一份计划及 `preview` 值。成功返回 `status: committed` 和 `affectedRows`。每份计划最多 500 行，作用于同一张 PostgreSQL 基表的完整主键，支持 `insert`、`update`、`delete`。详见 [aol-db 技能](../../skills/aol-db/SKILL.md#6-postgresql-写入)。
+预览返回 JSON，包含 `plannedRows` 和 `preview`。提交时传入同一份计划及 `preview` 值。成功返回 `status: committed` 和 `affectedRows`。每份计划最多 500 行，作用于同一张 PostgreSQL 基表的完整主键，支持 `insert`、`update`、`delete`。详见 [aol-db 技能](../../skills/aol/skills/aol-db/SKILL.md#6-postgresql-写入)。
 
 ## 查询的只读规则
 
