@@ -70,6 +70,7 @@ OntoRaison 的做法很简单：分析前先把这些「怎么算」固定成一
 ```text
 请帮我安装 OntoRaison 和配套技能。
 https://github.com/QXZG-AIP/OntoRaison
+（GitHub 克隆慢或失败时，用 Gitee 镜像：https://gitee.com/QXZG-AIP/onto-raison/）
 
 请先阅读仓库根目录的 AGENTS.md，按说明安装。
 装好后，请简短告诉我安装完成，并带我做一次数据分析体验：让我直接问一个业务问题，或提供数据；没有数据就用练习数据。

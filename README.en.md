@@ -70,6 +70,7 @@ Send the prompt below to your AI assistant. It will install OntoRaison and its a
 ```text
 Please install OntoRaison and its agent skills.
 https://github.com/QXZG-AIP/OntoRaison
+(If cloning from GitHub is slow or fails, use the Gitee mirror: https://gitee.com/QXZG-AIP/onto-raison/)
 
 Read AGENTS.md at the repository root first and follow the installation instructions.
 After installation, briefly confirm it is done and take me through a first data analysis: tell me to just ask a business question or provide data; use a practice dataset if there is none.

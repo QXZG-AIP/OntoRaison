@@ -55,7 +55,21 @@ Codex CLI 的用户级技能目录就是 `~/.agents/skills`（`~/.codex/` 只放
 
 `aol-validate`、`aol-db`、`aol-eq` 默认写到 `~/.local/bin`（Windows 为 `%LOCALAPPDATA%\ontology-dev\bin`）。目录不在 `PATH` 里时安装结束会提示如何加入。
 
-**干净机器无需预装 Node**：`./install.sh` 检测到 node 缺失或 < 22.13 会自动安装——Linux 用官方 nvm 按 `.nvmrc`（24.16.0，与 Dockerfile 一致）装；Windows 用 winget 装当前 LTS，无 winget 时回退官方 MSI 静默装（弹一次 UAC）。Linux 下载失败可用国内镜像重试：`NVM_NODEJS_ORG_MIRROR=https://npmmirror.com/mirrors/node ./install.sh`。
+**干净机器无需预装 Node**：`./install.sh` 检测到 node 缺失或 < 22.13 会自动安装——Linux 用官方 nvm 按 `.nvmrc`（24.16.0，与 Dockerfile 一致）装；Windows 用 winget 装当前 LTS，无 winget 时回退官方 MSI 静默装（弹一次 UAC）。
+
+**网络慢时换镜像**（以下环境变量只对当次安装生效，不改全局配置）：
+
+- 克隆仓库：GitHub 慢或失败时用 Gitee 镜像 `https://gitee.com/QXZG-AIP/onto-raison/`。
+- npm 依赖：`npm_config_registry=<npm 镜像>`，`install.sh` 与 `scripts/install.mjs` 会继承它。
+- Node 下载：`NVM_NODEJS_ORG_MIRROR=<Node 镜像>`；nvm 安装脚本 URL 可用 `NVM_INSTALL_URL` 覆盖。
+
+示例：
+
+```bash
+npm_config_registry=https://registry.npmmirror.com \
+NVM_NODEJS_ORG_MIRROR=https://npmmirror.com/mirrors/node \
+./install.sh --tool <host>
+```
 
 ## 一键启动（推荐）
 
