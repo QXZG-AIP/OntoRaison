@@ -43,7 +43,9 @@ Ask your questions directly and the agent analyzes them by the business logic as
 - **Anomaly hunting:** why a number moved, and which step the problem is most likely in.
 - **Opportunity discovery:** which signals are worth following up, and what to look at next.
 
-If those examples still feel abstract, send the prompt below to the agent you usually work with. It can pick a task you’ve done together and show where RAISON could help. You can ask before installing anything.
+### A bit abstract?
+
+Send the prompt below to the agent you usually work with. It can pick a task you’ve done together and show where RAISON could help. You can ask before installing anything.
 
 ```text
 Use this guide and our past work to explain what RAISON could help me do.
