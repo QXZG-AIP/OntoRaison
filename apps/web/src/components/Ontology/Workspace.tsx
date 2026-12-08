@@ -468,7 +468,7 @@ export default function OntologyWorkspace({
   const [products, setProducts] = useState<TOntologyProduct[]>([]);
   const [savedProducts, setSavedProducts] = useState<TOntologyProduct[]>([]);
   const [graphLayer, setGraphLayer] = useState<OntologyGraphLayer>('full');
-  const [metricLayer, setMetricLayer] = useState<false | 'related' | 'all'>(false);
+  const [metricLayer, setMetricLayer] = useState<false | 'related' | 'all'>('related');
   /** Overview only: collapse every view box into a single entity. */
   const [blackBox, setBlackBox] = useState(false);
   const [addPanelOpen, setAddPanelOpen] = useState(false);
@@ -812,7 +812,7 @@ export default function OntologyWorkspace({
     setTextTab(stored?.textTab ?? 'ontology');
     setGraphLayer(stored?.graphLayer ?? 'full');
     setActiveProductId(stored?.activeProductId ?? null);
-    setMetricLayer(stored?.metricLayer ?? false);
+    setMetricLayer(stored?.metricLayer ?? 'related');
     setViewHydratedId(selectedId);
   }, [selectedId]);
 
