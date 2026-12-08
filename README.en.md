@@ -34,15 +34,6 @@
   <a href="#install"><strong>Install via prompt →</strong></a>　·　<a href="docs/DEVELOPMENT.md">Install manually</a>　·　<a href="#what-it-helps-you-do">What it helps you do</a>　·　<a href="#why-the-results-are-reliable">Why the results are reliable</a>
 </p>
 
-## Would RAISON help me in my work?
-
-Copy this prompt into a chat with the agent you usually work with. You can ask before installing anything.
-
-```text
-Use this guide and our past work to explain what RAISON could help me do.
-https://raw.githubusercontent.com/QXZG-AIP/OntoRaison/refs/heads/codex/raison-value-guide-preview/docs/explain-raison.md
-```
-
 ## What it helps you do
 
 Ask your questions directly and the agent analyzes them by the business logic as you understand it—not by guessing:
@@ -51,6 +42,15 @@ Ask your questions directly and the agent analyzes them by the business logic as
 - **Business analysis:** growth, conversion, average order value, refunds—all read through the same business logic.
 - **Anomaly hunting:** why a number moved, and which step the problem is most likely in.
 - **Opportunity discovery:** which signals are worth following up, and what to look at next.
+
+### Would RAISON help me in my work?
+
+If those examples still feel abstract, send the prompt below to the agent you usually work with. It can pick a task you’ve done together and show where RAISON could help. You can ask before installing anything.
+
+```text
+Use this guide and our past work to explain what RAISON could help me do.
+https://raw.githubusercontent.com/QXZG-AIP/OntoRaison/refs/heads/codex/raison-value-guide-preview/docs/explain-raison.md
+```
 
 ## Why the results are reliable
 
