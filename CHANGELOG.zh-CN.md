@@ -10,7 +10,7 @@ English version: [CHANGELOG.md](CHANGELOG.md)
 ### 变更
 
 - **唯一入口技能 `aol`**：`aol-editor` 更名为 `aol`，成为首次使用、打开编辑器、功能问答和对象定位的唯一入口。其余 8 个技能作为子技能随 `aol` 包分发，各自保留原有触发词。安装器在安装时删除仍是本仓托管的旧 `aol-editor`、早期 `ontology-*` 以及归并前的 8 个子技能目录；同名但无法确认来源的目录保留并给出提示。
-- **技能归并为单一安装单元**：9 个技能目录合并为 1 个 `aol` 技能包，8 个子技能移到 `skills/aol/skills/<名字>/`（各自保留 `SKILL.md`、`references`、`templates`），`aol-eq` 脚本移到 `skills/aol/scripts/`。子技能不再被宿主注册为独立技能：入口 §9 用路由表把子技能名解析成包内路径，子技能文档顶部带同一份引用约定。安装器 `MANAGED_SKILLS` 收敛为 `aol`，8 个旧名进入 `LEGACY_SKILLS`，安装与卸载时自动清理仍是本仓托管的旧目录。根探测锚点改为 `skills/aol/SKILL.md`，子技能读取 `.ontology-checkout` 的层级相应调整；`aol-eq` 启动器与测试路径同步。
+- **技能归并为单一安装单元**：9 个技能目录合并为 1 个 `aol` 技能包，8 个子技能移到 `skills/aol/subskills/<名字>/`（各自保留 `SKILL.md`、`references`、`templates`），`aol-eq` 脚本移到 `skills/aol/scripts/`。子技能不再被宿主注册为独立技能：入口 §9 用路由表把子技能名解析成包内路径，子技能文档顶部带同一份引用约定。安装器 `MANAGED_SKILLS` 收敛为 `aol`，8 个旧名进入 `LEGACY_SKILLS`，安装与卸载时自动清理仍是本仓托管的旧目录。根探测锚点改为 `skills/aol/SKILL.md`，子技能读取 `.ontology-checkout` 的层级相应调整；`aol-eq` 启动器与测试路径同步。
 - **首次使用引导**：新增首启流程，先问业务问题和数据在哪，再给一版初算；把推断出的业务口径明确标成猜测，请用户确认或纠正。确认后的规则存成本体（只有文件时不建绑定）并发布，随后在 `?ontology=<id>` 打开编辑器。问数据位置时使用「业务系统 / 文件 / 同事取数 / 还没有数据」的说法，不出现数据库术语。
 - **安装后建议改口**：安装结束提示改为建议直接问一个业务问题（【让我们来一次数据分析吧】保留为可选说法）；`AGENTS.md`、README 与开发文档统一为同一句话。
 

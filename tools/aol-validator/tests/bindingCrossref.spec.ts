@@ -237,7 +237,7 @@ describe('binding integration', () => {
     // mirror of that example lives under the aol-data-binding skill references
     // (ontology byte-identical, binding differs only in one trailing comment).
     const report = validate(
-      join(fixturesDir, '../../../../skills/aol/skills/aol-data-binding/references/erp.pg.aol.binding.yaml'),
+      join(fixturesDir, '../../../../skills/aol/subskills/aol-data-binding/references/erp.pg.aol.binding.yaml'),
     );
     expect(
       report.errorCount,

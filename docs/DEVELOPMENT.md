@@ -47,7 +47,7 @@ Codex CLI 的用户级技能目录就是 `~/.agents/skills`（`~/.codex/` 只放
 
 正在仓库里工作的智能体读仓库根的 [AGENTS.md](../AGENTS.md) 自行适配宿主：不在这张表里的宿主，按同样的包格式追加一行到 `scripts/hosts.mjs` 即可。
 
-安装技能时，会在每个宿主根目录写入 `.ontology-checkout`，内容是本仓库的绝对路径；`aol` 入口按技能目录往上两级读取，`skills/aol/skills/aol-guide` 往上三级读取，用来在业务项目里找到 OntoRaison 仓库。安装器另在 `<宿主根>/skills/aol/` 写一份，供包内 `scripts/aol-eq.mjs` 解析依赖。启动器环境变量为 `ONTOLOGY_REPO_ROOT`（重装启动器后生效）。
+安装技能时，会在每个宿主根目录写入 `.ontology-checkout`，内容是本仓库的绝对路径；`aol` 入口按技能目录往上两级读取，`skills/aol/subskills/aol-guide` 往上三级读取，用来在业务项目里找到 OntoRaison 仓库。安装器另在 `<宿主根>/skills/aol/` 写一份，供包内 `scripts/aol-eq.mjs` 解析依赖。启动器环境变量为 `ONTOLOGY_REPO_ROOT`（重装启动器后生效）。
 
 **注意 WSL 与 Windows 的区别**：宿主根目录默认相对家目录，Windows 上落在 `%USERPROFILE%\<root>`。在 WSL 里运行 `./install.sh` 检测的是 WSL 家目录，看不到 Windows 那份，不会自动安装。要给 Windows 版宿主装技能，请在 Windows 上运行 `install.bat`。
 

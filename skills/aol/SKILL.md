@@ -5,7 +5,7 @@ description: OntoRaison 的唯一入口，也是业务数据分析的默认技�
 
 # AOL — OntoRaison 唯一入口
 
-> 定位：用户与 OntoRaison 之间的唯一入口。第一次使用、打开编辑器、问功能、改本体、改数据源，都从这里进；需要具体能力时按 §9 读本包内的子技能文件。子技能都在本包 `skills/<名字>/SKILL.md`，用文件读取工具读取，**不要按技能名加载**；入口层不重复它们的规范。
+> 定位：用户与 OntoRaison 之间的唯一入口。第一次使用、打开编辑器、问功能、改本体、改数据源，都从这里进；需要具体能力时按 §9 读本包内的子技能文件。子技能都在本包 `subskills/<名字>/SKILL.md`，用文件读取工具读取，**不要按技能名加载**；入口层不重复它们的规范。
 >
 > 边界：只查 AOL 语法走 `agent-ontology-language`；生成或审查绑定文件走 `aol-data-binding`；只读查数据走 `aol-db`；基于已有本体的分析走 `aol-analyzer`。
 
@@ -223,13 +223,13 @@ BODY=${RESP%$'\n'*}
 
 ### 5.2 agent 代改
 
-编辑已有本体的唯一流程是读 `skills/aol-creator/SKILL.md` §2.1 编辑模式。本技能不维护另一套基线、差异、校验、写回或回读步骤。
+编辑已有本体的唯一流程是读 `subskills/aol-creator/SKILL.md` §2.1 编辑模式。本技能不维护另一套基线、差异、校验、写回或回读步骤。
 
 只改显示名、错别字等轻量修改也走同一入口；creator 会按 §2.1 第 2 步跳过建模检查。
 
 交接内容：`$ROOT`、已锁定的 `$BASE`、本体 `id` / `ontologyKey`、当前 `revision`、用户要改什么、授权级别（draft-only / publish）、本次涉及的绑定，以及已打开的 `?ontology=` URL。告知 creator 直接使用 `$ROOT`、`node "$ROOT/tools/aol-validator/dist/bin.js"` 和 `$ROOT/skills/aol/scripts/aol-eq.mjs`，不要重新解析仓库根或搜索路径。编辑流程、草稿与发布选择、版本预检和回读都由 creator 执行。
 
-若读不到 `skills/aol-creator/SKILL.md`，停下并说明缺少该文件；不要自行发明写回流程。
+若读不到 `subskills/aol-creator/SKILL.md`，停下并说明缺少该文件；不要自行发明写回流程。
 
 ---
 
@@ -293,22 +293,22 @@ BODY=${RESP%$'\n'*}
 
 ## 9. 子技能路由（本包内文件，不是独立技能）
 
-本技能是唯一入口，也是唯一被宿主注册的技能。8 个子技能是本包内的文件，位于 `skills/<名字>/SKILL.md`（相对本文件所在目录）。**用文件读取工具按路径读取，不要按技能名加载。** 本文件与子技能文档里出现的 `aol-creator`、`aol-analyzer` 等子技能名，一律按这张表解析成路径；子技能之间不互相替代。
+本技能是唯一入口，也是唯一被宿主注册的技能。8 个子技能是本包内的文件，位于 `subskills/<名字>/SKILL.md`（相对本文件所在目录）。**用文件读取工具按路径读取，不要按技能名加载。** 本文件与子技能文档里出现的 `aol-creator`、`aol-analyzer` 等子技能名，一律按这张表解析成路径；子技能之间不互相替代。
 
 | 触发场景 | 必读文件 | 关键入口 |
 | --- | --- | --- |
-| 从零构建新本体、首次建档 | `skills/aol-creator/SKILL.md` | §2.2 首次建档模式；编辑既有本体的唯一流程是 §2.1 编辑模式；平台写入 §7.7 |
-| 基于本体做多步分析、指标对比、标准分档、下钻归因 | `skills/aol-analyzer/SKILL.md` | 推断模式见 `skills/aol-analyzer/references/inference-mode.md`；文件模式见 `skills/aol-analyzer/references/file-mode.md` |
-| 生成、审查、修复或保存数据绑定 | `skills/aol-data-binding/SKILL.md` | 平台保存按 `skills/aol-data-binding/references/binding-storage.md`，沿用本轮锁定的平台与对象，不自动发布 |
-| 只查 AOL 语法、字段合法值、数据类型、约束、命名 | `skills/agent-ontology-language/SKILL.md` | — |
-| 数据源只读探查、只读 SQL、获授权的写入 | `skills/aol-db/SKILL.md` | 写入见其 §6 |
-| 按本体查实例、新增 / 修改 / 删除实例、分析后回写 | `skills/aol-use/SKILL.md` | 写入流程见 `skills/aol-use/references/database-writes.md` |
-| 不落库直接查实例与单指标 | `skills/aol-virtual-abox/SKILL.md` | P0–P4 平台取数、V1–V6 前置校验、R1–R3 |
-| 带用户走完整案例、用户手册 | `skills/aol-guide/SKILL.md` | 案例选择与练习分支；用户手册模式 |
+| 从零构建新本体、首次建档 | `subskills/aol-creator/SKILL.md` | §2.2 首次建档模式；编辑既有本体的唯一流程是 §2.1 编辑模式；平台写入 §7.7 |
+| 基于本体做多步分析、指标对比、标准分档、下钻归因 | `subskills/aol-analyzer/SKILL.md` | 推断模式见 `subskills/aol-analyzer/references/inference-mode.md`；文件模式见 `subskills/aol-analyzer/references/file-mode.md` |
+| 生成、审查、修复或保存数据绑定 | `subskills/aol-data-binding/SKILL.md` | 平台保存按 `subskills/aol-data-binding/references/binding-storage.md`，沿用本轮锁定的平台与对象，不自动发布 |
+| 只查 AOL 语法、字段合法值、数据类型、约束、命名 | `subskills/agent-ontology-language/SKILL.md` | — |
+| 数据源只读探查、只读 SQL、获授权的写入 | `subskills/aol-db/SKILL.md` | 写入见其 §6 |
+| 按本体查实例、新增 / 修改 / 删除实例、分析后回写 | `subskills/aol-use/SKILL.md` | 写入流程见 `subskills/aol-use/references/database-writes.md` |
+| 不落库直接查实例与单指标 | `subskills/aol-virtual-abox/SKILL.md` | P0–P4 平台取数、V1–V6 前置校验、R1–R3 |
+| 带用户走完整案例、用户手册 | `subskills/aol-guide/SKILL.md` | 案例选择与练习分支；用户手册模式 |
 
 读取规则：
 
 - 进入对应场景时**必须实际读**上表文件，不凭记忆复制规范。
 - 子技能文档里写「加载 `aol` §x」时，指本文件 `SKILL.md` 的对应章节。
-- 子技能文档里写其他子技能名时，指同级 `skills/<名字>/SKILL.md`。
+- 子技能文档里写其他子技能名时，指同级 `subskills/<名字>/SKILL.md`。
 - 读不到文件时停下并说明缺少哪个文件，不要自行发明流程。

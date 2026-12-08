@@ -13,7 +13,7 @@ const ONTOLOGY = path.join(
   ROOT,
   'skills',
   'aol',
-  'skills',
+  'subskills',
   'agent-ontology-language',
   'references',
   'production-line.aol.yaml',
@@ -81,7 +81,7 @@ function skillFile(host, name) {
 }
 
 function subSkillFile(host, name) {
-  return path.join(host, 'skills', 'aol', 'skills', name, 'SKILL.md');
+  return path.join(host, 'skills', 'aol', 'subskills', name, 'SKILL.md');
 }
 
 test('first install writes .env with a generated datasource key', () => {
@@ -165,13 +165,13 @@ test('--tool claudecode copies skills, skips tests, writes the marker and launch
   }
   assert.equal(
     existsSync(
-      path.join(dirs.claude, 'skills', 'aol', 'skills', 'aol-virtual-abox', 'references', 'sql-recipes.md'),
+      path.join(dirs.claude, 'skills', 'aol', 'subskills', 'aol-virtual-abox', 'references', 'sql-recipes.md'),
     ),
     true,
   );
   assert.equal(
     existsSync(
-      path.join(dirs.claude, 'skills', 'aol', 'skills', 'aol-analyzer', 'references', 'analysis-patterns.md'),
+      path.join(dirs.claude, 'skills', 'aol', 'subskills', 'aol-analyzer', 'references', 'analysis-patterns.md'),
     ),
     true,
   );
@@ -767,7 +767,7 @@ test('uninstall leaves a foreign .ontology-checkout in place', () => {
 });
 
 test('aol-guide reads the host pointer from the skill directory', () => {
-  const text = readFileSync(path.join(ROOT, 'skills', 'aol', 'skills', 'aol-guide', 'SKILL.md'), 'utf8');
+  const text = readFileSync(path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-guide', 'SKILL.md'), 'utf8');
   assert.match(text, /不要从当前工作目录猜这些文件/);
   assert.match(text, /当前工作目录同时有 `skills\/aol\/SKILL\.md` 和 `scripts\/install\.mjs`/);
   assert.match(text, /本技能目录往上三级的 `\.ontology-checkout`/);
@@ -787,7 +787,7 @@ test('aol-guide reads the host pointer from the skill directory', () => {
 
 test('aol entry delegates model edits to aol-creator', () => {
   const entry = readFileSync(path.join(ROOT, 'skills', 'aol', 'SKILL.md'), 'utf8');
-  const creator = readFileSync(path.join(ROOT, 'skills', 'aol', 'skills', 'aol-creator', 'SKILL.md'), 'utf8');
+  const creator = readFileSync(path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-creator', 'SKILL.md'), 'utf8');
   assert.match(entry, /aol-creator`? §2\.1/);
   assert.doesNotMatch(entry, /保存编辑基线/);
   assert.match(creator, /### 2\.1 编辑模式/);
@@ -838,14 +838,14 @@ test('aol is the single entry with intent-based onboarding copy', () => {
 });
 
 test('aol-analyzer checks preconditions and separates file mode from inference', () => {
-  const analyzer = readFileSync(path.join(ROOT, 'skills', 'aol', 'skills', 'aol-analyzer', 'SKILL.md'), 'utf8');
+  const analyzer = readFileSync(path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-analyzer', 'SKILL.md'), 'utf8');
   assert.match(analyzer, /前置检查/);
   assert.match(analyzer, /加载 `aol` §1/);
   assert.match(analyzer, /0a 没有可用本体/);
   assert.match(analyzer, /0b 有本体、没有绑定、用户给的是文件/);
   assert.match(analyzer, /口径来源与缺口/);
   assert.equal(
-    existsSync(path.join(ROOT, 'skills', 'aol', 'skills', 'aol-analyzer', 'references', 'file-mode.md')),
+    existsSync(path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-analyzer', 'references', 'file-mode.md')),
     true,
   );
 });
@@ -922,7 +922,7 @@ test('aol feature examples keep a fixed 8-item order', () => {
 });
 
 test('aol-guide uses the paired business-logic term in user-facing copy', () => {
-  const guide = readFileSync(path.join(ROOT, 'skills', 'aol', 'skills', 'aol-guide', 'SKILL.md'), 'utf8');
+  const guide = readFileSync(path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-guide', 'SKILL.md'), 'utf8');
   assert.match(guide, /业务逻辑图（本体）/);
   assert.doesNotMatch(guide, /已建好的本体/);
   assert.doesNotMatch(guide, /查看本体/);
@@ -935,7 +935,7 @@ test('aol-guide uses the paired business-logic term in user-facing copy', () => 
 
 test('every sub-skill follows the in-package reference convention', () => {
   for (const name of SUB_SKILLS) {
-    const text = readFileSync(path.join(ROOT, 'skills', 'aol', 'skills', name, 'SKILL.md'), 'utf8');
+    const text = readFileSync(path.join(ROOT, 'skills', 'aol', 'subskills', name, 'SKILL.md'), 'utf8');
     assert.match(text, new RegExp('^name: ' + name + '$', 'm'), name);
     assert.doesNotMatch(text, /parent: aol/, name);
     assert.doesNotMatch(text, /role: sub-skill/, name);
@@ -1099,7 +1099,7 @@ test('every gate accepts the documented Node floor and the required dependencies
 });
 
 
-test('the unified aol skill ships every sub-skill under skills/aol/skills', () => {
+test('the unified aol skill ships every sub-skill under skills/aol/subskills', () => {
   const dirs = layout();
   const result = run(['--tool', 'claudecode'], dirs);
   assert.equal(result.status, 0, result.stderr);

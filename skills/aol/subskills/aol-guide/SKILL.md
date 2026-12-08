@@ -38,7 +38,7 @@ platforms: [linux, macos, windows]
 仓库根按下面的顺序确定。命令的工作目录是仓库根，当前目录可以是业务项目。
 
 1. 当前工作目录同时有 `skills/aol/SKILL.md` 和 `scripts/install.mjs` 时，用当前工作目录，不读指针。两条都成立时，即使指针指向另一份检出，也以当前目录为准。
-2. 否则读取本技能目录往上三级的 `.ontology-checkout`。本技能目录是本文件 `SKILL.md` 所在目录。已安装副本的路径是 `<宿主根>/skills/aol/skills/aol-guide/SKILL.md`，往上三级就是 `<宿主根>/.ontology-checkout`。
+2. 否则读取本技能目录往上三级的 `.ontology-checkout`。本技能目录是本文件 `SKILL.md` 所在目录。已安装副本的路径是 `<宿主根>/skills/aol/subskills/aol-guide/SKILL.md`，往上三级就是 `<宿主根>/.ontology-checkout`。
 3. 指针不存在、读不到，或内容不能当成仓库根时，说明实际失败原因，请用户打开 OntoRaison 仓库根目录后再开始。
 
 读取指针时，跳过空行和去掉首尾空白（含回车）后以 `#` 开头的行。剩下的第一行去掉首尾空白（含回车），整行当作路径，后面的行忽略。该行必须是绝对路径。`<路径>/skills/aol/SKILL.md` 和 `<路径>/scripts/install.mjs` 都必须存在。相对路径，或两个文件缺一，都算失败。

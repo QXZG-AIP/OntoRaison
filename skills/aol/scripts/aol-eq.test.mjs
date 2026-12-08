@@ -9,7 +9,7 @@ const SCRIPT = path.resolve(import.meta.dirname, 'aol-eq.mjs');
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../..');
 const VENDORED_ONTOLOGY = path.resolve(
   import.meta.dirname,
-  '../skills/agent-ontology-language/references/production-line.aol.yaml',
+  '../subskills/agent-ontology-language/references/production-line.aol.yaml',
 );
 
 /** Run the comparator and return { status, stdout, stderr }. */
@@ -168,7 +168,7 @@ test('bad usage exits 2', () => {
 test('the vendored example files compare equal to themselves', () => {
   const binding = path.resolve(
     import.meta.dirname,
-    '../skills/aol-data-binding/references/erp.pg.aol.binding.yaml',
+    '../subskills/aol-data-binding/references/erp.pg.aol.binding.yaml',
   );
   assert.equal(run('ontology', VENDORED_ONTOLOGY, VENDORED_ONTOLOGY).status, 0);
   assert.equal(run('binding', binding, binding).status, 0);
