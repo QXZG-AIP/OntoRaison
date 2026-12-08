@@ -1,4 +1,4 @@
-# 来源：skills/agent-ontology-language/references/production-line.aol.yaml（本仓版本，比上游 examples 版多 aliases）
+# 来源：skills/aol/subskills/agent-ontology-language/references/production-line.aol.yaml（本仓版本，比上游 examples 版多 aliases）
 # 汽车白车身产线本体 —— 由产线建模案例转化为 AOL
 # 结构层（InstallationBase … Shift 共 9 类）供下游实例化到 neo4j；
 # 工件/车型/周期层（ProductModel / ProductPart / Cycle）为概念扩展，不映射到 neo4j。

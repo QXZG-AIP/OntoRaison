@@ -26,9 +26,9 @@ The manual walkthrough below includes reference answers. The main review questio
 | 3 Open the platform UI | Browser | `http://localhost:3091` |
 | 4 Confirm the datasource | Platform "Data sources" page | Already registered by `up.sh`; just confirm it connects |
 | 5 Ask once (no ontology yet) | Agent chat | Note down the answer it guesses with no definitions; section 10 compares against it |
-| 6 Build the ontology | Agent chat | Hand it to `aol-creator`, confirm step by step |
+| 6 Build the ontology | Agent chat | Hand it to `aol` (it reads `subskills/aol-creator/SKILL.md` per its §9), confirm step by step |
 | 7 Validate and publish | Platform UI / terminal | Validate → publish |
-| 8 Run the analysis | Agent chat | Hand it to `aol-analyzer` |
+| 8 Run the analysis | Agent chat | Hand it to `aol` (it reads `subskills/aol-analyzer/SKILL.md` per its §9) |
 
 ---
 
@@ -220,7 +220,7 @@ The most common guess a "no ontology" agent makes is: sales from `gmv`, month by
 
 After the guided first pass, reply 【compare with the actual business definitions】. The guide reads the brief and competency questions, checks the database schema, and generates and validates the ontology and its binding. The guide first introduces the finished ontology and links to it in the workspace. It then shows where those business definitions agree with or differ from its initial assumptions. Reply 【rerun using the ontology】 to ask the guide to use the relationships in the ontology and compare both answers and the reasons for any differences, question by question.
 
-For a hands-on modeling review, ask `aol-creator` to use the brief, the competency questions, and the `ecom-channel-review` datasource. You can review the draft in stages and receive the `.aol.yaml` and `.aol.binding.yaml` files.
+For a hands-on modeling review, ask `aol` (it reads `subskills/aol-creator/SKILL.md` per its §9) to use the brief, the competency questions, and the `ecom-channel-review` datasource. You can review the draft in stages and receive the `.aol.yaml` and `.aol.binding.yaml` files.
 
 ---
 
@@ -472,7 +472,7 @@ Once published, open `http://localhost:3091/?ontology=<id>` and you'll see this 
 
 ## 9. Analyze with the ontology (agent chat)
 
-The guide compares the answers after the rerun. For the manual walkthrough, hand the ontology path, binding path, and question below to `aol-analyzer`:
+The guide compares the answers after the rerun. For the manual walkthrough, hand the ontology path, binding path, and question below to `aol` (it reads `subskills/aol-analyzer/SKILL.md` per its §9):
 
 ```text
 In the review month, which channel missed its sales target? Why?

@@ -1,19 +1,15 @@
 ---
 name: agent-ontology-language
-description: 【AOL 子技能·由 aol 加载】Reference for AOL (Agent Ontology Language) syntax and rules — classes, relationships, cardinality, functions, top-level metrics and standards, naming, YAML/JSON format, and JSON Schema validation. Use when AOL syntax, data types, constraints, or validation rules are needed.
+description: Reference for AOL (Agent Ontology Language) syntax and rules — classes, relationships, cardinality, functions, top-level metrics and standards, naming, YAML/JSON format, and JSON Schema validation. Use when AOL syntax, data types, constraints, or validation rules are needed.
 version: 1.0.0
 author: QXZG
 license: Apache-2.0
 platforms: [linux, macos, windows]
-metadata:
-  parent: aol
-  role: sub-skill
-  hermes:
-    tags: [AOL, ontology, syntax, schema, validation, reference]
-    related_skills: [aol-creator]
 ---
 
 # AOL — Agent Ontology Language 规范参考与生成指南
+
+> **本包内引用约定**：本文件属于 `aol` 技能包，与其他子技能平级。文中「`aol` §x」指包根 `../../SKILL.md` 的对应章节；文中其他子技能名（如 `aol-creator`）指同级 `../<名字>/SKILL.md`。一律用文件读取工具按路径读取，不要按技能名加载。
 
 > 对齐规范：`ontology-specification` 仓库 `spec/agent-ontology-language.md` P1 核心部分
 > 校验 Schema：`references/aol.schema.json`（JSON Schema 2020-12）

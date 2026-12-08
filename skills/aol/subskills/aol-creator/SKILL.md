@@ -1,19 +1,15 @@
 ---
 name: aol-creator
-description: 【AOL 子技能·由 aol 加载】Build a business-domain ontology from a description, documents, DDL, or a database, then bind the confirmed model to RDBMS data. Also provides the onboarding build mode (file-only, no binding) and the edit-mode workflow that `aol` loads for model changes to an existing ontology. Use when asked to 构建领域本体, 知识建模, 领域建模, convert DDL or schema to AOL, or ask how these concepts should be organized. For pure AOL syntax or standalone binding-file questions use `agent-ontology-language` or `aol-data-binding`.
+description: Build a business-domain ontology from a description, documents, DDL, or a database, then bind the confirmed model to RDBMS data. Also provides the onboarding build mode (file-only, no binding) and the edit-mode workflow that `aol` loads for model changes to an existing ontology. Use when asked to 构建领域本体, 知识建模, 领域建模, convert DDL or schema to AOL, or ask how these concepts should be organized. For pure AOL syntax or standalone binding-file questions use `agent-ontology-language` or `aol-data-binding`.
 version: 3.4.0
 author: QXZG
 license: Apache-2.0
 platforms: [linux, macos, windows]
-metadata:
-  parent: aol
-  role: sub-skill
-  hermes:
-    tags: [ontology, knowledge-engineering, domain-modeling, AOL, semantic-web, construction, ontology-skills]
-    related_skills: [agent-ontology-language, aol-db, aol-data-binding, aol]
 ---
 
 # Ontology Creator — 场景驱动的本体构建智能体
+
+> **本包内引用约定**：本文件属于 `aol` 技能包，与其他子技能平级。文中「`aol` §x」指包根 `../../SKILL.md` 的对应章节；文中其他子技能名（如 `aol-creator`）指同级 `../<名字>/SKILL.md`。一律用文件读取工具按路径读取，不要按技能名加载。
 
 > 依赖：本体语法查 `agent-ontology-language`；数据库只读探查用 `aol-db`；数据绑定生成/审查用 `aol-data-binding`；本体和绑定的结构及语义校验用 `aol-validate` CLI（规则目录以 `tools/aol-validator/README.md` 为准，42 条：19 R + 23 B）；本体与绑定写入 OntoRaison 走本技能 §7.7 的平台 REST 流程。进入相应阶段时必须实际加载技能，不凭记忆复制规范。
 > 核心原则：领域本体数据模型构建核心原则全文见 `references/core-principles-for-constructing-the-domain-ontology-data-model.md`，§8.1 为其浓缩应用；建模时主动应用，不凭记忆替代。
@@ -33,7 +29,7 @@ metadata:
 | 看连接驱动     | `aol-db config show <name>` 的 **`dbtype`** 字段。该命令输出含 host/port/账号/密码，按 §4 保密门脱敏，只取 `dbtype`                 |
 | 探查表/视图/列  | `aol-db tables` / `views` / `schema` / `test`                                                                   |
 | 只读取数      | `aol-db query "<SQL>" --connection <name>`                                                                      |
-| 语义比对      | `aol-eq --kind {ontology\|binding} <local> <remote>`。仓库内等价于 `node skills/aol-creator/scripts/aol-eq.mjs`  |
+| 语义比对      | `aol-eq --kind {ontology\|binding} <local> <remote>`。仓库内等价于 `node skills/aol/scripts/aol-eq.mjs`  |
 | 交付目录      | `./ontologies/`（仓根，目录不存在则创建）                                                                                    |
 | 可视化       | 发布成功后的 Graph 视图。回复里的地址按 §7.7.6 写成可点击的 Markdown 链接，形式为 `http://localhost:3091/?ontology=<平台 id>`，不要放进反引号。id 是平台本体 id，补丁号变化时 id 不变 |
 | 持久化       | OntoRaison REST：`POST /api/ontologies`、`POST /api/ontologies/:id/publish`（§7.7）                                  |

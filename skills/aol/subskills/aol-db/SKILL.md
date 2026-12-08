@@ -1,19 +1,15 @@
 ---
 name: aol-db
-description: 【AOL 子技能·由 aol 加载】Inspect registered datasource schemas, run read-only SQL, or preview and execute PostgreSQL data changes with aol-db. Use when asked to list tables, check a schema, query data, or write records by primary key.
+description: Inspect registered datasource schemas, run read-only SQL, or preview and execute PostgreSQL data changes with aol-db. Use when asked to list tables, check a schema, query data, or write records by primary key.
 version: 1.0.0
 author: QXZG
 license: Apache-2.0
 platforms: [linux, macos, windows]
-metadata:
-  parent: aol
-  role: sub-skill
-  hermes:
-    tags: [AOL, aol-db, database, SQL, schema, query, connection, datasource]
-    related_skills: [aol-data-binding]
 ---
 
 # aol-db 使用指南
+
+> **本包内引用约定**：本文件属于 `aol` 技能包，与其他子技能平级。文中「`aol` §x」指包根 `../../SKILL.md` 的对应章节；文中其他子技能名（如 `aol-creator`）指同级 `../<名字>/SKILL.md`。一律用文件读取工具按路径读取，不要按技能名加载。
 
 > 命令：`tools/aol-db`（`@ontology/aol-db`）
 > 说明：`tools/aol-db/README.md`

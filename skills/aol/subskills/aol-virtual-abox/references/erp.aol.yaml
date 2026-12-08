@@ -1,4 +1,4 @@
-# 来源：skills/aol-data-binding/references/erp.aol.yaml（同步自 ontology-specification examples/erp.aol.yaml）
+# 来源：skills/aol/subskills/aol-data-binding/references/erp.aol.yaml（同步自 ontology-specification examples/erp.aol.yaml）
 # AOL 示例本体 —— ERP 企业资源计划
 # 与 spec/data-binding.md §8 配套，用于演示数据绑定机制
 # 包含 6 个类的 TBox 定义

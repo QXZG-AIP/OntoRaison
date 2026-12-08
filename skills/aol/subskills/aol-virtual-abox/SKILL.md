@@ -1,24 +1,20 @@
 ---
 name: aol-virtual-abox
-description: 【AOL 子技能·由 aol 加载】Answer instance-level and metric-level data questions over a bound AOL ontology without materializing instances — virtual ABox / OBDA-style querying. Use when asked to query ontology instances or metrics in place, including 不要物化直接查采购订单, 按 suppliedBy 展开供应商, or virtual ABox query.
+description: Answer instance-level and metric-level data questions over a bound AOL ontology without materializing instances — virtual ABox / OBDA-style querying. Use when asked to query ontology instances or metrics in place, including 不要物化直接查采购订单, 按 suppliedBy 展开供应商, or virtual ABox query.
 version: 1.0.0
 author: QXZG
 license: Apache-2.0
 platforms: [linux, macos, windows]
-metadata:
-  parent: aol
-  role: sub-skill
-  hermes:
-    tags: [AOL, ontology, virtual-abox, OBDA, R2RML, SQL, query, RDBMS, metrics, ontology-skills]
-    related_skills: [aol-creator, aol-data-binding, aol-db, agent-ontology-language]
 ---
 
 # AOL 虚拟 ABox（Virtual ABox）——本体直查指南
 
+> **本包内引用约定**：本文件属于 `aol` 技能包，与其他子技能平级。文中「`aol` §x」指包根 `../../SKILL.md` 的对应章节；文中其他子技能名（如 `aol-creator`）指同级 `../<名字>/SKILL.md`。一律用文件读取工具按路径读取，不要按技能名加载。
+
 > **前置检查**：必须已有可用的本体与已发布绑定。没有本体 → 加载 `aol` §1，由入口判断推断分析或建档；有本体但绑定未发布、用户给的是文件 → 加载 `aol` §1.2 文件模式。不要自行猜字段，也不要直接拒绝。
 
 > 对齐规范：`ontology-specification` 仓库 `spec/virtual-abox.md` v0.1.0（虚拟实例语义 + R1–R3 生成规则 + V1–V6 前置校验）。本仓不存规范正文，只引用编号。
-> 执行通道：`aol-db`（只读 SQL；命令面见 `skills/aol-db/SKILL.md`）
+> 执行通道：`aol-db`（只读 SQL；命令面见 `../aol-db/SKILL.md`）
 > SQL 配方：`references/sql-recipes.md`（R1/R2/R3 模板 + 走查示例）
 > 本体取数：`references/platform-retrieval.md`（平台 REST，P0–P4，唯一获取路径）
 > 结果形态：`templates/instance.json` / `templates/edgeset.json` / `templates/metric-report.json`

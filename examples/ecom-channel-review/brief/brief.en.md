@@ -48,8 +48,8 @@ In the review month, which channel missed its sales target—and why?
 
 ## Getting started
 
-1. Use the `aol-creator` skill, with this brief, the [scenarios and competency questions](scenarios.en.md), and the datasource as input, to build the model and bind the data.
-2. Use the `aol-analyzer` skill to answer Task 2.
+1. Have `aol` read `subskills/aol-creator/SKILL.md` per its §9, with this brief, the [scenarios and competency questions](scenarios.en.md), and the datasource as input, to build the model and bind the data.
+2. Have `aol` read `subskills/aol-analyzer/SKILL.md` per its §9 to answer Task 2.
 3. Validate with `aol-validate <file>`; query with `aol-db query "<SQL>" --connection ecom-channel-review`.
 
 ## Completion criteria

@@ -1,14 +1,13 @@
 ---
 name: aol-use
-description: 【AOL 子技能·由 aol 加载】Use a bound AOL ontology to query instances, analyze metrics, and make authorized business data changes. Use for 按本体查询、用本体分析、按本体新增或修改实例、按本体删除记录、分析后回写.
+description: Use a bound AOL ontology to query instances, analyze metrics, and make authorized business data changes. Use for 按本体查询、用本体分析、按本体新增或修改实例、按本体删除记录、分析后回写.
 author: QXZG
 license: Apache-2.0
-metadata:
-  parent: aol
-  role: sub-skill
 ---
 
 # Ontology Use · 用本体查询、分析和操作数据
+
+> **本包内引用约定**：本文件属于 `aol` 技能包，与其他子技能平级。文中「`aol` §x」指包根 `../../SKILL.md` 的对应章节；文中其他子技能名（如 `aol-creator`）指同级 `../<名字>/SKILL.md`。一律用文件读取工具按路径读取，不要按技能名加载。
 
 > **前置检查**：必须已有可用的本体与已发布绑定。没有本体 → 加载 `aol` §1，由入口判断推断分析或建档；有本体但绑定未发布、用户给的是文件 → 加载 `aol` §1.2 文件模式。不要自行猜字段，也不要直接拒绝。
 

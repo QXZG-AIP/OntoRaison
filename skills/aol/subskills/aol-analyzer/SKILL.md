@@ -1,19 +1,15 @@
 ---
 name: aol-analyzer
-description: 【AOL 子技能·由 aol 加载】Analyze data with an AOL ontology and its RDBMS binding — multi-dimensional metric comparison, root-cause drill-down, and anomaly attribution. Also provides the inference mode for onboarding when no ontology exists yet, and the file mode for an ontology without a binding. Use when asked to 用本体做数据分析, 基于本体分析, 对比指标并按标准评判分档, or for ontology data analysis. Do not use to build or bind an ontology.
+description: Analyze data with an AOL ontology and its RDBMS binding — multi-dimensional metric comparison, root-cause drill-down, and anomaly attribution. Also provides the inference mode for onboarding when no ontology exists yet, and the file mode for an ontology without a binding. Use when asked to 用本体做数据分析, 基于本体分析, 对比指标并按标准评判分档, or for ontology data analysis. Do not use to build or bind an ontology.
 version: 1.0.0
 author: QXZG
 license: Apache-2.0
 platforms: [linux, macos, windows]
-metadata:
-  parent: aol
-  role: sub-skill
-  hermes:
-    tags: [AOL, ontology, data-analysis, analytics, drill-down, metrics, virtual-abox, OBDA, SQL, ontology-skills]
-    related_skills: [agent-ontology-language, aol-virtual-abox, aol-db, aol-data-binding, aol-creator]
 ---
 
 # Ontology Analyzer — 本体驱动的数据分析智能体
+
+> **本包内引用约定**：本文件属于 `aol` 技能包，与其他子技能平级。文中「`aol` §x」指包根 `../../SKILL.md` 的对应章节；文中其他子技能名（如 `aol-creator`）指同级 `../<名字>/SKILL.md`。一律用文件读取工具按路径读取，不要按技能名加载。
 
 > **依赖技能（进入对应环节必须实际查阅，不凭记忆复制规范）**：
 > - **本体语义与语法**：查阅 `agent-ontology-language`（`classes`、`relationships`、`aliases`、顶层 `metrics` 的 `facts / dimensions / derivedFrom / judgedBy / guidance`、顶层 `standards`、类级 `functions`）。

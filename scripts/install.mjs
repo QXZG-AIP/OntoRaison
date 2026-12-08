@@ -3,7 +3,7 @@
  * Installs this repo's agent skills and command launchers for a host tool.
  * Installing skills also writes `<hostRoot>/.ontology-checkout`.
  * The second line is this checkout's absolute path.
- * `aol-guide` reads it when the workspace is another project.
+ * `aol` reads it when the workspace is another project.
  *
  * Usage:
  *   ./install.sh --tool <host>            # or install.bat on Windows
@@ -30,8 +30,15 @@ export const CHECKOUT_POINTER = '.ontology-checkout';
 export const INSTALLER_MARKER = 'managed-by: ontology-skills-installer';
 const MIN_NODE = [22, 13];
 
-export const MANAGED_SKILLS = [
-  'aol',
+export const MANAGED_SKILLS = ['aol'];
+
+/**
+ * Skill directory names published by earlier releases. Every one of them is
+ * ours, so the name alone authorizes removal on install and uninstall: a user
+ * may have edited or deleted the `SKILL.md` inside, which leaves nothing else
+ * to identify the directory by.
+ */
+export const LEGACY_SKILLS = [
   'aol-creator',
   'aol-analyzer',
   'aol-use',
@@ -40,10 +47,6 @@ export const MANAGED_SKILLS = [
   'aol-db',
   'aol-virtual-abox',
   'aol-guide',
-];
-
-/** Skill directories renamed in this checkout; removed on install/uninstall. */
-export const LEGACY_SKILLS = [
   'aol-editor',
   'ontology-editor',
   'ontology-creator',
@@ -55,7 +58,7 @@ export const LEGACY_SKILLS = [
 const LAUNCHERS = [
   { name: 'aol-validate', entry: ['tools', 'aol-validator', 'dist', 'bin.js'], repoEnv: false },
   { name: 'aol-db', entry: ['tools', 'aol-db', 'dist', 'bin.js'], repoEnv: true },
-  { name: 'aol-eq', entry: ['skills', 'aol-creator', 'scripts', 'aol-eq.mjs'], repoEnv: true },
+  { name: 'aol-eq', entry: ['skills', 'aol', 'scripts', 'aol-eq.mjs'], repoEnv: true },
 ];
 
 const HOST_IDS = HOSTS.map((host) => host.id).join(', ');
@@ -205,6 +208,53 @@ function fileState(filePath) {
   return text.includes(INSTALLER_MARKER) ? 'managed' : 'foreign';
 }
 
+/**
+ * `absent`, `managed` (ours, safe to replace), or `foreign` (never touch).
+ * The installer drops `.ontology-checkout` inside the package it copies, so an
+ * absolute path there proves the directory came from this installer. A
+ * symlinked directory is foreign: replacing it would delete the link the user
+ * built, not the copy it points at.
+ */
+function skillDirState(dir) {
+  let stats;
+  try {
+    stats = fs.lstatSync(dir);
+  } catch (error) {
+    if (error.code === 'ENOENT') return 'absent';
+    throw error;
+  }
+  if (stats.isSymbolicLink() || !stats.isDirectory()) return 'foreign';
+  const pointer = path.join(dir, CHECKOUT_POINTER);
+  if (fs.existsSync(pointer)) {
+    const first = fs
+      .readFileSync(pointer, 'utf8')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line && !line.startsWith('#'));
+    return first !== undefined && path.isAbsolute(first) ? 'managed' : 'foreign';
+  }
+  return declaresPreMergePackage(dir, path.basename(dir)) ? 'managed' : 'foreign';
+}
+
+/**
+ * Installs made before the package merge predate the pointer: that era shipped
+ * a single `aol` entry skill with `references/` and `evals/`, describing itself
+ * as the OntoRaison entry. Name, description, and package folders together
+ * identify it without adopting an unrelated skill that happens to be `aol`.
+ */
+function declaresPreMergePackage(dir, name) {
+  if (!MANAGED_SKILLS.includes(name)) return false;
+  const file = path.join(dir, 'SKILL.md');
+  if (!fs.existsSync(file)) return false;
+  const text = fs.readFileSync(file, 'utf8');
+  const declared = text.match(/^name:\s*['"]?([a-z0-9-]+)['"]?\s*$/m)?.[1];
+  const description = text.match(/^description:\s*(.+)$/m)?.[1] ?? '';
+  const packaged = ['references', 'evals', 'scripts', 'subskills'].some((entry) =>
+    fs.existsSync(path.join(dir, entry)),
+  );
+  return declared === name && /OntoRaison|AOL/i.test(description) && packaged;
+}
+
 function writeLaunchers(dir, repoRoot, force, platform = process.platform) {
   const conflicts = LAUNCHERS
     .map((spec) => launcherPath(dir, spec.name, platform))
@@ -249,7 +299,7 @@ function copySkill(skill, destSkills) {
       if (file.endsWith('.mjs')) fs.chmodSync(file, 0o755);
     }
   }
-  if (skill === 'aol-creator') {
+  if (skill === 'aol') {
     // Copied scripts use this to resolve the checkout's `yaml` dependency.
     fs.writeFileSync(path.join(dest, CHECKOUT_POINTER), `${ROOT}\n`);
   }
@@ -270,6 +320,17 @@ function assertPointersWritable(tools, env, force) {
   }
 }
 
+function assertSkillsWritable(tools, env, force) {
+  const conflicts = tools
+    .flatMap((tool) => MANAGED_SKILLS.map((skill) => path.join(skillsDir(tool, env), skill)))
+    .filter((dir) => skillDirState(dir) === 'foreign');
+  if (conflicts.length > 0 && !force) {
+    throw new RuntimeError(
+      `refusing to overwrite unmanaged skill directory:\n${conflicts.join('\n')}\nRe-run with --force to replace it.`,
+    );
+  }
+}
+
 function writePointer(tool, env) {
   const filePath = pointerPath(tool, env);
   if (fileState(filePath) === 'foreign') fs.rmSync(filePath, { force: true });
@@ -277,37 +338,62 @@ function writePointer(tool, env) {
 }
 
 function hostHasManagedSkill(tool, env) {
-  const dir = skillsDir(tool, env);
-  return MANAGED_SKILLS.some((skill) => fs.existsSync(path.join(dir, skill)));
+  return MANAGED_SKILLS.some(
+    (skill) => skillDirState(path.join(skillsDir(tool, env), skill)) === 'managed',
+  );
 }
 
 function removeManagedSkills(tool, env) {
-  for (const skill of [...MANAGED_SKILLS, ...LEGACY_SKILLS]) {
+  for (const skill of LEGACY_SKILLS) {
     fs.rmSync(path.join(skillsDir(tool, env), skill), { recursive: true, force: true });
+  }
+  for (const skill of MANAGED_SKILLS) {
+    const dir = path.join(skillsDir(tool, env), skill);
+    const state = skillDirState(dir);
+    if (state === 'managed') {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } else if (state === 'foreign') {
+      console.log(`! ${dir} 无法确认由本仓安装，已保留；请手动确认`);
+    }
   }
 }
 
 /**
  * Remove skill directories left by an earlier release under their old names.
- * Only directories whose SKILL.md still declares the legacy skill name and an
- * OntoRaison/AOL description are touched; anything else is reported and left
- * alone.
+ * The names in `LEGACY_SKILLS` are ours, so they are removed by name alone;
+ * one undeletable directory (a host holding it open) does not stop the rest.
  */
 function removeLegacySkills(tool, env) {
+  const removed = [];
+  const failed = [];
   for (const skill of LEGACY_SKILLS) {
     const dir = path.join(skillsDir(tool, env), skill);
     if (!fs.existsSync(dir)) continue;
-    const file = path.join(dir, 'SKILL.md');
-    const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-    const name = text.match(/^name:\s*([a-z0-9-]+)\s*$/m)?.[1];
-    const description = text.match(/^description:\s*(.+)$/m)?.[1] ?? '';
-    if (name === skill && /OntoRaison|AOL/.test(description)) {
+    try {
       fs.rmSync(dir, { recursive: true, force: true });
-      console.log(`✓ 已移除旧版技能 ${skill}`);
-      continue;
+      removed.push(skill);
+    } catch {
+      failed.push(dir);
     }
-    console.log(`! ${dir} 与旧版技能同名但无法确认由本仓安装，已保留；请手动确认`);
   }
+  if (removed.length > 0) console.log(`✓ 已移除旧版技能目录 ${removed.join('、')}`);
+  if (failed.length > 0) {
+    console.log(
+      `! 以下旧版目录无法移除（可能正被宿主占用），请关闭宿主后重新安装：\n${failed.join('\n')}`,
+    );
+  }
+}
+
+/** Directory names under `<host>/skills` that carry this installer's marker. */
+function listManagedSkills(tool, env) {
+  const dir = skillsDir(tool, env);
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter(
+      (entry) => entry.isDirectory() && skillDirState(path.join(dir, entry.name)) === 'managed',
+    )
+    .map((entry) => entry.name)
+    .sort();
 }
 
 function removeManagedLaunchers(dir, platform = process.platform) {
@@ -466,6 +552,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   }
   console.log(`• 安装技能与命令，宿主 ${tools.join('、')}`);
   assertPointersWritable(tools, env, args.force);
+  assertSkillsWritable(tools, env, args.force);
   const destBin = binDirectory(env);
   writeLaunchers(destBin, ROOT, args.force);
   console.log(`✓ 已安装 CLI 命令到 ${destBin}`);
@@ -476,6 +563,8 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     removeLegacySkills(tool, env);
     writePointer(tool, env);
     console.log(`✓ 已安装技能到 ${dest}`);
+    const managed = listManagedSkills(tool, env);
+    console.log(`✓ 技能目录：${managed.length > 0 ? managed.join('、') : '（无）'}`);
   }
   console.log('✓ OntoRaison 安装完成');
   console.log('开始第一次数据分析：直接问一个想弄清楚的业务问题，或提供数据；没有数据也会先用练习数据带你走一遍。');

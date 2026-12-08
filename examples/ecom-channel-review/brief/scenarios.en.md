@@ -5,7 +5,7 @@
 
 # Scenarios and competency questions for building the ontology
 
-Hand both sections below to `aol-creator` verbatim. Only the questions to answer are written here—no channel conclusions, dates, or numbers.
+Hand both sections below to `aol` (it reads `subskills/aol-creator/SKILL.md` per its §9) verbatim. Only the questions to answer are written here—no channel conclusions, dates, or numbers.
 
 ## Scenarios
 

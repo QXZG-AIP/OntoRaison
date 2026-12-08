@@ -1,19 +1,15 @@
 ---
 name: aol-guide
-description: "【AOL 子技能·由 aol 加载】Guide a user through an OntoRaison case, or produce a user manual: answer from practice data first, then build the ontology, compare results, and explore new questions. Use for 带我做案例, 用案例创建本体, 用户手册, 使用手册, 操作说明, or ontology guide, even when the user never names a skill."
+description: "Guide a user through an OntoRaison case, or produce a user manual: answer from practice data first, then build the ontology, compare results, and explore new questions. Use for 带我做案例, 用案例创建本体, 用户手册, 使用手册, 操作说明, or ontology guide, even when the user never names a skill."
 version: 1.0.0
 author: QXZG
 license: Apache-2.0
 platforms: [linux, macos, windows]
-metadata:
-  parent: aol
-  role: sub-skill
-  hermes:
-    tags: [ontology, AOL, tutorial, examples, ontology-skills]
-    related_skills: [aol-creator, aol-analyzer, aol-use]
 ---
 
 # Ontology Guide — 案例向导
+
+> **本包内引用约定**：本文件属于 `aol` 技能包，与其他子技能平级。文中「`aol` §x」指包根 `../../SKILL.md` 的对应章节；文中其他子技能名（如 `aol-creator`）指同级 `../<名字>/SKILL.md`。一律用文件读取工具按路径读取，不要按技能名加载。
 
 用同一份练习数据回答同一组问题，让用户看到业务规则怎样影响答案，以及如何用同一个本体继续探索数据。用户选完案例后，正常流程只等两个回应：看完初算后请求对照实际业务口径，看完口径后请求按业务逻辑图（本体）重算。逐题对照后，推荐几个值得继续探索的新问题。用户说停就停。
 
@@ -41,11 +37,11 @@ metadata:
 
 仓库根按下面的顺序确定。命令的工作目录是仓库根，当前目录可以是业务项目。
 
-1. 当前工作目录同时有 `skills/aol-creator/SKILL.md` 和 `scripts/install.mjs` 时，用当前工作目录，不读指针。两条都成立时，即使指针指向另一份检出，也以当前目录为准。
-2. 否则读取本技能目录往上两级的 `.ontology-checkout`。本技能目录是本文件 `SKILL.md` 所在目录。已安装副本的路径是 `<宿主根>/skills/aol-guide/SKILL.md`，往上两级就是 `<宿主根>/.ontology-checkout`。
+1. 当前工作目录同时有 `skills/aol/SKILL.md` 和 `scripts/install.mjs` 时，用当前工作目录，不读指针。两条都成立时，即使指针指向另一份检出，也以当前目录为准。
+2. 否则读取本技能目录往上三级的 `.ontology-checkout`。本技能目录是本文件 `SKILL.md` 所在目录。已安装副本的路径是 `<宿主根>/skills/aol/subskills/aol-guide/SKILL.md`，往上三级就是 `<宿主根>/.ontology-checkout`。
 3. 指针不存在、读不到，或内容不能当成仓库根时，说明实际失败原因，请用户打开 OntoRaison 仓库根目录后再开始。
 
-读取指针时，跳过空行和去掉首尾空白（含回车）后以 `#` 开头的行。剩下的第一行去掉首尾空白（含回车），整行当作路径，后面的行忽略。该行必须是绝对路径。`<路径>/skills/aol-creator/SKILL.md` 和 `<路径>/scripts/install.mjs` 都必须存在。相对路径，或两个文件缺一，都算失败。
+读取指针时，跳过空行和去掉首尾空白（含回车）后以 `#` 开头的行。剩下的第一行去掉首尾空白（含回车），整行当作路径，后面的行忽略。该行必须是绝对路径。`<路径>/skills/aol/SKILL.md` 和 `<路径>/scripts/install.mjs` 都必须存在。相对路径，或两个文件缺一，都算失败。
 
 失败原因只写实际发生的一种：文件不存在、文件读不到、路径不是绝对路径、路径下缺少那两个文件。不给出其他宿主的路径，不搜索磁盘。当前目录已经是仓库根时，不要写「打开 OntoRaison 仓库根目录后再开始」。
 

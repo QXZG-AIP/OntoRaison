@@ -7,7 +7,7 @@
 | 阶段 | 做什么 | 入口 |
 |------|--------|------|
 | 可编辑文档 | 写入平台数据库，`revision` 递增 | `POST /api/ontologies/{ontologyId}/bindings`、`PUT /api/ontologies/{ontologyId}/bindings/{bindingId}` |
-| 发布 | 本体 + 绑定一起固化成不可变版本，绑定内容写进 `bindingSnapshot` | `POST /api/ontologies/{ontologyId}/publish`（见 `skills/aol-creator/SKILL.md` §7.7） |
+| 发布 | 本体 + 绑定一起固化成不可变版本，绑定内容写进 `bindingSnapshot` | `POST /api/ontologies/{ontologyId}/publish`（见 `../../aol-creator/SKILL.md` §7.7） |
 
 保存之后**不会**自动进入任何版本快照；只有 publish 才会把当时的内容钉到版本上。
 
@@ -82,6 +82,6 @@ curl -sS -X PUT "$BASE/ontologies/$ID/bindings/$BID" -H 'content-type: applicati
 
 ## 相关文档
 
-- 发布到不可变版本：`skills/aol-creator/SKILL.md` §7.7
-- 数据源探查与只读查询：`skills/aol-db/SKILL.md`
+- 发布到不可变版本：`../../aol-creator/SKILL.md` §7.7
+- 数据源探查与只读查询：`../../aol-db/SKILL.md`
 - 规则目录：`references/binding-validation-rules.md`、`tools/aol-validator/README.md`
