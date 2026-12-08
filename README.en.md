@@ -49,7 +49,7 @@ If those examples still feel abstract, send the prompt below to the agent you us
 
 ```text
 Use this guide and our past work to explain what RAISON could help me do.
-https://raw.githubusercontent.com/QXZG-AIP/OntoRaison/refs/heads/main/docs/explain-raison.md
+https://raw.githubusercontent.com/QXZG-AIP/OntoRaison/HEAD/docs/explain-raison.md
 ```
 
 ## Why the results are reliable
