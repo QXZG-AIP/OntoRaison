@@ -49,7 +49,7 @@
 
 ```text
 请按这份指引，结合我们做过的事，说说 RAISON 能帮我什么。
-https://raw.githubusercontent.com/QXZG-AIP/OntoRaison/refs/heads/codex/raison-value-guide-preview/docs/explain-raison.md
+https://raw.githubusercontent.com/QXZG-AIP/OntoRaison/refs/heads/main/docs/explain-raison.md
 ```
 
 ## 为什么结果可靠
