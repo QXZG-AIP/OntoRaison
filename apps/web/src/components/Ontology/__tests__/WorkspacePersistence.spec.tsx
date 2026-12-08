@@ -284,6 +284,15 @@ describe('Workspace draft persistence', () => {
     expect(localStorage.getItem(`ontology_draft:v1:${id}`)).toBeNull();
   });
 
+  it('opens the metric layer by default', async () => {
+    mockApi();
+    renderWorkspace();
+    await screen.findByRole('button', { name: 'mock-graph-edit' });
+    expect(
+      screen.getByRole('button', { name: en.com_ui_ontology_layer_metrics }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('restores mode, layer and sidebar collapsed per ontology', async () => {
     saveWorkspaceView(id, {
       mode: 'products',
