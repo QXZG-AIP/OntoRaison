@@ -34,6 +34,15 @@
   <a href="#安装"><strong>提示词安装 →</strong></a>　·　<a href="docs/DEVELOPMENT.md">手动安装</a>　·　<a href="#它能帮你做什么">它能帮你做什么</a>　·　<a href="#为什么结果可靠">为什么结果可靠</a>
 </p>
 
+## RAISON 对我的工作有用吗？
+
+把下面这段话复制给平时和你一起工作的智能体。安装前就可以问。
+
+```text
+请按这份指引，结合我们做过的事，说说 RAISON 能帮我什么。
+https://raw.githubusercontent.com/QXZG-AIP/OntoRaison/refs/heads/codex/raison-value-guide-preview/docs/explain-raison.md
+```
+
 ## 它能帮你做什么
 
 直接把问题问出来，智能体会按你理解的业务逻辑去分析，而不是自己猜：
