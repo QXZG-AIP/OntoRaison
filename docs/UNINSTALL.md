@@ -20,11 +20,11 @@
 
 代用户操作时，默认传入当前助手的 `--tool`。如果当前助手从另一个宿主的共享目录读取技能，先确认该目录也在用户要求的卸载范围内。用户明确要求卸载全部宿主时才省略 `--tool`。
 
-脚本按 [安装器中的 `MANAGED_SKILLS` 清单](../scripts/install.mjs) 删除目标宿主的技能目录，并移除带安装器标记的 `.ontology-checkout`。在清单中的同名目录里手动维护过技能的用户，应先备份自己的内容。只要其他宿主仍有清单中的技能，`aol-validate`、`aol-db`、`aol-eq` 的共享启动器就会保留。最后一个宿主的技能卸载后，脚本会移除带安装器标记的启动器。
+脚本删除 [安装器中的 `LEGACY_SKILLS`](../scripts/install.mjs) 名单里的旧名字目录，并删除带安装器写入的 `.ontology-checkout` 的 `aol` 目录，最后移除宿主根带安装器标记的 `.ontology-checkout`。旧名字目录按名字删除、不再校验内容；`skills/aol` 不是本仓安装时保留并提示。在这两类目录里手动维护过技能的用户，应先备份自己的内容。只要其他宿主仍有本仓安装的 `aol`，`aol-validate`、`aol-db`、`aol-eq` 的共享启动器就会保留。最后一个宿主的技能卸载后，脚本会移除带安装器标记的启动器。
 
 ## 验证结果
 
-命令成功后，检查目标宿主的技能目录，确认清单中的目录和带安装器标记的 `.ontology-checkout` 已移除。到安装时的命令目录检查共享启动器的状态，默认目录为 macOS / Linux 的 `~/.local/bin` 或 Windows 的 `%LOCALAPPDATA%\ontology-dev\bin`。技能仍显示在助手里时，可刷新技能列表或重启助手。代用户操作后，报告实际处理的宿主和共享命令的状态。
+命令成功后，检查目标宿主的技能目录，确认旧名字目录和 `aol` 目录已移除，带安装器标记的 `.ontology-checkout` 也已移除。到安装时的命令目录检查共享启动器的状态，默认目录为 macOS / Linux 的 `~/.local/bin` 或 Windows 的 `%LOCALAPPDATA%\ontology-dev\bin`。技能仍显示在助手里时，可刷新技能列表或重启助手。代用户操作后，报告实际处理的宿主和共享命令的状态。
 
 卸载技能会保留 OntoRaison 仓库、`.env`、本体文件、本地数据库和 Docker 数据卷。如还想关闭由 OntoRaison 启动脚本启动的工作区，可在原仓库运行 `./stop.sh`（macOS / Linux）或 `.\stop.bat`（Windows PowerShell），数据卷会保留。 [开发者文档](DEVELOPMENT.md#一键启动推荐)
 
@@ -42,8 +42,8 @@ Find the host ID in the [host registry](../scripts/hosts.mjs) or by running `nod
 
 When uninstalling on a user's behalf, pass `--tool` for their current assistant by default. If the assistant reads the skills from another host's shared directory, confirm that the user wants to include that directory. Omit `--tool` only when the user explicitly requests every registered host.
 
-The script removes the directories listed in [`MANAGED_SKILLS`](../scripts/install.mjs) from the selected host and removes its `.ontology-checkout` when the file carries the installer marker. Back up any hand-maintained content in directories with those names. The shared `aol-validate`, `aol-db`, and `aol-eq` launchers stay in place while another host has any of the listed skills. After the last host is uninstalled, the script removes launchers that carry the installer marker.
+The script removes the old names listed in [`LEGACY_SKILLS`](../scripts/install.mjs), removes the `aol` directory when it carries the `.ontology-checkout` this installer writes, and then removes the installer-marked `.ontology-checkout` at the host root. Legacy names are removed by name alone, without inspecting their content; a `skills/aol` directory this installer did not write is kept with a note. Back up any hand-maintained content in those directories first. The shared `aol-validate`, `aol-db`, and `aol-eq` launchers stay in place while another host still has an installed `aol`. After the last host is uninstalled, the script removes launchers that carry the installer marker.
 
-Check that the listed skill directories and the installer-marked `.ontology-checkout` are gone from the target host. Check the shared launchers in the original command directory, which defaults to `~/.local/bin` on macOS / Linux and `%LOCALAPPDATA%\ontology-dev\bin` on Windows. Refresh the skill list or restart the assistant if the skills still appear. When acting on a user's behalf, report which hosts were processed and whether the shared launchers remain.
+Check that the legacy directories and the `aol` directory are gone from the target host, and that the installer-marked `.ontology-checkout` is gone too. Check the shared launchers in the original command directory, which defaults to `~/.local/bin` on macOS / Linux and `%LOCALAPPDATA%\ontology-dev\bin` on Windows. Refresh the skill list or restart the assistant if the skills still appear. When acting on a user's behalf, report which hosts were processed and whether the shared launchers remain.
 
 Uninstalling skills preserves the OntoRaison checkout, `.env`, ontology files, local database, and Docker volumes. To also stop a workspace started with a OntoRaison start script, run `./stop.sh` (macOS / Linux) or `.\stop.bat` (Windows PowerShell) from the original checkout. The Docker volumes are preserved. [Developer documentation](DEVELOPMENT.md#一键启动推荐)

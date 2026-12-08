@@ -960,21 +960,25 @@ test('install removes legacy aol-editor and ontology-* skill directories', () =>
       `---\nname: ${name}\ndescription: ${description}\n---\n`,
     );
   }
+  // The name is the authorization: a legacy directory is removed by name even
+  // when its SKILL.md was edited, replaced by an unrelated description, or lost.
   mkdirSync(path.join(skills, 'ontology-use'), { recursive: true });
   writeFileSync(
     path.join(skills, 'ontology-use', 'SKILL.md'),
     '---\nname: ontology-use\ndescription: unrelated third-party skill\n---\n',
   );
+  mkdirSync(path.join(skills, 'aol-db'), { recursive: true });
 
   const result = run(['--tool', 'claudecode'], dirs);
   assert.equal(result.status, 0, result.stderr);
   for (const [name] of legacy) {
-    assert.match(result.stdout, new RegExp(`已移除旧版技能 ${name}`));
     assert.equal(existsSync(path.join(skills, name)), false, name);
   }
-  assert.equal(existsSync(path.join(skills, 'ontology-use')), true);
-  assert.match(result.stdout, /ontology-use.*无法确认由本仓安装/);
+  assert.equal(existsSync(path.join(skills, 'ontology-use')), false);
+  assert.equal(existsSync(path.join(skills, 'aol-db')), false);
+  assert.match(result.stdout, /✓ 已移除旧版技能目录 /);
   assert.equal(existsSync(skillFile(dirs.claude, 'aol')), true);
+  assert.match(result.stdout, /✓ 技能目录：aol/);
 });
 
 test('hostRoot reads the registry root for every added host', async () => {
