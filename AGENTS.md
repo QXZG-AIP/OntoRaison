@@ -39,6 +39,14 @@
 3. **不在表里**：按上面的包格式确定宿主自己的根目录，往 `scripts/hosts.mjs` 追加一行，再用 `--tool <id>` 安装。加一行就能被检测、安装、卸载共用，不需要改别处。
 4. 只做用户级安装；本仓库不提供项目级安装。
 
+## 网络慢时怎么办
+
+克隆或安装过程中如果某个环节明显卡住（克隆 30 秒还没开始下包、npm install 超过 2 分钟没进度、Node 下载一直零字节），不要硬等，换路径再跑。以下环境变量只对当次安装生效，不会改全局配置：
+
+- 克隆仓库：GitHub 慢或失败时用我们的 Gitee 镜像 `https://gitee.com/QXZG-AIP/onto-raison/`（内容与 GitHub 同步）。
+- npm 依赖：`npm_config_registry=<你常用的 npm 镜像>`，`install.sh` 和 `scripts/install.mjs` 会继承它。
+- Node 引导（仅本机缺 Node >= 22.13 时触发）：`NVM_NODEJS_ORG_MIRROR=<你常用的 Node 镜像>`；nvm 安装脚本的 URL 可用 `NVM_INSTALL_URL` 覆盖。
+
 ## 安装之后
 
 确认入口技能已装到目标宿主后，简短报告安装已完成，用亲切、口语化的语气邀请用户做一次数据分析。示例（不是固定台词，按上下文改写）：

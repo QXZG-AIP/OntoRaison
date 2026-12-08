@@ -43,6 +43,15 @@
 - **异常排查**：数字为什么变了，问题可能出在哪个环节。
 - **机会挖掘**：哪些信号值得跟进，下一步该看什么。
 
+### 有点抽象？
+
+把下面这段话发给平时和你一起工作的智能体。它会用你们做过的事举例，说说 RAISON 能在哪一步帮上忙。安装前就可以问。
+
+```text
+请按这份指引，结合我们做过的事，说说 RAISON 能帮我什么。
+https://raw.githubusercontent.com/QXZG-AIP/OntoRaison/HEAD/docs/explain-raison.md
+```
+
 ## 为什么结果可靠
 
 我们已经靠它服务过真实客户、赚到了钱，但还是决定开源，就是想让更多做数据分析的人也能用上。
@@ -70,6 +79,7 @@ OntoRaison 的做法很简单：分析前先把这些「怎么算」固定成一
 ```text
 请帮我安装 OntoRaison 和配套技能。
 https://github.com/QXZG-AIP/OntoRaison
+（GitHub 克隆慢或失败时，用 Gitee 镜像：https://gitee.com/QXZG-AIP/onto-raison/）
 
 请先阅读仓库根目录的 AGENTS.md，按说明安装。
 装好后，请简短告诉我安装完成，并带我做一次数据分析体验：让我直接问一个业务问题，或提供数据；没有数据就用练习数据。

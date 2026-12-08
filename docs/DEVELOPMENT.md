@@ -15,12 +15,27 @@ OntoRaison 自托管本体编辑器与 API monorepo。
 
 ## 一键安装
 
+### 环境要求
+
+| 依赖 | 什么时候需要 | 版本或安装方式 |
+| --- | --- | --- |
+| Node.js 和 npm | 本地安装、启动及案例向导必需 | Node.js ≥ 22.13，使用 Node 随附的 npm。安装脚本会尝试补齐缺失或过旧的 Node，版本基准见 `.nvmrc`（24.16.0）。 |
+| Docker 和 Docker Compose | 仅容器模式需要 | 建议使用 Docker Engine 20.10 或以上，需要可用的 Compose v2 插件。运行 `docker version` 和 `docker compose version` 确认服务与插件可用。 |
+| 数据库服务 | 仅选用外部存储或连接外部业务数据时需要 | 默认平台和内置案例使用 SQLite，无需单独安装数据库服务。MongoDB 用于可选的平台存储。 |
+| 智能体宿主 | 通过智能体使用技能或跟做案例时需要 | 先安装你要使用的宿主，见下方宿主表。只运行本体平台时可用 `--no-skills`。 |
+
+首次安装通常需要联网下载 npm 依赖。Windows 自动安装 Node 时可能需要确认系统授权。
+
+### 执行安装
+
 ```bash
 ./install.sh                          # Node、npm 依赖、shared/validator/aol-db 构建、.env（含随机数据源密钥）
 ./install.sh --tool <host>            # 另外把本体技能装进该宿主的 skills 目录，并安装 aol-validate、aol-db、aol-eq
 ./install.sh --uninstall              # 只删除本安装器写入的技能和命令
 node scripts/install.mjs --hosts-json # 打印宿主注册表（机器可读）
 ```
+
+安装器会报告 Node 检查、依赖下载或复用、工具构建、配置准备和技能安装的进度。首次下载期间请保持安装终端打开。
 
 支持的宿主（`--tool` 取值）与技能目录：
 
@@ -53,9 +68,23 @@ Codex CLI 的用户级技能目录就是 `~/.agents/skills`（`~/.codex/` 只放
 
 安装技能后，直接在宿主对话里问一个业务问题（比如「上个月哪个渠道没达标」），或提供数据。入口技能会先确认数据在哪，给出初算、核对口径，再建档并展示业务逻辑图（本体）；没有数据时会用练习数据走同一套流程。
 
-`aol-validate`、`aol-db`、`aol-eq` 默认写到 `~/.local/bin`（Windows 为 `%LOCALAPPDATA%\ontology-dev\bin`）。目录不在 `PATH` 里时安装结束会提示如何加入。
+`aol-validate`、`aol-db`、`aol-eq` 默认写到 `~/.local/bin`（Windows 为 `%LOCALAPPDATA%\ontology-dev\bin`）。如果希望在终端直接使用这些命令名，可以将该目录加入 `PATH`。案例向导会直接运行仓库中的工具，无需设置 `PATH` 或重开终端。
 
-**干净机器无需预装 Node**：`./install.sh` 检测到 node 缺失或 < 22.13 会自动安装——Linux 用官方 nvm 按 `.nvmrc`（24.16.0，与 Dockerfile 一致）装；Windows 用 winget 装当前 LTS，无 winget 时回退官方 MSI 静默装（弹一次 UAC）。Linux 下载失败可用国内镜像重试：`NVM_NODEJS_ORG_MIRROR=https://npmmirror.com/mirrors/node ./install.sh`。
+**干净机器无需预装 Node**：`./install.sh` 检测到 node 缺失或 < 22.13 会自动安装——Linux 用官方 nvm 按 `.nvmrc`（24.16.0，与 Dockerfile 一致）装；Windows 用 winget 装当前 LTS，无 winget 时回退官方 MSI 静默装（弹一次 UAC）。
+
+**网络慢时换镜像**（以下环境变量只对当次安装生效，不改全局配置）：
+
+- 克隆仓库：GitHub 慢或失败时用 Gitee 镜像 `https://gitee.com/QXZG-AIP/onto-raison/`。
+- npm 依赖：`npm_config_registry=<npm 镜像>`，`install.sh` 与 `scripts/install.mjs` 会继承它。
+- Node 下载：`NVM_NODEJS_ORG_MIRROR=<Node 镜像>`；nvm 安装脚本 URL 可用 `NVM_INSTALL_URL` 覆盖。
+
+示例：
+
+```bash
+npm_config_registry=https://registry.npmmirror.com \
+NVM_NODEJS_ORG_MIRROR=https://npmmirror.com/mirrors/node \
+./install.sh --tool <host>
+```
 
 ## 一键启动（推荐）
 

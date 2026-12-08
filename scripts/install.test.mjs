@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, symlinkSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { satisfies } from 'semver';
@@ -133,6 +133,19 @@ test('--help exits 0', () => {
   assert.match(result.stdout, /trae-cn/);
   assert.match(result.stdout, /qwenwork-intl/);
   assert.match(result.stdout, /--hosts-json/);
+});
+
+test('install.sh runs from a symlinked checkout path', { skip: process.platform === 'win32' }, (t) => {
+  const base = mkdtempSync(path.join(tmpdir(), 'ontology-install-link-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const checkout = path.join(base, 'checkout');
+  symlinkSync(ROOT, checkout, 'dir');
+  const result = spawnSync('bash', [path.join(checkout, 'install.sh'), '--help'], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH ?? ''}` },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^Usage:/);
 });
 
 test('--hosts-json prints the host registry', () => {
@@ -461,10 +474,17 @@ test('--tool workbuddy installs the workbuddy host and writes launchers', () => 
   const dirs = layout();
   const result = run(['--tool', 'workbuddy'], dirs);
   assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^开始安装 OntoRaison/m);
+  assert.match(result.stdout, /Node v.* 已就绪/);
+  assert.match(result.stdout, /已验证所需构建产物，跳过依赖安装和构建/);
+  assert.match(result.stdout, /✓ 已安装 CLI 命令到/);
   const recommendation = result.stdout.indexOf('开始第一次数据分析：');
-  const pathHint = result.stdout.search(/请将 .* 加入.*PATH/);
-  assert.ok(recommendation > result.stdout.indexOf('已安装技能到'));
+  const completion = result.stdout.indexOf('✓ OntoRaison 安装完成');
+  const pathHint = result.stdout.indexOf('可选：若想在终端直接输入');
+  assert.ok(completion > result.stdout.indexOf('已安装技能到'));
+  assert.ok(recommendation > completion);
   assert.ok(pathHint > recommendation, result.stdout);
+  assert.match(result.stdout, /做案例无需设置 PATH 或重开终端/);
   assert.match(result.stdout, /直接问一个想弄清楚的业务问题/);
   assert.doesNotMatch(result.stdout, /让我们来一次数据分析吧/);
   for (const name of SKILLS) {

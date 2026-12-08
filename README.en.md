@@ -43,6 +43,15 @@ Ask your questions directly and the agent analyzes them by the business logic as
 - **Anomaly hunting:** why a number moved, and which step the problem is most likely in.
 - **Opportunity discovery:** which signals are worth following up, and what to look at next.
 
+### A bit abstract?
+
+Send the prompt below to the agent you usually work with. It can pick a task you’ve done together and show where RAISON could help. You can ask before installing anything.
+
+```text
+Use this guide and our past work to explain what RAISON could help me do.
+https://raw.githubusercontent.com/QXZG-AIP/OntoRaison/HEAD/docs/explain-raison.md
+```
+
 ## Why the results are reliable
 
 We've already used it to serve real customers and earn real revenue—but we still chose to open-source it, so more people doing data analysis can use it too.
@@ -70,6 +79,7 @@ Send the prompt below to your AI assistant. It will install OntoRaison and its a
 ```text
 Please install OntoRaison and its agent skills.
 https://github.com/QXZG-AIP/OntoRaison
+(If cloning from GitHub is slow or fails, use the Gitee mirror: https://gitee.com/QXZG-AIP/onto-raison/)
 
 Read AGENTS.md at the repository root first and follow the installation instructions.
 After installation, briefly confirm it is done and take me through a first data analysis: tell me to just ask a business question or provide data; use a practice dataset if there is none.

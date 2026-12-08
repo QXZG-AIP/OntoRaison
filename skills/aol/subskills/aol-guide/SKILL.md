@@ -47,7 +47,7 @@ platforms: [linux, macos, windows]
 
 Windows（`win32`）用 `install.bat`、`stop.bat`、`start.bat` 和清单里的 `windows`。Linux、macOS、WSL 用 `./install.sh`、`./stop.sh`、`./start.sh` 和清单里的 `command`。在已确定的 OntoRaison 仓库根下运行这些命令。
 
-练习使用这个仓库构建的工具。`aol-db` 和 `aol-validate` 分别表示 `node tools/aol-db/dist/bin.js` 和 `node tools/aol-validator/dist/bin.js`。
+练习使用这个仓库构建的工具。`aol-db` 和 `aol-validate` 分别表示 `node tools/aol-db/dist/bin.js` 和 `node tools/aol-validator/dist/bin.js`。直接执行这些 Node 入口，案例无需修改 `PATH` 或重开终端。
 
 ## 选择案例
 
@@ -73,8 +73,8 @@ Windows（`win32`）用 `install.bat`、`stop.bat`、`start.bat` 和清单里的
 
 1. **安装依赖。** Node 低于 22.13，或 `node_modules/.package-lock.json`、`packages/shared/dist/index.js`、`.env`、上述两个工具的入口文件有缺失时，先说明一句要补齐哪些依赖或构建，再运行 `./install.sh --no-skills` 或 `install.bat --no-skills`；不要静默安装或构建。
 2. **启动平台。** 以 `.dev.local.ports` 的 `api` 字段为准，缺省 `3088`。本地 `/api/health` 已返回 200 就复用；否则按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务执行），不要用 `Start-Process` / `nohup` 自己包一层。启动后重读端口文件，每 3 秒探活，最多等 90 秒。
-3. **准备练习库。** 按 `setup` 运行选中案例的启动命令，等待退出码 0。首次准备可以恢复练习数据。内置案例通过 Node 自带的 SQLite 生成并登记一个只读文件。
-4. **验证数据源。** 本轮练习取数、注册和发布统一用第 2 项确认的本机 API `http://127.0.0.1:<api 端口>/api`。启动练习库时向命令传入该 API 地址，后续 `aol-db` 调用也用它或显式的 `--api-base-url`。清单有 `schema` 时，探查和取数都显式传入 `--schema <schema>`。核对 `aol-db connections` 有 `datasource`，且 `aol-db test --connection <datasource>` 成功。若这一步失败，核对案例启动和连接，再重试。两次作答和随后的探索用同一份数据，期间不要再运行案例启动命令。
+3. **准备练习库。** 按 `setup` 运行选中案例的启动命令，追加 `--api-base-url "http://127.0.0.1:<api 端口>/api"`，端口以第 2 项探活成功的地址为准，然后等待退出码 0。PowerShell 示例为 `& ".\examples\<案例目录>\up.bat" --api-base-url "<已确认的 API 地址>"`。Linux、macOS 和 WSL 使用对应的 `up.sh` 和同样的参数。由向导直接执行命令，用户无需设置环境变量。首次准备可以恢复练习数据。内置案例通过 Node 自带的 SQLite 生成并登记一个只读文件。
+4. **验证数据源。** 本轮练习取数、注册和发布统一用第 2 项确认的本机 API。每次运行 `node tools/aol-db/dist/bin.js` 都显式传入同一个 `--api-base-url`。清单有 `schema` 时，探查和取数都显式传入 `--schema <schema>`。核对 `aol-db connections` 有 `datasource`，且 `aol-db test --connection <datasource>` 成功。若这一步失败，核对案例启动和连接，再重试。两次作答和随后的探索用同一份数据，期间不要再运行案例启动命令。
 
 准备好后，用清单中固定的问题列表，先通过 `aol-db` 查表、字段及少量样本，挑出一条和问题相关的真实记录用于讲解。按库表所能提供的线索自行解释业务词并执行只读 SQL；**不要用「按这个字段算，结果更像题目/更合理」反推口径**，只能按字段语义选，选不出就保留候选并说明暂时无法判断。SQLite 的月份可用 `strftime('%Y-%m', 日期列)`，整数相除时把分子转成实数。检查清单正文和后续探索问题留到重算后。
 
