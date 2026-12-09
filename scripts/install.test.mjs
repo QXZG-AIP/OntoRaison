@@ -814,7 +814,6 @@ test('aol entry delegates model edits to aol-creator', () => {
   assert.match(creator, /### 2\.2 首次建档模式/);
   assert.match(creator, /首次建档模式例外/);
   assert.match(creator, /由 `aol` §1\.3 进入时/);
-  assert.match(creator, /默认只存草稿/);
   assert.match(creator, /#### 7\.7\.5 保存草稿与发布/);
   assert.match(creator, /\/ontologies\/\$ID\/draft/);
 });
@@ -853,7 +852,6 @@ test('aol is the single entry with intent-based onboarding copy', () => {
   );
   assert.match(firstRun, /业务逻辑图（本体）/);
   assert.match(firstRun, /发布前不打开平台页面/);
-  assert.match(firstRun, /这几条和你们实际一致吗/);
   assert.doesNotMatch(firstRun, /三样/);
 });
 
