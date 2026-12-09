@@ -13,8 +13,8 @@
  * 宿主目录约定集中在 scripts/hosts.mjs，install、AGENTS.md、--hosts-json 共用这一张表。
  *
  * Exit codes:
- *   0  success (including "no host directory detected")
- *   1  runtime failure (npm install/build, unmanaged command or checkout-pointer conflict, fs error)
+ *   0  success
+ *   1  runtime failure (no host detected, npm install/build, conflict, filesystem or verification error)
  *   2  usage error
  */
 import { spawnSync } from 'node:child_process';
@@ -24,6 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { HOSTS, hostById, hostByAlias } from './hosts.mjs';
+import { applyInstallation, installationDirectory, withInstallationLock } from './install-transaction.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const CHECKOUT_POINTER = '.ontology-checkout';
@@ -68,7 +69,7 @@ const HOST_ALIASES = HOSTS.flatMap((host) =>
 
 const NO_HOST_MESSAGE = [
   `未检测到任何已存在的智能体宿主目录（${HOSTS.map((host) => `~/${host.root}`).join('、')}）。`,
-  `如需安装技能请显式执行 ./install.sh --tool <host>，宿主列表见 --help 或 node scripts/install.mjs --hosts-json。`,
+  '请用 --tool <host> 指定要安装的宿主，列表见 --help 或 node scripts/install.mjs --hosts-json。仅准备平台依赖请用 --no-skills。',
 ].join('\n');
 
 const USAGE = `Usage:
@@ -255,23 +256,15 @@ function declaresPreMergePackage(dir, name) {
   return declared === name && /OntoRaison|AOL/i.test(description) && packaged;
 }
 
-function writeLaunchers(dir, repoRoot, force, platform = process.platform) {
-  const conflicts = LAUNCHERS
-    .map((spec) => launcherPath(dir, spec.name, platform))
-    .filter((filePath) => fileState(filePath) === 'foreign');
-  // Check everything before writing anything, so a refusal leaves no half state.
+function assertLaunchersWritable(dir, force, platform = process.platform) {
+  const paths = LAUNCHERS.map((spec) => launcherPath(dir, spec.name, platform));
+  const conflicts = paths.filter((filePath) => fileState(filePath) === 'foreign');
   if (conflicts.length > 0 && !force) {
     throw new RuntimeError(
       `refusing to overwrite unmanaged command:\n${conflicts.join('\n')}\nRe-run with --force to replace it.`,
     );
   }
-  fs.mkdirSync(dir, { recursive: true });
-  for (const spec of LAUNCHERS) {
-    const filePath = launcherPath(dir, spec.name, platform);
-    if (fileState(filePath) === 'foreign') fs.rmSync(filePath, { force: true });
-    fs.writeFileSync(filePath, renderLauncher(spec.name, { platform, repoRoot }), { mode: 0o755 });
-    if (platform !== 'win32') fs.chmodSync(filePath, 0o755);
-  }
+  assertReplaceableFiles(paths);
 }
 
 function copyFilter(src) {
@@ -284,15 +277,14 @@ function walkFiles(dir) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
+    if (!copyFilter(full)) continue;
     if (entry.isDirectory()) out.push(...walkFiles(full));
     else if (entry.isFile()) out.push(full);
   }
   return out;
 }
 
-function copySkill(skill, destSkills) {
-  const dest = path.join(destSkills, skill);
-  fs.rmSync(dest, { recursive: true, force: true });
+function copySkill(skill, dest) {
   fs.cpSync(path.join(ROOT, 'skills', skill), dest, { recursive: true, filter: copyFilter });
   if (process.platform !== 'win32') {
     for (const file of walkFiles(dest)) {
@@ -309,15 +301,24 @@ function pointerPath(tool, env, name = CHECKOUT_POINTER) {
   return path.join(hostRoot(tool, env), name);
 }
 
+function assertReplaceableFiles(paths) {
+  for (const file of paths) {
+    const info = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (info && !info.isFile() && !info.isSymbolicLink()) {
+      throw new RuntimeError(`目标路径不是可替换的文件：${file}`);
+    }
+  }
+}
+
 function assertPointersWritable(tools, env, force) {
-  const conflicts = tools
-    .map((tool) => pointerPath(tool, env))
-    .filter((filePath) => fileState(filePath) === 'foreign');
+  const paths = tools.map((tool) => pointerPath(tool, env));
+  const conflicts = paths.filter((filePath) => fileState(filePath) === 'foreign');
   if (conflicts.length > 0 && !force) {
     throw new RuntimeError(
       `refusing to overwrite unmanaged checkout pointer:\n${conflicts.join('\n')}\nRe-run with --force to replace it.`,
     );
   }
+  assertReplaceableFiles(paths);
 }
 
 function assertSkillsWritable(tools, env, force) {
@@ -331,10 +332,48 @@ function assertSkillsWritable(tools, env, force) {
   }
 }
 
-function writePointer(tool, env) {
-  const filePath = pointerPath(tool, env);
-  if (fileState(filePath) === 'foreign') fs.rmSync(filePath, { force: true });
-  fs.writeFileSync(filePath, renderCheckoutPointerFile(ROOT));
+function verifyFile(file, expected, mode = fs.constants.R_OK) {
+  try {
+    if (!fs.lstatSync(file).isFile()) throw new Error('不是普通文件');
+    fs.accessSync(file, mode);
+    if (expected !== undefined && !fs.readFileSync(file).equals(expected)) {
+      throw new Error('文件内容与预期不一致');
+    }
+  } catch (error) {
+    const detail = error.code ?? error.message;
+    throw new RuntimeError(`安装验收失败：${file}（${detail}）`);
+  }
+}
+
+function verifyInstallation(tools, env, destBin, locate = (target) => target) {
+  const launcherMode = process.platform === 'win32'
+    ? fs.constants.R_OK
+    : fs.constants.R_OK | fs.constants.X_OK;
+  for (const { name, entry } of LAUNCHERS) {
+    verifyFile(path.join(ROOT, ...entry));
+    verifyFile(
+      locate(launcherPath(destBin, name)),
+      Buffer.from(renderLauncher(name, { platform: process.platform, repoRoot: ROOT })),
+      launcherMode,
+    );
+  }
+  for (const tool of tools) {
+    verifyFile(locate(pointerPath(tool, env)), Buffer.from(renderCheckoutPointerFile(ROOT)));
+    for (const skill of MANAGED_SKILLS) {
+      const source = path.join(ROOT, 'skills', skill);
+      const dest = locate(path.join(skillsDir(tool, env), skill));
+      const files = walkFiles(source);
+      if (!files.includes(path.join(source, 'SKILL.md'))) {
+        throw new RuntimeError(`安装验收失败：源技能包缺少入口 ${path.join(source, 'SKILL.md')}`);
+      }
+      for (const file of files) {
+        verifyFile(path.join(dest, path.relative(source, file)), fs.readFileSync(file));
+      }
+      if (skill === 'aol') {
+        verifyFile(path.join(dest, CHECKOUT_POINTER), Buffer.from(`${ROOT}\n`));
+      }
+    }
+  }
 }
 
 function hostHasManagedSkill(tool, env) {
@@ -358,42 +397,52 @@ function removeManagedSkills(tool, env) {
   }
 }
 
-/**
- * Remove skill directories left by an earlier release under their old names.
- * The names in `LEGACY_SKILLS` are ours, so they are removed by name alone;
- * one undeletable directory (a host holding it open) does not stop the rest.
- */
-function removeLegacySkills(tool, env) {
-  const removed = [];
-  const failed = [];
-  for (const skill of LEGACY_SKILLS) {
-    const dir = path.join(skillsDir(tool, env), skill);
-    if (!fs.existsSync(dir)) continue;
-    try {
-      fs.rmSync(dir, { recursive: true, force: true });
-      removed.push(skill);
-    } catch {
-      failed.push(dir);
+function installChanges(tools, env, destBin, roots) {
+  const changes = new Map();
+  const lockedDirectories = new Set([destBin, ...roots]);
+  function add(target, write) {
+    const directory = installationDirectory(path.dirname(target));
+    if (!lockedDirectories.has(directory)) {
+      throw new RuntimeError(`安装期间目标目录已变更：${target}`);
+    }
+    const dest = path.join(directory, path.basename(target));
+    if (!changes.has(dest)) changes.set(dest, { target: dest, write });
+  }
+  for (const { name } of LAUNCHERS) {
+    add(launcherPath(destBin, name), (file) => {
+      fs.writeFileSync(file, renderLauncher(name, { platform: process.platform, repoRoot: ROOT }), { mode: 0o755 });
+      if (process.platform !== 'win32') fs.chmodSync(file, 0o755);
+    });
+  }
+  for (const tool of tools) {
+    const dir = skillsDir(tool, env);
+    for (const skill of MANAGED_SKILLS) {
+      add(path.join(dir, skill), (dest) => copySkill(skill, dest));
+    }
+    add(pointerPath(tool, env), (file) => fs.writeFileSync(file, renderCheckoutPointerFile(ROOT)));
+    // The published legacy names are managed, even if their contents changed.
+    for (const skill of LEGACY_SKILLS) {
+      const legacy = path.join(dir, skill);
+      if (fs.lstatSync(legacy, { throwIfNoEntry: false })) add(legacy);
     }
   }
-  if (removed.length > 0) console.log(`✓ 已移除旧版技能目录 ${removed.join('、')}`);
-  if (failed.length > 0) {
-    console.log(
-      `! 以下旧版目录无法移除（可能正被宿主占用），请关闭宿主后重新安装：\n${failed.join('\n')}`,
-    );
+  function contains(parent, child) {
+    const relative = path.relative(parent, child);
+    return relative === '' || (!path.isAbsolute(relative) && relative !== '..' &&
+      !relative.startsWith(`..${path.sep}`));
   }
-}
-
-/** Directory names under `<host>/skills` that carry this installer's marker. */
-function listManagedSkills(tool, env) {
-  const dir = skillsDir(tool, env);
-  return fs
-    .readdirSync(dir, { withFileTypes: true })
-    .filter(
-      (entry) => entry.isDirectory() && skillDirState(path.join(dir, entry.name)) === 'managed',
-    )
-    .map((entry) => entry.name)
-    .sort();
+  // A custom host root or bin directory must not put a target inside another
+  // target or let a rename replace our checkout or a lock/journal directory.
+  const targets = [...changes.keys()];
+  const source = installationDirectory(path.join(ROOT, 'skills'));
+  const protectedPaths = [installationDirectory(ROOT), source, destBin, ...roots];
+  for (const [index, target] of targets.entries()) {
+    if (protectedPaths.some((dir) => contains(target, dir)) || contains(source, target) ||
+        targets.some((other, i) => index !== i && contains(target, other))) {
+      throw new RuntimeError(`安装目标与仓库、锁目录或其他安装目标重叠：${target}`);
+    }
+  }
+  return [...changes.values()];
 }
 
 function removeManagedLaunchers(dir, platform = process.platform) {
@@ -527,48 +576,57 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     return 0;
   }
   if (args.uninstall) {
+    const destBin = installationDirectory(binDirectory(env));
     const tools = args.tools.length > 0 ? args.tools : HOSTS.map((host) => host.id);
-    for (const tool of tools) {
-      removeManagedSkills(tool, env);
-      removeManagedPointer(tool, env);
-    }
-    // The launchers are shared: keep them while an untouched host still has ours.
-    const stillUsed = HOSTS.map((host) => host.id)
-      .filter((tool) => !tools.includes(tool) && hostHasManagedSkill(tool, env));
-    if (stillUsed.length === 0) removeManagedLaunchers(binDirectory(env));
+    const present = tools.filter((tool) => fs.existsSync(hostRoot(tool, env)));
+    const roots = present.flatMap((tool) => [hostRoot(tool, env), skillsDir(tool, env)])
+      .map(installationDirectory);
+    withInstallationLock(destBin, roots, () => {
+      for (const tool of present) {
+        removeManagedSkills(tool, env);
+        removeManagedPointer(tool, env);
+      }
+      // The launchers are shared: keep them while an untouched host still has ours.
+      const stillUsed = HOSTS.some(({ id }) => !present.includes(id) && hostHasManagedSkill(id, env));
+      if (!stillUsed) removeManagedLaunchers(destBin);
+    });
     console.log(`✓ 已卸载 ${tools.join(', ')} 的托管技能`);
     return 0;
   }
+  const tools = args.noSkills ? [] : selectedTools(args, env);
+  if (!args.noSkills && tools.length === 0) throw new RuntimeError(NO_HOST_MESSAGE);
+
   console.log('开始安装 OntoRaison');
-  prepareRepo(env);
   if (args.noSkills) {
+    prepareRepo(env);
     console.log('✓ 依赖与构建已完成（已跳过技能安装）');
     return 0;
   }
-  const tools = selectedTools(args, env);
-  if (tools.length === 0) {
-    console.log(NO_HOST_MESSAGE);
-    return 0;
-  }
   console.log(`• 安装技能与命令，宿主 ${tools.join('、')}`);
-  assertPointersWritable(tools, env, args.force);
-  assertSkillsWritable(tools, env, args.force);
-  const destBin = binDirectory(env);
-  writeLaunchers(destBin, ROOT, args.force);
+  const requestedBin = binDirectory(env);
+  const destBin = installationDirectory(requestedBin);
+  const roots = tools.flatMap((tool) => [hostRoot(tool, env), skillsDir(tool, env)])
+    .map(installationDirectory);
+  const removed = withInstallationLock(destBin, roots, (journal, createdRoots, lockedRoots) => {
+    assertPointersWritable(tools, env, args.force);
+    assertSkillsWritable(tools, env, args.force);
+    assertLaunchersWritable(destBin, args.force);
+    prepareRepo(env);
+    const changes = installChanges(tools, env, destBin, roots);
+    applyInstallation(journal, lockedRoots, createdRoots, changes, (locate) =>
+      verifyInstallation(tools, env, destBin, locate));
+    return changes.filter(({ write }) => !write).map(({ target }) => path.basename(target));
+  });
+  if (removed.length > 0) console.log(`✓ 已移除旧版技能目录 ${removed.join('、')}`);
   console.log(`✓ 已安装 CLI 命令到 ${destBin}`);
   for (const tool of tools) {
-    const dest = skillsDir(tool, env);
-    fs.mkdirSync(dest, { recursive: true });
-    for (const skill of MANAGED_SKILLS) copySkill(skill, dest);
-    removeLegacySkills(tool, env);
-    writePointer(tool, env);
-    console.log(`✓ 已安装技能到 ${dest}`);
-    const managed = listManagedSkills(tool, env);
-    console.log(`✓ 技能目录：${managed.length > 0 ? managed.join('、') : '（无）'}`);
+    console.log(`✓ 已安装技能到 ${skillsDir(tool, env)}`);
+    console.log(`✓ 技能目录：${MANAGED_SKILLS.join('、')}`);
   }
+  console.log('✓ 安装验收通过');
   console.log('✓ OntoRaison 安装完成');
   console.log('开始第一次数据分析：直接问一个想弄清楚的业务问题，或提供数据；没有数据也会先用练习数据带你走一遍。');
-  if (!pathHasBin(destBin, env)) printPathHint(destBin);
+  if (!pathHasBin(requestedBin, env)) printPathHint(requestedBin);
   return 0;
 }
 

@@ -29,13 +29,20 @@ OntoRaison 自托管本体编辑器与 API monorepo。
 ### 执行安装
 
 ```bash
-./install.sh                          # Node、npm 依赖、shared/validator/aol-db 构建、.env（含随机数据源密钥）
-./install.sh --tool <host>            # 另外把本体技能装进该宿主的 skills 目录，并安装 aol-validate、aol-db、aol-eq
+./install.sh                          # 自动检测宿主，准备依赖并安装技能和命令
+./install.sh --tool <host>            # 准备依赖并为指定宿主安装技能和命令
+./install.sh --no-skills              # 只准备平台依赖、构建产物和 .env
 ./install.sh --uninstall              # 只删除本安装器写入的技能和命令
 node scripts/install.mjs --hosts-json # 打印宿主注册表（机器可读）
 ```
 
 安装器会报告 Node 检查、依赖下载或复用、工具构建、配置准备和技能安装的进度。首次下载期间请保持安装终端打开。
+
+安装器会回读目标宿主中的 `aol` 技能包和仓库指针，并检查 CLI 启动器，验收通过后才报告安装完成。未检测到宿主或验收失败时，命令以状态码 1 退出。仅准备平台依赖时可显式使用 `--no-skills`。
+
+安装器先暂存并验收新文件，再替换正式文件。多个宿主的技能、仓库指针和共享命令作为一次安装提交。安装失败时恢复原文件，清除本次新增的文件和空目录。恢复未完成时，安装器会保留备份和恢复记录，并在使用同一安装环境重试时先尝试恢复。仓库、Node、npm 依赖和 `.env` 可以继续用于重试。
+
+升级时，旧版技能目录也参与回滚。若 Windows 上的宿主占用了旧目录，导致安装器无法移走它，整次升级会以状态码 `1` 退出。关闭占用该目录的应用后，用原命令重试。
 
 支持的宿主（`--tool` 取值）与技能目录：
 
@@ -58,7 +65,7 @@ node scripts/install.mjs --hosts-json # 打印宿主注册表（机器可读）
 
 Codex CLI 的用户级技能目录就是 `~/.agents/skills`（`~/.codex/` 只放 `config.toml`），所以它对应 `agents` 这一行，用 `--tool codex` 或 `--tool agents` 都装到同一处。
 
-未传 `--tool` 时，已经存在的宿主目录会自动装上技能。`agents` 与 `dsh`、`gemini` 共用一个技能目录，自动检测时只装其中一个，避免重复加载。一个都不存在时，依赖照常装完，并提示显式传入 `--tool`。Windows 用 `install.bat`，参数相同。
+未传 `--tool` 时，已经存在的宿主目录会自动装上技能。`agents` 与 `dsh`、`gemini` 共用一个技能目录，自动检测时只装其中一个，避免重复加载。未检测到宿主时，安装器会提示显式传入 `--tool` 并退出。Windows 用 `install.bat`，参数相同。
 
 正在仓库里工作的智能体读仓库根的 [AGENTS.md](../AGENTS.md) 自行适配宿主：不在这张表里的宿主，按同样的包格式追加一行到 `scripts/hosts.mjs` 即可。
 
