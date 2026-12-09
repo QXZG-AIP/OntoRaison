@@ -556,6 +556,10 @@ export default function OntologyWorkspace({
   const loadedVersionRef = useRef('');
   /** YAML version last loaded or explicitly saved. A manual edit differs from this. */
   const committedYamlVersionRef = useRef<string | null>(null);
+  /** Head version number last observed in the version list. */
+  const seenHeadVersionRef = useRef<number | null>(null);
+  /** A remote apply is waiting for the refreshed version list to show a new version. */
+  const remoteVersionPendingRef = useRef(false);
   /** Newest version seen on the server, including a conflict remote snapshot. */
   const remoteVersionFloorRef = useRef<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -762,6 +766,7 @@ export default function OntologyWorkspace({
     (ontology: TOntologyDetail, binding: TOntologyBinding | null) => {
       loadContent(ontology);
       applyRemoteBinding(binding);
+      remoteVersionPendingRef.current = true;
       setRestoreState('ready');
     },
     [applyRemoteBinding, loadContent],
@@ -804,6 +809,8 @@ export default function OntologyWorkspace({
     importTicket.current += 1;
     bindingDraftLockRef.current = false;
     remoteVersionFloorRef.current = null;
+    seenHeadVersionRef.current = null;
+    remoteVersionPendingRef.current = false;
     if (!selectedId) {
       return;
     }
@@ -1012,6 +1019,28 @@ export default function OntologyWorkspace({
       });
     },
   });
+
+  /**
+   * An agent publish shows up as a higher head version once the refreshed list
+   * lands. The pending flag stays set across the stale tick that follows the
+   * apply, and is cleared by a local publish or apply so a later local version
+   * is never reported as an agent's.
+   */
+  useEffect(() => {
+    const headVersion = versionsQuery.data?.head?.versionNumber ?? null;
+    const previous = seenHeadVersionRef.current;
+    seenHeadVersionRef.current = headVersion;
+    if (headVersion == null || !remoteVersionPendingRef.current) {
+      return;
+    }
+    if (previous != null && headVersion > previous) {
+      remoteVersionPendingRef.current = false;
+      showToast({
+        status: 'success',
+        message: localize('com_ui_ontology_remote_published', { version: headVersion }),
+      });
+    }
+  }, [localize, showToast, versionsQuery.data?.head?.versionNumber]);
 
   useEffect(() => {
     if (historyVersion != null || !selectedId || detailQuery.data?.ontology.id !== selectedId || draft.length === 0) {
@@ -2226,6 +2255,7 @@ export default function OntologyWorkspace({
         const savedVersion = parseOntology(result.ontology.content).metadata.version;
         committedYamlVersionRef.current = savedVersion;
         remoteVersionFloorRef.current = savedVersion;
+        remoteVersionPendingRef.current = false;
       }
       if (draftRef.current === sourceToSave) {
         setDraft(result.ontology.content);
@@ -2313,6 +2343,9 @@ export default function OntologyWorkspace({
         });
         loadContent(current.remote.ontology);
         applyRemoteBinding(current.remote.binding);
+        // The remote copy may carry a version the cached list has never seen.
+        void queryClient.invalidateQueries([QueryKeys.ontologyVersions, selectedId]);
+        remoteVersionPendingRef.current = true;
         setConflict(null);
         setRestoreState('ready');
         return;
@@ -2786,6 +2819,7 @@ export default function OntologyWorkspace({
           },
           {
             onSuccess: (applied) => {
+              remoteVersionPendingRef.current = false;
               rememberWorkingCopy(applied.ontology);
               void fetchOntologyBindingsOnce(queryClient, ontologyId, version, { refresh: true }).catch(() => {});
               showToast({
@@ -4887,7 +4921,7 @@ export default function OntologyWorkspace({
                   }}
                   disabled={editingBindingText ? !canSaveBinding : !canPublish}
                   aria-describedby={shownPublishReasonKey != null ? publishReasonId : undefined}
-                  title={publishActionLabel}
+                  title={localize('com_ui_ontology_publish_hint')}
                   className="flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-morandi-blue-500 px-3.5 text-sm text-primary-foreground transition-opacity duration-200 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-morandi-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {updateMutation.isLoading || publishMutation.isLoading ? (
@@ -4922,7 +4956,7 @@ export default function OntologyWorkspace({
                   title={
                     instantiateBusy && instantiateLabel
                       ? instantiateLabel
-                      : localize('com_ui_ontology_apply')
+                      : localize('com_ui_ontology_apply_hint')
                   }
                 >
                   {applyMutation.isLoading || instantiateBusy ? (

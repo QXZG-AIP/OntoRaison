@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import { ONTOLOGY_VERSION_SOURCES, type OntologyVersionSource } from '@ontology/shared';
 import {
   applyOntologyVersion,
   createOntologyDocument,
@@ -136,9 +137,13 @@ export function createOntologyDocumentHandlers(): OntologyDocumentHandlers {
 
   const saveWithBinding = (publish: boolean): RequestHandler => async (req, res) => {
     try {
-      const { content, expectedRevision, products, binding = null } = req.body ?? {};
+      const { content, expectedRevision, products, binding = null, source } = req.body ?? {};
       if (typeof content !== 'string' || !Number.isInteger(expectedRevision) || expectedRevision < 1) {
         throw new OntologyDocumentError('content and expectedRevision are required.', 400, 'INVALID_INPUT');
+      }
+      // Agents label their own versions; the editor omits it and stays `manual`.
+      if (source !== undefined && !ONTOLOGY_VERSION_SOURCES.includes(source)) {
+        throw new OntologyDocumentError('Invalid version source.', 400, 'INVALID_INPUT');
       }
       if (binding !== null && (
         typeof binding.content !== 'string' || !binding.content.trim() ||
@@ -150,7 +155,9 @@ export function createOntologyDocumentHandlers(): OntologyDocumentHandlers {
         throw new OntologyDocumentError('Invalid binding draft.', 400, 'INVALID_INPUT');
       }
       const result = await saveOntologyWithBinding(String(req.params.id), {
-        content, expectedRevision, products, binding, actorId: actorId(req),
+        content, expectedRevision, products, binding,
+        ...(source === undefined ? {} : { source: source as OntologyVersionSource }),
+        actorId: actorId(req),
       }, publish);
       res.status(publish ? 201 : 200).json(result);
     } catch (error) {
