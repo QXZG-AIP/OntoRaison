@@ -49,20 +49,13 @@ goto :install_msi
 set "MSI_ARCH=x64"
 if /I "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "MSI_ARCH=arm64"
 set "MSI_URL=https://nodejs.org/dist/v%NODE_MSI_VERSION%/node-v%NODE_MSI_VERSION%-%MSI_ARCH%.msi"
-set "MSI_PATH=%TEMP%\node-v%NODE_MSI_VERSION%-%MSI_ARCH%.msi"
 echo [install] 下载 %MSI_URL%
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri '%MSI_URL%' -OutFile '%MSI_PATH%'"
+echo [install] 下载后将安装 Node。若系统弹出授权窗口，请确认后等待…
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; $dir=Join-Path $env:TEMP ('ontoraison-node-' + [Guid]::NewGuid().ToString('N')); $null=New-Item -ItemType Directory -Path $dir; try { $msi=Join-Path $dir 'node.msi'; Invoke-WebRequest -UseBasicParsing -Uri $env:MSI_URL -OutFile $msi; $quoted=([char]34).ToString() + $msi + [char]34; $process=Start-Process msiexec.exe -Wait -PassThru -Verb RunAs -ArgumentList '/i',$quoted,'/qn','/norestart'; if ($process.ExitCode -notin 0,3010) { throw ('Node MSI 退出码 ' + $process.ExitCode) } } finally { try { Remove-Item -LiteralPath $dir -Recurse -Force } catch { Write-Warning ('Could not remove temporary directory: ' + $dir) } }"
 if errorlevel 1 (
-  echo [install] MSI 下载失败，请检查网络后重试。
+  echo [install] Node 下载或安装失败，请检查上方错误后重试。
   exit /b 1
 )
-echo [install] MSI 下载完成，正在安装 Node。若系统弹出授权窗口，请确认后等待…
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process msiexec.exe -Wait -Verb RunAs -ArgumentList '/i','\"%MSI_PATH%\"','/qn','/norestart'"
-if errorlevel 1 (
-  echo [install] MSI 安装失败或授权被拒绝，请手动安装后重试：https://nodejs.org
-  exit /b 1
-)
-del "%MSI_PATH%" >nul 2>nul
 goto :verify_installed
 
 :verify_installed

@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, symlinkSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { satisfies } from 'semver';
-import { ensureEnvFile, renderLauncher } from './install.mjs';
+import { ensureEnvFile, main, renderLauncher } from './install.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const INSTALL = path.join(ROOT, 'scripts', 'install.mjs');
@@ -31,7 +33,7 @@ const SUB_SKILLS = [
 ];
 
 function layout() {
-  const base = mkdtempSync(path.join(tmpdir(), 'ontology-install-'));
+  const base = fs.realpathSync(mkdtempSync(path.join(tmpdir(), 'ontology-install-')));
   return {
     base,
     claude: path.join(base, 'claude'),
@@ -51,28 +53,30 @@ function layout() {
   };
 }
 
+function installEnv(dirs) {
+  return {
+    CLAUDE_CONFIG_DIR: dirs.claude,
+    HERMES_HOME: dirs.hermes,
+    CURSOR_CONFIG_DIR: dirs.cursor,
+    WORKBUDDY_CONFIG_DIR: dirs.workbuddy,
+    DSH_HOME: dirs.dsh,
+    AGENTS_HOME: dirs.agents,
+    GEMINI_HOME: dirs.gemini,
+    COPILOT_HOME: dirs.copilot,
+    TRAE_HOME: dirs.trae,
+    TRAE_CN_HOME: dirs.traeCn,
+    QWENWORK_HOME: dirs.qwenwork,
+    QWENWORK_INTL_HOME: dirs.qwenworkIntl,
+    MINIMAX_DATA_DIR: dirs.mcode,
+    ONTOLOGY_BIN_DIR: dirs.bin,
+    ONTOLOGY_INSTALL_SKIP_DEPS: '1',
+  };
+}
+
 function run(args, dirs, env = {}) {
   return spawnSync(process.execPath, [INSTALL, ...args], {
     encoding: 'utf8',
-    env: {
-      ...process.env,
-      CLAUDE_CONFIG_DIR: dirs.claude,
-      HERMES_HOME: dirs.hermes,
-      CURSOR_CONFIG_DIR: dirs.cursor,
-      WORKBUDDY_CONFIG_DIR: dirs.workbuddy,
-      DSH_HOME: dirs.dsh,
-      AGENTS_HOME: dirs.agents,
-      GEMINI_HOME: dirs.gemini,
-      COPILOT_HOME: dirs.copilot,
-      TRAE_HOME: dirs.trae,
-      TRAE_CN_HOME: dirs.traeCn,
-      QWENWORK_HOME: dirs.qwenwork,
-      QWENWORK_INTL_HOME: dirs.qwenworkIntl,
-      MINIMAX_DATA_DIR: dirs.mcode,
-      ONTOLOGY_BIN_DIR: dirs.bin,
-      ONTOLOGY_INSTALL_SKIP_DEPS: '1',
-      ...env,
-    },
+    env: { ...process.env, ...installEnv(dirs), ...env },
   });
 }
 
@@ -214,6 +218,248 @@ test('--tool claude and --tool=hermes install both hosts once', () => {
   assert.equal(existsSync(skillFile(dirs.hermes, 'aol')), true);
 });
 
+test('a missing package file in the second host rolls back the entire first install', (t) => {
+  const dirs = layout();
+  t.after(() => rmSync(dirs.base, { recursive: true, force: true }));
+  const missing = subSkillFile(dirs.hermes, 'aol-analyzer');
+  const lastPointer = path.join(dirs.hermes, '.ontology-checkout');
+  const rename = fs.renameSync;
+  t.mock.method(fs, 'renameSync', (source, dest) => {
+    rename(source, dest);
+    if (dest === lastPointer) rmSync(missing);
+  });
+  const output = t.mock.method(console, 'log', () => {});
+
+  assert.throws(
+    () => main(['--tool', 'claudecode', '--tool', 'hermes'], installEnv(dirs)),
+    (error) => error.message.includes('安装验收失败') && error.message.includes(missing) &&
+      error.message.includes('已恢复到安装前的状态'),
+  );
+  assert.deepEqual(fs.readdirSync(dirs.base), []);
+  const messages = output.mock.calls.map(({ arguments: args }) => args.join(' ')).join('\n');
+  assert.doesNotMatch(messages, /已安装技能到|安装验收通过|安装完成|开始第一次数据分析/);
+});
+
+test('a failed upgrade restores prior skills, legacy directories, pointers and shared launchers', (t) => {
+  const dirs = layout();
+  t.after(() => rmSync(dirs.base, { recursive: true, force: true }));
+  assert.equal(run(['--tool', 'claude', '--tool', 'workbuddy'], dirs).status, 0);
+  const oldSkill = skillFile(dirs.claude, 'aol');
+  const oldLegacy = skillFile(dirs.claude, 'aol-editor');
+  const oldPointer = path.join(dirs.claude, '.ontology-checkout');
+  const oldLauncher = path.join(dirs.bin, process.platform === 'win32' ? 'aol-validate.cmd' : 'aol-validate');
+  mkdirSync(path.dirname(oldLegacy));
+  const prior = new Map([
+    [oldSkill, 'previous skills\n'],
+    [oldLegacy, 'legacy skills\n'],
+    [oldPointer, `# managed-by: ontology-skills-installer\n${dirs.base}\n`],
+    [oldLauncher, '# managed-by: ontology-skills-installer\n# previous launcher\n'],
+  ]);
+  for (const [file, contents] of prior) writeFileSync(file, contents);
+  const rename = fs.renameSync;
+  t.mock.method(fs, 'renameSync', (source, dest) => {
+    if (dest === path.join(dirs.hermes, '.ontology-checkout')) {
+      throw new Error('模拟 Windows 目录占用');
+    }
+    rename(source, dest);
+  });
+  t.mock.method(console, 'log', () => {});
+
+  assert.throws(
+    () => main(['--tool', 'claude', '--tool', 'hermes'], installEnv(dirs)),
+    /已恢复到安装前的状态/,
+  );
+  for (const [file, contents] of prior) assert.equal(readFileSync(file, 'utf8'), contents, file);
+  assert.equal(existsSync(skillFile(dirs.workbuddy, 'aol')), true);
+  assert.equal(existsSync(dirs.hermes), false);
+  for (const dir of [dirs.bin, dirs.claude, path.join(dirs.claude, 'skills')]) {
+    assert.ok(!fs.readdirSync(dir).some((entry) => entry.startsWith('.ontoraison-install')), dir);
+  }
+});
+
+test('retry recovers a previous installation that exited during replacement', (t) => {
+  const dirs = layout();
+  t.after(() => rmSync(dirs.base, { recursive: true, force: true }));
+  assert.equal(run(['--tool', 'claude'], dirs).status, 0);
+  const previous = skillFile(dirs.claude, 'aol');
+  writeFileSync(previous, 'previous installation\n');
+  const env = { ...process.env, ...installEnv(dirs) };
+  const interrupted = spawnSync(process.execPath, ['--input-type=module', '--eval', `
+    import fs from 'node:fs';
+    import { spawnSync } from 'node:child_process';
+    import { main } from ${JSON.stringify(pathToFileURL(INSTALL).href)};
+    const rename = fs.renameSync;
+    fs.renameSync = (source, dest) => {
+      rename(source, dest);
+      if (dest === ${JSON.stringify(path.join(dirs.hermes, '.ontology-checkout'))}) {
+        const concurrent = spawnSync(process.execPath, [${JSON.stringify(INSTALL)}, '--tool', 'claude'], {
+          encoding: 'utf8',
+          env: { ...process.env, ONTOLOGY_BIN_DIR: ${JSON.stringify(path.join(dirs.base, 'other-bin'))} },
+        });
+        if (concurrent.status !== 1 || !concurrent.stderr.includes('另一个安装进程')) {
+          throw new Error('Concurrent installation was not blocked: ' + concurrent.stderr);
+        }
+        process.exit(27);
+      }
+    };
+    main(['--tool', 'claude', '--tool', 'hermes']);
+  `], { encoding: 'utf8', env });
+  assert.equal(interrupted.status, 27, interrupted.stderr);
+  assert.notEqual(readFileSync(previous, 'utf8'), 'previous installation\n');
+  // Recover both hosts, then install only Hermes. Claude must stay restored.
+  const retry = run(['--tool', 'hermes'], dirs);
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.match(retry.stdout, /已恢复上次中断的安装/);
+  assert.equal(readFileSync(previous, 'utf8'), 'previous installation\n');
+  assert.equal(existsSync(skillFile(dirs.hermes, 'aol')), true);
+  assert.ok(!fs.readdirSync(dirs.bin).some((entry) => entry.startsWith('.ontoraison-install')));
+});
+
+test('retry recovers after the installer exits while moving a stale lock', (t) => {
+  const dirs = layout();
+  t.after(() => rmSync(dirs.base, { recursive: true, force: true }));
+  const binLock = path.join(dirs.bin, '.ontoraison-install.lock');
+  const claim = `${binLock}.recover`;
+  const journal = path.join(dirs.bin, '.ontoraison-install.json');
+  const env = { ...process.env, ...installEnv(dirs) };
+  const crashDuringRename = (renameCondition, status) => spawnSync(
+    process.execPath,
+    ['--input-type=module', '--eval', `
+      import fs from 'node:fs';
+      import { spawnSync } from 'node:child_process';
+      import { main } from ${JSON.stringify(pathToFileURL(INSTALL).href)};
+      const rename = fs.renameSync;
+      fs.renameSync = (source, dest) => {
+        rename(source, dest);
+        if (${renameCondition}) {
+          if (${status} === 28) {
+            const concurrent = spawnSync(process.execPath, [${JSON.stringify(INSTALL)}, '--tool', 'claude'], {
+              encoding: 'utf8', env: process.env,
+            });
+            if (concurrent.status !== 1 || !concurrent.stderr.includes('另一个安装进程')) {
+              throw new Error('Concurrent recovery was not blocked: ' + concurrent.stderr);
+            }
+          }
+          process.exit(${status});
+        }
+      };
+      main(['--tool', 'claude']);
+    `],
+    { encoding: 'utf8', env },
+  );
+  const interruptedInstall = crashDuringRename(
+    `dest === ${JSON.stringify(path.join(dirs.claude, '.ontology-checkout'))}`, 27,
+  );
+  assert.equal(interruptedInstall.status, 27, interruptedInstall.stderr);
+  assert.equal(existsSync(journal), true);
+  const interruptedRecovery = crashDuringRename(`source === ${JSON.stringify(binLock)}`, 28);
+  assert.equal(interruptedRecovery.status, 28, interruptedRecovery.stderr);
+  assert.equal(existsSync(path.join(claim, 'previous', 'owner.json')), true);
+  assert.equal(existsSync(binLock), false);
+
+  const retry = run(['--tool', 'claude'], dirs);
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.match(retry.stdout, /已恢复上次中断的安装/);
+  assert.equal(existsSync(claim), false);
+  assert.equal(existsSync(journal), false);
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol')), true);
+  assert.ok(!fs.readdirSync(dirs.bin).some((entry) => entry.startsWith('.ontoraison-install')));
+});
+
+test('an empty recovery directory does not block replacement of a stale lock', (t) => {
+  const dirs = layout();
+  t.after(() => rmSync(dirs.base, { recursive: true, force: true }));
+  const lock = path.join(dirs.bin, '.ontoraison-install.lock');
+  mkdirSync(lock, { recursive: true });
+  mkdirSync(`${lock}.recover`);
+  writeFileSync(path.join(lock, 'owner.json'), JSON.stringify({
+    id: '00000000-0000-0000-0000-000000000001',
+    pid: 0,
+    journal: path.join(dirs.bin, '.ontoraison-install.json'),
+  }));
+  const retry = run(['--tool', 'claude'], dirs);
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.equal(existsSync(`${lock}.recover`), false);
+});
+
+test('a recovery cleanup failure leaves a claim that the next uninstall can clear', (t) => {
+  const dirs = layout();
+  t.after(() => rmSync(dirs.base, { recursive: true, force: true }));
+  const lock = path.join(dirs.bin, '.ontoraison-install.lock');
+  const claim = `${lock}.recover`;
+  mkdirSync(lock, { recursive: true });
+  writeFileSync(path.join(lock, 'owner.json'), JSON.stringify({
+    id: '00000000-0000-0000-0000-000000000001',
+    pid: 0,
+    journal: path.join(dirs.bin, '.ontoraison-install.json'),
+  }));
+  const remove = fs.rmSync;
+  const fault = t.mock.method(fs, 'rmSync', (file, options) => {
+    if (file === claim) throw Object.assign(new Error('simulated cleanup denial'), { code: 'EPERM' });
+    remove(file, options);
+  });
+  t.mock.method(console, 'log', () => {});
+  const warning = t.mock.method(console, 'warn', () => {});
+  assert.equal(main(['--tool', 'claude'], installEnv(dirs)), 0);
+  assert.ok(warning.mock.calls.some(({ arguments: args }) => args[0].includes('旧安装锁待清理')));
+  assert.equal(existsSync(path.join(claim, 'previous', 'owner.json')), true);
+  assert.equal(existsSync(lock), false);
+
+  fault.mock.restore();
+  const uninstall = run(['--tool', 'claude', '--uninstall'], dirs);
+  assert.equal(uninstall.status, 0, uninstall.stderr);
+  assert.equal(existsSync(claim), false);
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol')), false);
+});
+
+test('a displaced lock still protects a pending journal in a different bin', (t) => {
+  const dirs = layout();
+  t.after(() => rmSync(dirs.base, { recursive: true, force: true }));
+  const previous = path.join(dirs.claude, '.ontoraison-install.lock.recover', 'previous');
+  mkdirSync(previous, { recursive: true });
+  const otherBin = path.join(dirs.base, 'other-bin');
+  mkdirSync(otherBin);
+  const pending = path.join(otherBin, '.ontoraison-install.json');
+  writeFileSync(pending, '{}');
+  writeFileSync(path.join(previous, 'owner.json'), JSON.stringify({
+    id: '00000000-0000-0000-0000-000000000001', pid: 0, journal: pending,
+  }));
+  const result = run(['--tool', 'claude'], dirs);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /有待恢复的安装/);
+  assert.equal(existsSync(pending), true);
+  assert.equal(existsSync(path.join(previous, 'owner.json')), true);
+});
+
+test('a blocked restore keeps the backup and retries it before accepting a new install', (t) => {
+  const dirs = layout();
+  t.after(() => rmSync(dirs.base, { recursive: true, force: true }));
+  assert.equal(run(['--tool', 'claude'], dirs).status, 0);
+  const previous = skillFile(dirs.claude, 'aol');
+  writeFileSync(previous, 'previous installation\n');
+  const rename = fs.renameSync;
+  const fault = t.mock.method(fs, 'renameSync', (source, dest) => {
+    if (dest === path.join(dirs.hermes, '.ontology-checkout') ||
+        (path.basename(source) === 'previous' && dest === path.dirname(previous))) {
+      throw new Error('模拟目标目录被占用');
+    }
+    rename(source, dest);
+  });
+  t.mock.method(console, 'log', () => {});
+  assert.throws(
+    () => main(['--tool', 'claude', '--tool', 'hermes'], installEnv(dirs)),
+    /安装未完全恢复。恢复记录/,
+  );
+  fault.mock.restore();
+  const blocked = run(['--tool', 'claude'], dirs, { ONTOLOGY_BIN_DIR: path.join(dirs.base, 'other-bin') });
+  assert.equal(blocked.status, 1);
+  assert.match(blocked.stderr, /有待恢复的安装/);
+  const retry = run(['--tool', 'hermes'], dirs);
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.match(retry.stdout, /已恢复上次中断的安装/);
+  assert.equal(readFileSync(previous, 'utf8'), 'previous installation\n');
+});
+
 test('--no-skills does not create a host directory or launchers', () => {
   const dirs = layout();
   const result = run(['--no-skills'], dirs);
@@ -229,10 +475,12 @@ test('--no-skills does not create a host directory or launchers', () => {
 test('autodetect installs only an existing host root', () => {
   const none = layout();
   const skipped = run([], none);
-  assert.equal(skipped.status, 0, skipped.stderr);
-  assert.match(skipped.stdout, /未检测到任何已存在的智能体宿主目录/);
-  assert.match(skipped.stdout, /~\//);
-  assert.match(skipped.stdout, /--hosts-json/);
+  assert.equal(skipped.status, 1, skipped.stderr);
+  assert.match(skipped.stderr, /未检测到任何已存在的智能体宿主目录/);
+  assert.match(skipped.stderr, /~\//);
+  assert.match(skipped.stderr, /--hosts-json/);
+  assert.match(skipped.stderr, /--no-skills/);
+  assert.doesNotMatch(skipped.stdout, /安装完成|开始第一次数据分析/);
   assert.equal(existsSync(none.bin), false);
 
   const hermesOnly = layout();
@@ -305,6 +553,20 @@ test('an unmanaged command is kept unless --force is set', () => {
   const forced = run(['--tool', 'hermes', '--force'], dirs);
   assert.equal(forced.status, 0, forced.stderr);
   assert.match(readFileSync(file, 'utf8'), /managed-by: ontology-skills-installer/);
+});
+
+test('--force preserves directories that collide with a launcher file', (t) => {
+  const dirs = layout();
+  t.after(() => rmSync(dirs.base, { recursive: true, force: true }));
+  const target = path.join(dirs.bin, process.platform === 'win32' ? 'aol-validate.cmd' : 'aol-validate');
+  mkdirSync(target, { recursive: true });
+  const unrelated = path.join(target, 'user-file');
+  writeFileSync(unrelated, 'preserve this');
+  const result = run(['--tool', 'claude', '--force'], dirs);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /目标路径不是可替换的文件/);
+  assert.equal(readFileSync(unrelated, 'utf8'), 'preserve this');
+  assert.equal(existsSync(dirs.claude), false);
 });
 
 test('uninstalling one host keeps launchers the other host still needs', () => {
@@ -480,8 +742,10 @@ test('--tool workbuddy installs the workbuddy host and writes launchers', () => 
   assert.match(result.stdout, /✓ 已安装 CLI 命令到/);
   const recommendation = result.stdout.indexOf('开始第一次数据分析：');
   const completion = result.stdout.indexOf('✓ OntoRaison 安装完成');
+  const verification = result.stdout.indexOf('✓ 安装验收通过');
   const pathHint = result.stdout.indexOf('可选：若想在终端直接输入');
-  assert.ok(completion > result.stdout.indexOf('已安装技能到'));
+  assert.ok(verification > result.stdout.indexOf('已安装技能到'));
+  assert.ok(completion > verification);
   assert.ok(recommendation > completion);
   assert.ok(pathHint > recommendation, result.stdout);
   assert.match(result.stdout, /做案例无需设置 PATH 或重开终端/);
@@ -717,7 +981,7 @@ test('--no-skills does not write or remove .ontology-checkout', () => {
 test('no detected host does not create .ontology-checkout', () => {
   const dirs = layout();
   const result = run([], dirs);
-  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.status, 1, result.stderr);
   for (const host of [dirs.claude, dirs.hermes, dirs.cursor, dirs.workbuddy, dirs.dsh]) {
     assert.equal(existsSync(path.join(host, '.ontology-checkout')), false);
   }
