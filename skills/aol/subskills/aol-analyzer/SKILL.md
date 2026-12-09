@@ -101,7 +101,7 @@ platforms: [linux, macos, windows]
 - 只做两件事：探查数据、按推断口径算出可核对的结果；不建本体、不生成绑定。
 - 结果逐条暴露推断（口径 / 字段 / 为什么这么猜 / 待确认），不冒充公司标准口径。
 - 数据库保留只读 SQL 与行数；文件保留聚合脚本、读入列与行数，没有 SQL。
-- 算完把 `assumptions[] / questions[] / results[] / evidence / dataSource` 交给 `aol`，由入口决定是否建档。
+- 算完把 `assumptions[] / questions[] / results[] / evidence / dataSource` 交给 `aol`，由入口直接建档（口径未确认也照建，未确认项标 `待补充`）。
 - 数据读不到时只报具体原因和一个恢复动作，不降级成猜数字。
 
 **0b 有本体、没有绑定、用户给的是文件（文件模式）**

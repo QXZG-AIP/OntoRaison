@@ -188,6 +188,13 @@ export function useOntologyRemoteSync(input: RemoteSyncInput): void {
           return;
         }
 
+        // An agent publish appends a version row without touching this editor's
+        // cached version list, so the dropdown and head would stay stale until a
+        // remount. Refresh them whenever the remote document moved.
+        if (ontologyMoved) {
+          void queryClient.invalidateQueries([QueryKeys.ontologyVersions, ontologyId]);
+        }
+
         if (afterFull.dirty || afterFull.bindingDirty) {
           afterFull.onRemoteChange({
             ontology,

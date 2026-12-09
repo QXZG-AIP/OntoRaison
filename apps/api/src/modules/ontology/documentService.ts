@@ -1,5 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import type { OntologyProductGroup, OntologySource, TOntologyBinding } from '@ontology/shared';
+import type {
+  OntologyProductGroup,
+  OntologySource,
+  OntologyVersionSource,
+  TOntologyBinding,
+} from '@ontology/shared';
 import yaml from 'js-yaml';
 import { StorageNotInitializedError } from '../../storage/errors.js';
 import { getStore } from '../../storage/index.js';
@@ -414,6 +419,8 @@ export async function updateOntologyDocument(
 
 export type SaveOntologyWithBindingInput = UpdateOntologyInput & {
   binding: { content: string; id?: string; expectedRevision?: number } | null;
+  /** Who recorded this version. Omitted means `manual` (the editor). */
+  source?: OntologyVersionSource;
 };
 
 export type SaveOntologyWithBindingResult = {
@@ -520,6 +527,7 @@ export async function saveOntologyWithBinding(
     content: ontology.content,
     products: ontology.products,
     actorId: input.actorId,
+    source: input.source ?? 'manual',
     publishedVersion: ontology.version,
     bindingSnapshot: savedBinding && validated?.hasBindings
       ? {
