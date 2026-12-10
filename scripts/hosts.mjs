@@ -7,12 +7,14 @@
  *   - 读本仓库的智能体：`AGENTS.md`，以及 `node scripts/install.mjs --hosts-json`
  *
  * 字段：
- *   id        稳定的宿主 id，也是 `--help` 里显示的 `--tool` 取值
- *   aliases   选中同一宿主的其它 `--tool` 写法
- *   envVar    installer 认的覆盖变量；设了非空值就用它当根目录
- *   root      用户级根目录（相对家目录），技能落在 `<root>/skills/<技能名>/SKILL.md`
- *   overlaps  同机同时安装会重复加载的宿主；自动检测时若这些宿主也在，就跳过本宿主
- *   docs      目录约定的出处
+ *   id             稳定的宿主 id，也是 `--help` 里显示的 `--tool` 取值
+ *   aliases        选中同一宿主的其它 `--tool` 写法
+ *   envVar         installer 认的覆盖变量；设了非空值就用它当根目录
+ *   root           用户级根目录（相对家目录），技能落在 `<root>/skills/<技能名>/SKILL.md`
+ *   overlaps       同机同时安装会重复加载的宿主；自动检测时若这些宿主也在，就跳过本宿主
+ *   projectRoot    项目级根目录（相对业务项目根）；技能落在 `<项目>/<projectRoot>/skills/<技能名>/SKILL.md`。
+ *                  只给官方文档写明项目级技能目录的宿主配这一项；没配的宿主不支持 `--project` 安装
+ *   docs           目录约定的出处
  *
  * 所有宿主用的是同一套包格式：`<root>/skills/<skill>/SKILL.md`，带 YAML
  * frontmatter（`name`、`description`）。新增宿主就是加一条。
@@ -23,6 +25,7 @@ export const HOSTS = [
     aliases: ['claudecode', 'claude'],
     envVar: 'CLAUDE_CONFIG_DIR',
     root: '.claude',
+    projectRoot: '.claude',
     docs: 'https://code.claude.com/docs/en/skills',
   },
   {
@@ -37,6 +40,7 @@ export const HOSTS = [
     aliases: ['cursor', 'cursor-agent'],
     envVar: 'CURSOR_CONFIG_DIR',
     root: '.cursor',
+    projectRoot: '.cursor',
     docs: 'https://cursor.com/docs/skills',
   },
   {
@@ -62,7 +66,8 @@ export const HOSTS = [
     aliases: ['agents', 'agent-skills', 'codex', 'codex-cli'],
     envVar: 'AGENTS_HOME',
     root: '.agents',
-    overlaps: ['dsh', 'gemini'],
+    overlaps: ['dsh', 'gemini', 'pi'],
+    projectRoot: '.agents',
     docs: 'https://developers.openai.com/codex/skills',
   },
   {
@@ -70,6 +75,7 @@ export const HOSTS = [
     aliases: ['gemini', 'gemini-cli'],
     envVar: 'GEMINI_HOME',
     root: '.gemini',
+    projectRoot: '.gemini',
     docs: 'https://geminicli.com/docs/cli/using-agent-skills/',
   },
   {
@@ -77,6 +83,7 @@ export const HOSTS = [
     aliases: ['copilot', 'github-copilot'],
     envVar: 'COPILOT_HOME',
     root: '.copilot',
+    projectRoot: '.github',
     docs: 'https://code.visualstudio.com/docs/agent-customization/agent-skills',
   },
   {
@@ -115,6 +122,17 @@ export const HOSTS = [
     envVar: 'QWENWORK_INTL_HOME',
     root: '.qwenwork',
     docs: 'https://docs.qwenwork.ai/desktop/skills',
+  },
+  {
+    // pi（本仓智能体自身也运行在这里）。用户级技能在 `~/.pi/agent/skills`，
+    // 同时也读 `~/.agents/skills`，故 agents 在 overlaps 里让位于本宿主；
+    // 项目级技能目录是 `<项目>/.pi/skills`（需在宿主里信任该项目后加载）。
+    id: 'pi',
+    aliases: ['pi', 'pi-agent'],
+    envVar: 'PI_CODING_AGENT_DIR',
+    root: '.pi/agent',
+    projectRoot: '.pi',
+    docs: 'https://github.com/earendil-works/pi/tree/main/packages/coding-agent/docs',
   },
 ];
 

@@ -49,6 +49,7 @@ function layout() {
     qwenwork: path.join(base, 'qwenwork'),
     qwenworkIntl: path.join(base, 'qwenwork-intl'),
     mcode: path.join(base, 'mcode'),
+    pi: path.join(base, 'pi'),
     bin: path.join(base, 'bin'),
   };
 }
@@ -68,6 +69,7 @@ function installEnv(dirs) {
     QWENWORK_HOME: dirs.qwenwork,
     QWENWORK_INTL_HOME: dirs.qwenworkIntl,
     MINIMAX_DATA_DIR: dirs.mcode,
+    PI_CODING_AGENT_DIR: dirs.pi,
     ONTOLOGY_BIN_DIR: dirs.bin,
     ONTOLOGY_INSTALL_SKIP_DEPS: '1',
   };
@@ -158,17 +160,32 @@ test('--hosts-json prints the host registry', () => {
   assert.equal(result.status, 0, result.stderr);
   const hosts = JSON.parse(result.stdout);
   assert.equal(Array.isArray(hosts), true);
-  assert.equal(hosts.length, 13);
+  assert.equal(hosts.length, 14);
   const ids = hosts.map((host) => host.id);
   for (const id of [
     'claudecode', 'hermes', 'cursor', 'workbuddy', 'dsh',
-    'agents', 'gemini', 'copilot', 'trae', 'trae-cn', 'qwenwork', 'mcode', 'qwenwork-intl',
+    'agents', 'gemini', 'copilot', 'trae', 'trae-cn', 'qwenwork', 'mcode', 'qwenwork-intl', 'pi',
   ]) {
     assert.equal(ids.includes(id), true, id);
   }
   const agents = hosts.find((host) => host.id === 'agents');
-  assert.deepEqual(agents.overlaps, ['dsh', 'gemini']);
+  assert.deepEqual(agents.overlaps, ['dsh', 'gemini', 'pi']);
   assert.equal(agents.root, '.agents');
+  const projectRoots = Object.fromEntries(
+    hosts.filter((host) => host.projectRoot).map((host) => [host.id, host.projectRoot]),
+  );
+  assert.deepEqual(projectRoots, {
+    claudecode: '.claude',
+    cursor: '.cursor',
+    agents: '.agents',
+    gemini: '.gemini',
+    copilot: '.github',
+    pi: '.pi',
+  });
+  const pi = hosts.find((host) => host.id === 'pi');
+  assert.equal(pi.root, '.pi/agent');
+  assert.equal(pi.envVar, 'PI_CODING_AGENT_DIR');
+  assert.equal(pi.overlaps, undefined);
 });
 
 test('--tool claudecode copies skills, skips tests, writes the marker and launchers', () => {
@@ -200,6 +217,8 @@ test('--tool claudecode copies skills, skips tests, writes the marker and launch
     readFileSync(path.join(dirs.claude, 'skills', 'aol', '.ontology-checkout'), 'utf8').trim(),
     ROOT,
   );
+  // 用户级指针只有两行：没有 project-data 行，平台用仓库 data/。
+  assert.deepEqual(pointerLines(path.join(dirs.claude, '.ontology-checkout')), [ROOT]);
   for (const cmd of ['aol-validate', 'aol-db', 'aol-eq']) {
     const file = path.join(dirs.bin, process.platform === 'win32' ? `${cmd}.cmd` : cmd);
     assert.match(readFileSync(file, 'utf8'), /managed-by: ontology-skills-installer/);
@@ -712,7 +731,7 @@ test('uninstall with no --tool removes managed skills from every host', () => {
   assert.equal(dropped.status, 0, dropped.stderr);
   assert.match(
     dropped.stdout,
-    /claudecode, hermes, cursor, workbuddy, dsh, agents, gemini, copilot, trae, trae-cn, qwenwork, mcode, qwenwork-intl/,
+    /claudecode, hermes, cursor, workbuddy, dsh, agents, gemini, copilot, trae, trae-cn, qwenwork, mcode, qwenwork-intl, pi/,
   );
   assert.equal(existsSync(skillFile(dirs.claude, 'aol')), false);
   assert.equal(existsSync(skillFile(dirs.hermes, 'aol')), false);
@@ -1169,7 +1188,9 @@ test('aol enforces display, install-consent and terminology rules', () => {
   assert.match(entry, /日常分析中维护本体/);
   assert.match(entry, /先查已有本体，再问数据从哪来/);
   assert.match(entry, /命中后\*\*不要问数据来源\*\*/);
-  assert.match(entry, /没有可用本体时，才问数据位置/);
+  assert.match(entry, /没有可用本体时，先做一次启动引导，再问数据位置/);
+  assert.match(entry, /AI 扩容，人类判断/);
+  assert.match(entry, /references\/onboarding\.md/);
   assert.match(entry, /不能省掉第 2 步/);
   assert.match(entry, /要不要把这几条补进业务逻辑图（本体）/);
   assert.match(entry, /一次分析最多问一次/);
@@ -1200,7 +1221,9 @@ test('aol feature examples keep a fixed 8-item order', () => {
     last = at;
   }
   assert.match(tour, /标题和顺序固定/);
-  assert.match(tour, /只把 `\/aol` 后面的业务内容/);
+  assert.match(tour, /只把示例里的业务内容/);
+  assert.match(tour, /不要带 `\/aol` 前缀/);
+  assert.doesNotMatch(tour, /`\/aol 帮我创建一个生产设备本体`/);
 });
 
 test('aol-guide uses the paired business-logic term in user-facing copy', () => {
@@ -1393,6 +1416,164 @@ test('the unified aol skill ships every sub-skill under skills/aol/subskills', (
     assert.equal(existsSync(subSkillFile(dirs.claude, name)), true, name);
     assert.equal(existsSync(path.join(dirs.claude, 'skills', name)), false, name);
   }
+});
+
+function pointerLines(file) {
+  return readFileSync(file, 'utf8')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'));
+}
+
+function projectSkills(project, projectRoot) {
+  return path.join(project, projectRoot, 'skills', 'aol');
+}
+
+test('--project installs the skill pack inside the project only', () => {
+  const dirs = layout();
+  const project = path.join(dirs.base, 'biz-project');
+  mkdirSync(project);
+  const result = run(['--project', project, '--tool', 'claude'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /项目级安装完成/);
+  assert.equal(existsSync(path.join(projectSkills(project, '.claude'), 'SKILL.md')), true);
+  for (const name of SUB_SKILLS) {
+    assert.equal(existsSync(path.join(projectSkills(project, '.claude'), 'subskills', name, 'SKILL.md')), true, name);
+  }
+  const pointer = path.join(project, '.claude', '.ontology-checkout');
+  const pointerText = readFileSync(pointer, 'utf8');
+  assert.match(pointerText, /managed-by: ontology-skills-installer/);
+  assert.equal(pointerLines(pointer)[0], ROOT);
+  // 第三行是项目数据目录：平台库、数据源文件与端口记录都落在这里。
+  const realProject = fs.realpathSync(project);
+  assert.equal(pointerLines(pointer)[1].replace(/^project-data:\s*/, ''), path.join(realProject, '.ontoraison', 'data'));
+  // 包内指针仍指向本仓，供包内脚本解析依赖（不携带 project-data 行）。
+  assert.equal(pointerLines(path.join(projectSkills(project, '.claude'), '.ontology-checkout'))[0], ROOT);
+  // 数据目录骨架：平台库、数据源文件与交付目录都预先建好。
+  for (const dir of ['', 'datasources', 'ontologies']) {
+    assert.equal(existsSync(path.join(project, '.ontoraison', 'data', dir)), true, dir || 'data');
+  }
+  // 只写项目内：用户级宿主根、CLI 启动器、事务目录都不存在。
+  assert.equal(existsSync(dirs.claude), false);
+  assert.equal(existsSync(dirs.bin), false);
+  assert.equal(existsSync(path.join(project, '.ontoraison-install')), false);
+});
+
+test('--project autodetects existing project roots and honors overlaps', () => {
+  const dirs = layout();
+  const project = path.join(dirs.base, 'biz-project');
+  mkdirSync(path.join(project, '.claude'), { recursive: true });
+  mkdirSync(path.join(project, '.pi'), { recursive: true });
+  const result = run(['--project', project], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(path.join(projectSkills(project, '.claude'), 'SKILL.md')), true);
+  assert.equal(existsSync(path.join(projectSkills(project, '.pi'), 'SKILL.md')), true);
+  // `.agents` 未存在，不自动创建：agents 仅在显式 --tool 时安装。
+  assert.equal(existsSync(path.join(project, '.agents')), false);
+
+  const empty = layout();
+  const emptyProject = path.join(empty.base, 'biz-project');
+  mkdirSync(emptyProject);
+  const skipped = run(['--project', emptyProject], empty);
+  assert.equal(skipped.status, 1, skipped.stderr);
+  assert.match(skipped.stderr, /项目目录里没有检测到/);
+  assert.match(skipped.stderr, /--tool/);
+});
+
+test('--project without a value installs into the current working directory', () => {
+  const dirs = layout();
+  const project = path.join(dirs.base, 'biz-project');
+  mkdirSync(project);
+  const result = spawnSync(process.execPath, [INSTALL, '--project', '--tool', 'claude'], {
+    encoding: 'utf8',
+    cwd: project,
+    env: { ...process.env, ...installEnv(dirs), ONTOLOGY_INSTALL_SKIP_DEPS: '1' },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(path.join(projectSkills(project, '.claude'), 'SKILL.md')), true);
+});
+
+test('--project rejects unsupported hosts, the repo itself and missing dirs', () => {
+  const dirs = layout();
+  const project = path.join(dirs.base, 'biz-project');
+  mkdirSync(project);
+  const unsupported = run(['--project', project, '--tool', 'workbuddy'], dirs);
+  assert.equal(unsupported.status, 2);
+  assert.match(unsupported.stderr, /不支持 --project/);
+
+  const self = run(['--project', ROOT, '--tool', 'claude'], dirs);
+  assert.equal(self.status, 2);
+  assert.match(self.stderr, /不能是 OntoRaison 仓库本身/);
+
+  const nested = run(['--project', path.join(ROOT, 'examples'), '--tool', 'claude'], dirs);
+  assert.equal(nested.status, 2);
+  assert.match(nested.stderr, /不能是 OntoRaison 仓库本身/);
+
+  const missing = run(['--project', path.join(dirs.base, 'nope'), '--tool', 'claude'], dirs);
+  assert.equal(missing.status, 2);
+  assert.match(missing.stderr, /项目目录不存在/);
+});
+
+test('--uninstall --project removes only project-level files', () => {
+  const dirs = layout();
+  const project = path.join(dirs.base, 'biz-project');
+  mkdirSync(project);
+  const first = run(['--project', project, '--tool', 'claude'], dirs);
+  assert.equal(first.status, 0, first.stderr);
+  const keep = path.join(project, '.claude', 'skills', 'keep.txt');
+  writeFileSync(keep, 'keep me');
+
+  const result = run(['--project', project, '--uninstall', '--tool', 'claude'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /项目级技能/);
+  assert.equal(existsSync(path.join(project, '.claude', 'skills', 'aol')), false);
+  assert.equal(existsSync(path.join(project, '.claude', '.ontology-checkout')), false);
+  assert.equal(existsSync(keep), true);
+  assert.equal(existsSync(path.join(project, '.ontoraison-install')), false);
+  // 用户级范围从未被动过：卸载也不触碰。
+  assert.equal(existsSync(dirs.claude), false);
+  assert.equal(existsSync(dirs.bin), false);
+});
+
+test('uninstalling a project keeps its .ontoraison data directory', () => {
+  const dirs = layout();
+  const project = path.join(dirs.base, 'biz-project');
+  mkdirSync(project);
+  const install = run(['--project', project, '--tool', 'claude'], dirs);
+  assert.equal(install.status, 0, install.stderr);
+  const db = path.join(project, '.ontoraison', 'data', 'ontology.db');
+  writeFileSync(db, 'pretend-sqlite');
+  const result = run(['--project', project, '--uninstall', '--tool', 'claude'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  // 数据是用户的业务资产：卸载只移技能与指针，不动 .ontoraison/。
+  assert.equal(readFileSync(db, 'utf8'), 'pretend-sqlite');
+});
+
+test('upgrading a project install replaces the skill in place', () => {
+  const dirs = layout();
+  const project = path.join(dirs.base, 'biz-project');
+  mkdirSync(project);
+  const first = run(['--project', project, '--tool', 'claude'], dirs);
+  assert.equal(first.status, 0, first.stderr);
+  const marker = path.join(projectSkills(project, '.claude'), 'STALE.txt');
+  writeFileSync(marker, 'stale');
+  const second = run(['--project', project, '--tool', 'claude'], dirs);
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(existsSync(marker), false);
+  assert.equal(existsSync(path.join(projectSkills(project, '.claude'), 'SKILL.md')), true);
+});
+
+test('project and user scopes install side by side without interference', () => {
+  const dirs = layout();
+  const project = path.join(dirs.base, 'biz-project');
+  mkdirSync(project);
+  const projectInstall = run(['--project', project, '--tool', 'claude'], dirs);
+  assert.equal(projectInstall.status, 0, projectInstall.stderr);
+  const userInstall = run(['--tool', 'claude'], dirs);
+  assert.equal(userInstall.status, 0, userInstall.stderr);
+  assert.equal(existsSync(path.join(projectSkills(project, '.claude'), 'SKILL.md')), true);
+  assert.equal(existsSync(skillFile(dirs.claude, 'aol')), true);
+  assert.equal(existsSync(path.join(dirs.bin, process.platform === 'win32' ? 'aol-validate.cmd' : 'aol-validate')), true);
 });
 
 test('aol entry routes to in-package sub-skill files instead of loading skills by name', () => {

@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { checkReady, NOT_READY, pickPort, envApiPort } from './dev.mjs';
+import { checkReady, NOT_READY, pickPort, envApiPort, projectRuntime, projectEnvFileContent, parseDataDir } from './dev.mjs';
 
 test('checkReady lists the artifacts install.sh is responsible for', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'ontology-ready-'));
@@ -38,6 +38,35 @@ test('envApiPort is undefined when .env is missing or PORT is unusable', () => {
   assert.equal(envApiPort(root), undefined);
   writeFileSync(path.join(root, '.env'), 'PORT=not-a-number\n');
   assert.equal(envApiPort(root), undefined);
+});
+
+test('projectRuntime points pid/ports/env files inside the data dir with absolute paths', () => {
+  const dataDir = path.join(tmpdir(), 'onto-data-fixture', 'data');
+  const files = projectRuntime(dataDir);
+  assert.equal(files.pid, path.join(dataDir, 'platform.pid'));
+  assert.equal(files.ports, path.join(dataDir, 'platform.ports'));
+  assert.equal(files.env.ONTOLOGY_PROJECT_ENV, path.join(dataDir, 'platform.env'));
+  assert.equal(files.env.STORAGE_URL, path.join(dataDir, 'ontology.db'));
+  assert.equal(path.isAbsolute(files.env.STORAGE_URL), true);
+  assert.equal(files.env.SQLITE_DATASOURCE_ROOT, path.join(dataDir, 'datasources'));
+  assert.equal(files.env.ONTOLOGY_FILES_ROOT, path.join(dataDir, 'ontologies'));
+});
+
+test('projectEnvFileContent carries the project data paths as env assignments', () => {
+  const dataDir = path.join(tmpdir(), 'onto-data-fixture', 'data');
+  const content = projectEnvFileContent(dataDir);
+  assert.match(content, new RegExp(`^STORAGE_URL=${dataDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\/ontology\.db$`, 'm'));
+  assert.match(content, /^SQLITE_DATASOURCE_ROOT=.*datasources$/m);
+  assert.match(content, /^ONTOLOGY_FILES_ROOT=.*ontologies$/m);
+});
+
+test('parseDataDir returns null without the flag and resolves existing directories', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'onto-datadir-'));
+  assert.equal(parseDataDir([]), null);
+  assert.equal(parseDataDir(['--data-dir', dir]), dir);
+  assert.equal(parseDataDir([`--data-dir=${dir}`]), dir);
+  assert.throws(() => parseDataDir(['--data-dir']), /需要一个数据目录路径/);
+  assert.throws(() => parseDataDir(['--data-dir', path.join(dir, 'nope')]), /目录不存在/);
 });
 
 test('pickPort returns the preferred port when it is free', async (t) => {

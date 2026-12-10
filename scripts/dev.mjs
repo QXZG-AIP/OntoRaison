@@ -12,10 +12,66 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const IS_WIN = process.platform === 'win32';
+// 无 --data-dir 时（全局模式）的进程/端口记录；项目模式改放 <dataDir>/ 内，
+// 多个项目可同时各跑一套 local 栈，互不覆盖。
 const PID_FILE = path.join(ROOT, '.dev.local.pid');
 // 本次 local 栈实际监听的端口，写在仓根供下游读取（aol-db、示例脚本、aol-guide）。
 // 默认端口被占用时会后移，所以下游不能假定 3088/3091。stop 时删除。
 const PORTS_FILE = path.join(ROOT, '.dev.local.ports');
+
+/**
+ * 项目数据目录的运行时文件与子进程注入项。返回的 env 文件由 apps/api 在仓库
+ * .env 之后加载（override），所以项目数据路径优先于仓库配置。
+ */
+export function projectRuntime(dataDir) {
+  return {
+    pid: path.join(dataDir, 'platform.pid'),
+    ports: path.join(dataDir, 'platform.ports'),
+    envFile: path.join(dataDir, 'platform.env'),
+    env: {
+      ONTOLOGY_PROJECT_ENV: path.join(dataDir, 'platform.env'),
+      STORAGE_URL: path.join(dataDir, 'ontology.db'),
+      SQLITE_DATASOURCE_ROOT: path.join(dataDir, 'datasources'),
+      ONTOLOGY_FILES_ROOT: path.join(dataDir, 'ontologies'),
+    },
+  };
+}
+
+/** platform.env 的内容：全部绝对路径，API 端 dotenv 加载后即生效。 */
+export function projectEnvFileContent(dataDir) {
+  const { env } = projectRuntime(dataDir);
+  return [
+    '# managed-by: scripts/dev.mjs (project data dir) — 重启时由启动器重写',
+    `STORAGE_URL=${env.STORAGE_URL}`,
+    `SQLITE_DATASOURCE_ROOT=${env.SQLITE_DATASOURCE_ROOT}`,
+    `ONTOLOGY_FILES_ROOT=${env.ONTOLOGY_FILES_ROOT}`,
+    '',
+  ].join('\n');
+}
+
+/** 解析 --data-dir <dir> / --data-dir=<dir>；未给值或目录不存在时抛错。 */
+export function parseDataDir(argv, root = ROOT) {
+  let value;
+  let seen = false;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--data-dir') {
+      seen = true;
+      value = argv[++i];
+    } else if (arg.startsWith('--data-dir=')) {
+      seen = true;
+      value = arg.slice('--data-dir='.length);
+    }
+  }
+  if (!seen) return null;
+  const trimmed = String(value ?? '').trim().replace(/^['"]|['"]$/g, '');
+  if (!trimmed) throw new Error('--data-dir 需要一个数据目录路径');
+  const resolved = path.resolve(trimmed);
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
+    throw new Error(`--data-dir 目录不存在：${resolved}`);
+  }
+  return resolved;
+}
 
 /** Shown when a fresh clone runs start before install. */
 export const NOT_READY = '环境尚未初始化，请先执行 ./install.sh（Windows：install.bat）';
@@ -120,9 +176,19 @@ function ensureNode() {
   if (major < 22) die(`需要 Node >= 22.13（内置 node:sqlite），当前 ${process.versions.node}`);
 }
 
-async function startLocal() {
+async function startLocal(dataDir = null) {
   ensureNode();
   if (checkReady().length > 0) die(NOT_READY);
+
+  // 项目模式：数据、进程与端口记录都落在数据目录里；env 文件由 API 在仓库
+  // .env 之后加载，项目数据路径优先。全局模式沿用仓根文件，行为不变。
+  const files = dataDir ? projectRuntime(dataDir) : { pid: PID_FILE, ports: PORTS_FILE, env: {} };
+  if (dataDir) {
+    for (const dir of [dataDir, path.join(dataDir, 'datasources'), path.join(dataDir, 'ontologies')]) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(files.envFile, projectEnvFileContent(dataDir));
+  }
 
   // 端口被占用就自动后移：默认端口能占就占，占不到往后找空闲的。
   const apiPort = await pickPort(envApiPort() ?? API_PORT);
@@ -131,7 +197,7 @@ async function startLocal() {
     warn(`默认端口被占用，本改用 API(${apiPort}) + Web(${webPort})`);
   }
 
-  info(`启动 local 栈：API(${apiPort}) + Web(${webPort})，Ctrl+C 一起停止`);
+  info(`启动 local 栈：API(${apiPort}) + Web(${webPort})，Ctrl+C 一起停止${dataDir ? `（项目数据：${dataDir}）` : ''}`);
 
   // POSIX：detached 让每个 npm 自成进程组，杀组能连 tsx/vite 一起带走；
   // Windows：shell 起的 cmd 树用 taskkill /T 收口。
@@ -142,7 +208,7 @@ async function startLocal() {
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: !IS_WIN,
     shell: IS_WIN,
-    env: { ...process.env, DEV_API_PORT: String(apiPort), DEV_WEB_PORT: String(webPort) },
+    env: { ...process.env, ...files.env, DEV_API_PORT: String(apiPort), DEV_WEB_PORT: String(webPort) },
   };
   const api = spawn('npm', ['run', 'dev:api'], opts);
   const web = spawn('npm', ['run', 'dev:web'], opts);
@@ -151,15 +217,17 @@ async function startLocal() {
   pipePrefixed(web.stdout, '[web]', '36');
   pipePrefixed(web.stderr, '[web]', '36');
 
-  fs.writeFileSync(PID_FILE, JSON.stringify({ api: api.pid, web: web.pid, at: Date.now() }));
-  fs.writeFileSync(PORTS_FILE, JSON.stringify({ api: apiPort, web: webPort, at: Date.now() }));
+  fs.writeFileSync(files.pid, JSON.stringify({ api: api.pid, web: web.pid, at: Date.now() }));
+  fs.writeFileSync(files.ports, JSON.stringify(dataDir
+    ? { api: apiPort, web: webPort, dataDir, at: Date.now() }
+    : { api: apiPort, web: webPort, at: Date.now() }));
 
   let ending = false;
   let exited = 0;
   let failCode = 0;
   const finish = () => {
-    fs.rmSync(PID_FILE, { force: true });
-    fs.rmSync(PORTS_FILE, { force: true });
+    fs.rmSync(files.pid, { force: true });
+    fs.rmSync(files.ports, { force: true });
     process.exit(failCode);
   };
   const stopAll = (why) => {
@@ -222,12 +290,13 @@ function startDocker() {
 
 // ---------- stop ----------
 
-function stopLocal() {
-  fs.rmSync(PORTS_FILE, { force: true });
-  if (!fs.existsSync(PID_FILE)) return false;
+function stopLocal(dataDir = null) {
+  const files = dataDir ? projectRuntime(dataDir) : { pid: PID_FILE, ports: PORTS_FILE };
+  fs.rmSync(files.ports, { force: true });
+  if (!fs.existsSync(files.pid)) return false;
   let pids = [];
-  try { const j = JSON.parse(fs.readFileSync(PID_FILE, 'utf8')); pids = [j.api, j.web].filter((v) => Number.isInteger(v)); } catch {}
-  fs.rmSync(PID_FILE, { force: true });
+  try { const j = JSON.parse(fs.readFileSync(files.pid, 'utf8')); pids = [j.api, j.web].filter((v) => Number.isInteger(v)); } catch {}
+  fs.rmSync(files.pid, { force: true });
   for (const pid of pids) killTree(pid);
   ok(pids.length ? `已结束 local 进程（${pids.join('、')}）` : '已清理过期的 local 进程记录');
   return true;
@@ -254,20 +323,31 @@ function isDirectRun() {
 
 if (isDirectRun()) {
   const mode = (process.argv[2] || 'local').toLowerCase();
+  const rest = process.argv.slice(3);
+  let dataDir = null;
+  try {
+    dataDir = parseDataDir(rest);
+  } catch (e) {
+    die(e.message);
+  }
   switch (mode) {
     case 'local':
-      startLocal().catch((e) => die(String(e?.stack || e)));
+      startLocal(dataDir).catch((e) => die(String(e?.stack || e)));
       break;
     case 'docker':
+      if (dataDir) die('--data-dir 仅支持 local 模式；docker 栈的数据在 named volume 中');
       startDocker();
       break;
-    case 'stop': {
-      const local = stopLocal();
-      const docker = stopDocker();
-      if (!local && !docker) info('没有发现运行中的 local 进程或容器栈');
+    case 'stop':
+      if (dataDir) {
+        if (!stopLocal(dataDir)) info('没有发现该项目的运行中 local 进程');
+      } else {
+        const local = stopLocal();
+        const docker = stopDocker();
+        if (!local && !docker) info('没有发现运行中的 local 进程或容器栈');
+      }
       break;
-    }
     default:
-      die(`未知模式 "${mode}"。用法：${IS_WIN ? 'start.bat' : './start.sh'} [local|docker]，停止用 ${IS_WIN ? 'stop.bat' : './stop.sh'}`);
+      die(`未知模式 "${mode}"。用法：${IS_WIN ? 'start.bat' : './start.sh'} [local|docker] [--data-dir <目录>]，停止用 ${IS_WIN ? 'stop.bat' : './stop.sh'} [--data-dir <目录>]`);
   }
 }

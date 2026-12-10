@@ -89,9 +89,22 @@ After installation, briefly confirm it is done and take me through a first data 
 
 Prefer to do it yourself? Follow the instructions in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
+**Option 3: Project-level install (use it inside one specific project)**
+
+Most of the time you work with your agent inside one business project. Skip the global install and send this to your AI assistant:
+
+```text
+Please install OntoRaison into this project (project-level, not global):
+1. Clone https://github.com/QXZG-AIP/OntoRaison (use the Gitee mirror https://gitee.com/QXZG-AIP/onto-raison/ if GitHub is slow)
+2. Read the "智能体自己要做什么" section of AGENTS.md in the repo, and install the aol skill into the current project with --project
+3. When done, ask me a business question and walk me through a first data analysis
+```
+
+It only writes the skill folder, a machine-local pointer, and the project data directory inside the project (the platform database and datasource files live with the project, isolated from other projects); nothing global is touched. Project-level skill directories are supported for Claude Code, Codex, Cursor, Gemini CLI, Copilot, pi, and more—see [docs/project-init.md](docs/project-init.md).
+
 ### Try it: your first data analysis
 
-Ask a business question in an agent chat with the skills installed (for example, "which channel missed its target last month?"), or hand over your data. The entry skill asks where the data lives (a business system, Excel/CSV files, a data colleague, or no data yet). It computes a first pass, then lists the business definitions it guessed and asks you to confirm them. Once confirmed, it records those rules as a business logic map (ontology), publishes it, and opens the editor. It then walks you through creating, editing, and browsing pages with your own business scenario.
+Ask a business question in an agent chat with the skills installed (for example, "which channel missed its target last month?"), or hand over your data. On first use, it reads what your current project is about and asks for your role, then drafts a business logic map (ontology) skeleton for you to judge item by item (AI drafts, you decide). It then asks where the data lives (a business system, Excel/CSV files, a data colleague, or no data yet). It computes a first pass, then lists the business definitions it guessed and asks you to confirm them. Once confirmed, it records those rules as a business logic map (ontology), publishes it, and opens the editor. It then walks you through creating, editing, and browsing pages with your own business scenario.
 
 No data yet? Say 【walk me through a case】 and choose 【E-commerce channel review】—the same flow runs on a practice dataset, so you can reproduce the "without an ontology / with an ontology" comparison in the case in your own chat.
 
@@ -102,9 +115,9 @@ For a hands-on session, start with the [case brief](examples/ecom-channel-review
 | Step | Demos and practice |
 | :--- | :--- |
 | **1. Install OntoRaison**<br>Send the [prompt above](#install) to your AI assistant, or [install manually](docs/DEVELOPMENT.md). | [<img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills using the README prompt" width="480" />](Assets/demo-install.gif) |
-| **2. Record the rules as a business logic map (ontology)**<br>Use `/aol` with your question and data location, check the first pass and confirm the business definitions, then save them as a business logic map (ontology). Not sure what an ontology is? [Read this section](#what-the-ontology-actually-solves). | [<img src="Assets/demo-ontology.gif" alt="Watch how to validate and publish a production-line ontology" width="480" />](Assets/demo-ontology.gif) |
+| **2. Record the rules as a business logic map (ontology)**<br>Just describe your business question and where the data is, in plain words (no command to memorize). Check the first pass and confirm the business definitions, then save them as a business logic map (ontology). Not sure what an ontology is? [Read this section](#what-the-ontology-actually-solves). | [<img src="Assets/demo-ontology.gif" alt="Watch how to validate and publish a production-line ontology" width="480" />](Assets/demo-ontology.gif) |
 | **3. Connect a data source**<br>With a database, save the connection in **Data sources** and select **Test connection**. With only Excel/CSV files, hand the file to the agent directly. No database yet? [The case guide](#try-it-your-first-data-analysis) sets up a read-only practice library for you. | [<img src="Assets/demo-datasource.gif" alt="Watch how to add and test the demo data connection" width="480" />](Assets/demo-datasource.gif) |
-| **4. Analyze your data**<br>Ask `/aol` a business question. It analyzes by the business definitions recorded in your business logic map (ontology). | [**Try the e-commerce case →**](#try-it-your-first-data-analysis) |
+| **4. Analyze your data**<br>Just ask your business question — the agent analyzes by the business definitions recorded in your business logic map (ontology). If you prefer a command: `/aol` on Claude Code, `/skill:aol` on pi, and each host's own skill-command form elsewhere. | [**Try the e-commerce case →**](#try-it-your-first-data-analysis) |
 
 ## Why an ontology
 

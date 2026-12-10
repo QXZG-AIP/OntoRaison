@@ -15,6 +15,8 @@ data/
 .dev.local.ports
 .preview/
 .superpowers/
+# 本地项目记忆（智能体维护，机器本地，不入库）
+.memory/
 
 # Skill deliverables: keep the latest ontology and bindings, drop drafts and
 # timestamped backups (`<name>-<timestamp>.aol.yaml`, `<name>-draft.aol.yaml`).
