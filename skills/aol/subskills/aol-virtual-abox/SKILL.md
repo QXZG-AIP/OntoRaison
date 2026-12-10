@@ -91,7 +91,7 @@ platforms: [linux, macos, windows]
 | 沿关系展开（单跳 / 多跳 / 反向 / 无边实例） | R2 | `references/sql-recipes.md` §R2a / R2b / R2c |
 | 指标聚合（结构化路径 / guidance 回退） | R3 | `references/sql-recipes.md` §R3a / R3b |
 
-**语义硬性规则（spec §4）**：过滤属性名必须经 `mappings` 反查为列名；`queries` 资源内联为子查询；只生成 `SELECT` / `WITH … SELECT` / `EXPLAIN`。用户用别名提问（"采购单""标销"）时，先按 `aliases` 解析到规范术语名（核心规范 §1.4）再生成 SQL——别名不进 SQL。
+**语义硬性规则（spec §4）**：过滤属性名必须经 `mappings` 反查为列名；`queries` 资源内联为子查询；只生成 `SELECT` / `WITH … SELECT` / `EXPLAIN`。用户用别名提问（"采购单""标销"）时，先按 `aliases` 解析到规范术语名（核心规范 §1.4）再生成 SQL——别名不进 SQL；分类标签 `labels`（核心规范 §1.6）只用于圈定业务域，同样不进 SQL。
 
 **运行面硬性规则（本仓 `aol-db` 的物理约束，违反会静默出错或直接报错）**：
 
@@ -153,7 +153,7 @@ stdout 是裸行数组（每行一个 dict）。错误分流：
 6. **`guidance` 与结构化字段冲突**：以 `guidance` 为准，结果注明冲突点。
 7. **概念类端点不是错误**：`instantiable: false` 类可作关系绑定端点（data-binding v0.7.0，B26 已删）——物化路径跳过该边（`query_only`），虚拟路径照常 R2 展开；别因端点是概念类而拒绝生成 JOIN。
 8. **边属性走 `props`**：关系绑定有 `props` 块时，边属性按 `mappings` 从 props 资源取值（列须进投影，解读时写入边的 `properties`）；无 `props` → 边属性为空，如实声明。
-9. **别名只用于解析意图**：`aliases` 不是引用名——别把"采购单""标销"写进 SQL 或 `mappings`；先解析到规范类名 / 属性名 / 指标名。
+9. **别名与标签只用于解析意图**：`aliases` / `labels` 不是引用名——别把"采购单""标销""支付"写进 SQL 或 `mappings`；先解析到规范类名 / 属性名 / 指标名。
 10. **跨库展开拼不了单条 SQL**：两端 datasource 的 `connection` 不同时，分两侧 `aol-db query` + 你在上下文里按 join 键合并（INNER，spec §4.2）；join 键类型不一致 fail-closed 报告，不隐式转换。
 11. **只读门禁只认关键字，不是安全边界**。它能挡住 `DROP` / `DELETE`，但挡不住 `pg_read_file(...)` 这类函数调用——因此数据源必须是只读账号。技能内也不要生成任何非 `SELECT` / `WITH … SELECT` / `EXPLAIN` 语句。
 12. **`aol-db config show` 会明文打印 `host` / `port` / `database`**（账号与口令已打码为 `******`）。只取 `dbtype`，其余内容不展示、不写入产物、不进日志（保密门：§6）。

@@ -1,0 +1,7 @@
+ontology: qxzg.label-bad-empty
+version: 1.0.0
+classes:
+  Product:
+    labels: []
+    properties:
+      productCode: { type: string, required: true }

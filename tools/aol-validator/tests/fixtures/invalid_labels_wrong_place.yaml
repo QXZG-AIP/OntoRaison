@@ -1,0 +1,14 @@
+ontology: qxzg.label-bad-place
+version: 1.0.0
+labels: [本体域]
+classes:
+  Product:
+    labels: [商品]
+    properties:
+      productCode: { type: string, required: true, labels: [编码] }
+    functions:
+      get_price:
+        displayName: 获取价格
+        description: 返回价格
+        definition: "get_price() -> number"
+        labels: [价格]

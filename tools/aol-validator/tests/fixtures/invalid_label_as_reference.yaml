@@ -1,0 +1,24 @@
+# 反例：拿标签值当引用名（语义层）。facts 里的「zhifu」形如合法术语名、schema 放行，
+# 但它只是 PaymentMethod 的标签值，不是术语 → R53；judgedBy 同理 → R58。
+ontology: qxzg.label-bad-ref
+version: 1.0.0
+
+classes:
+  PaymentOrder:
+    properties:
+      orderNo: { type: string, required: true }
+
+  PaymentMethod:
+    labels: [支付, zhifu]
+    properties:
+      methodCode: { type: string, required: true }
+
+metrics:
+  paymentSuccessRate:
+    displayName: 支付成功率
+    description: 支付成功笔数占发起笔数的比率
+    guidance: |
+      # 支付成功率计算指南
+      成功笔数 / 发起笔数。
+    facts: [zhifu]
+    judgedBy: [zhifu]

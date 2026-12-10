@@ -100,6 +100,17 @@ classes:
 - 未声明表示未声明，**不得推断为 latest** 或工具自身版本。
 - 不参与推理、不进数据绑定。
 
+### 2.5 `labels`（分类标签）
+
+`labels` 为术语的**分类标签列表**（业务域归类是典型用法，如 `Product → [商品]`、`PaymentMethod → [支付]`），供按域分组浏览与精确过滤；对标 LPG tag 惯例，**刻意区别于 `aliases`（同义词，见 §2.3）**。
+
+- **出现位置**：类（§6）、关系（§7）、指标与评判标准（§10）可用；函数定义（§9）、属性约束（§8）与顶层写了即被 schema 报未知属性。
+- **约束**：可选；`string[]`、`minItems: 1`、`uniqueItems: true`，元素 `minLength: 1`；无 pattern（任意 UTF-8，中文可用）；`labels: []` 不合法（写了至少 1 项）。不写完全合法。
+- **不可作引用名**：任何引用位置（`facts` / `dimensions` / `derivedFrom` / `judgedBy` / `from` / `to`）写标签值即未定义术语，照旧报错。
+- **不进术语命名空间**：不参与 R10 四方唯一；不同术语共用同一标签合法。
+- **不参与推理，不进 `displayName` 回退链，不进全文索引**：按域取术语走精确过滤（如 `MATCH (c:Class) WHERE '支付' IN c.labels RETURN c.name`）。
+- **与图 Label 区分**：labels 是图节点属性，不是节点 Label（元类名）。
+
 ---
 
 ## 3. 命名规则
@@ -244,6 +255,7 @@ website: { type: uri }
 | `instantiable` | boolean | 是否物化为实例，默认 true；`false` = 概念类，可绑定直查不物化 |
 | `displayName` | string | 显示名（人类可读，可中文）；缺省回退用类名（见 §2.2） |
 | `aliases` | string[] | 可选别名（同义词 / 简称，仅检索与呈现，不可作引用名；见 §2.3） |
+| `labels` | string[] | 可选分类标签（业务域归类，仅分组与过滤，不可作引用名；见 §2.5） |
 | `description` | string | 描述（接受任意长度，见 §2.1） |
 | `properties` | map | 属性约束（见 §8） |
 | `functions` | map | 函数定义（见 §9） |
@@ -285,6 +297,7 @@ classes:
 | `to` | string（单值） | 目标类，必填；refString 见 §4.2 |
 | `cardinality` | enum | 基数，默认 `many-to-many` |
 | `displayName` | string | 显示名；缺省回退用关系名（见 §2.2） |
+| `labels` | string[] | 可选分类标签（业务域归类，仅分组与过滤，不可作引用名；见 §2.5） |
 | `description` | string | 描述（接受任意长度，见 §2.1） |
 | `properties` | map | 边属性（可选）。结构同类内 `properties`（见 §8），见 §7.2 |
 
@@ -449,6 +462,7 @@ classes:
 | `derivedFrom` | string[] | 否 | 基础指标引用（不重复）：由哪些指标组合而来 |
 | `judgedBy` | string[] | 否 | 评判标准引用（不重复）：由哪些标准评判（核心规范 §9） |
 | `aliases` | string[] | 否 | 可选别名（同义词 / 简称，仅检索与呈现，不可作引用名；见 §2.3） |
+| `labels` | string[] | 否 | 可选分类标签（业务域归类，仅分组与过滤，不可作引用名；见 §2.5） |
 
 复合指标同样必须填 `facts`，列出它最终依赖的全部事实类。
 
@@ -531,7 +545,7 @@ metrics:
 - 不互相引用：metric 不写 `uses:`，function 不写 `computes:`；指标通过 `judgedBy` 单向引用标准，标准不引用任何术语。
 - 不进数据绑定、不物化、不参与推理。
 
-`judgedBy` 指向的标准讲怎么判（`guidance` 讲怎么算）。顶层 `standards` 的每个标准必须包含 `displayName` / `description` / `definition`；一份定义可被多个指标 `judgedBy` 引用，改口径只改一处。语言层不解析阈值：不判区间开闭、不做等级计算。
+`judgedBy` 指向的标准讲怎么判（`guidance` 讲怎么算）。顶层 `standards` 的每个标准必须包含 `displayName` / `description` / `definition`，可选 `labels`（分类标签，见 §2.5）；一份定义可被多个指标 `judgedBy` 引用，改口径只改一处。语言层不解析阈值：不判区间开闭、不做等级计算。
 
 ---
 
@@ -579,6 +593,9 @@ JSON 与 YAML 语义完全一致，仅语法差异：
 **类/指标通用字段**（可选）：
 `aliases`（仅类与指标可用，不可作引用名；见 §2.3）
 
+**类/关系/指标/标准通用字段**（可选）：
+`labels`（四类术语可用，不可作引用名、不进全文索引；见 §2.5）
+
 **函数定义专属**（3 个，均必填）：
 `displayName`、`description`、`definition`
 
@@ -615,10 +632,10 @@ JSON 与 YAML 语义完全一致，仅语法差异：
 
 1. `ontology` 是唯一必填的顶层字段
 2. **严格模式**：顶层 `additionalProperties: false`，不允许额外字段
-3. 类定义 `classDef`：`additionalProperties: false`，只有 6 个允许字段：`instantiable` / `description` / `displayName` / `aliases` / `properties` / `functions`
+3. 类定义 `classDef`：`additionalProperties: false`，只有 7 个允许字段：`instantiable` / `description` / `displayName` / `aliases` / `labels` / `properties` / `functions`
 4. 函数定义 `functionDef`：`additionalProperties: false`，`required: [displayName, description, definition]`——三个字段均必填
-5. 指标定义 `metricDef`：`additionalProperties: false`，`required: [displayName, description, guidance, facts]`——`facts` 至少 1 项；`dimensions` 项可写 `Class.prop`；可选 `dimensions` / `derivedFrom` / `judgedBy` / `aliases`（四者均为 array，`uniqueItems`；`dimensions` 用 `dimensionRef`，`derivedFrom` / `judgedBy` 用 `refString`，`aliases` 为普通字符串且带 `minItems: 1`、item `minLength: 1`）。顶层 `standards`：`additionalProperties: standardDef`、`propertyNames: termName`；`standardDef` 为 `additionalProperties: false`、`required: [displayName, description, definition]`
-6. 关系 `relationshipDef`：`additionalProperties: false`，`required: [from, to]`，允许 `from`/`to`/`cardinality`/`displayName`/`description`/`properties`（共 6 个字段）。`from` / `to` 均为单值 refString——不接受数组，`pairs` 键会被 `additionalProperties` 判为未知属性
+5. 指标定义 `metricDef`：`additionalProperties: false`，`required: [displayName, description, guidance, facts]`——`facts` 至少 1 项；`dimensions` 项可写 `Class.prop`；可选 `dimensions` / `derivedFrom` / `judgedBy` / `aliases` / `labels`（五者均为 array，`uniqueItems`；`dimensions` 用 `dimensionRef`，`derivedFrom` / `judgedBy` 用 `refString`，`aliases` 与 `labels` 为普通字符串且带 `minItems: 1`、item `minLength: 1`）。顶层 `standards`：`additionalProperties: standardDef`、`propertyNames: termName`；`standardDef` 为 `additionalProperties: false`、`required: [displayName, description, definition]`，可选 `labels`
+6. 关系 `relationshipDef`：`additionalProperties: false`，`required: [from, to]`，允许 `from`/`to`/`cardinality`/`displayName`/`description`/`labels`/`properties`（共 7 个字段）。`from` / `to` 均为单值 refString——不接受数组，`pairs` 键会被 `additionalProperties` 判为未知属性
 7. 属性约束 `propertyConstraint`：`additionalProperties: false`，包含数据约束 + 关系特性 + 基数
 8. 所有术语名（类名、属性名、函数名、指标名、评判标准名）必须匹配 `^[A-Za-z_][A-Za-z0-9_-]*$`
 9. 数据类型必须为 10 种枚举值之一
