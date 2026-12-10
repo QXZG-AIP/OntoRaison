@@ -1073,10 +1073,12 @@ test('aol-guide reads the host pointer from the skill directory', () => {
   const text = readFileSync(path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-guide', 'SKILL.md'), 'utf8');
   assert.match(text, /不要从当前工作目录猜这些文件/);
   assert.match(text, /当前工作目录同时有 `skills\/aol\/SKILL\.md` 和 `scripts\/install\.mjs`/);
-  assert.match(text, /本技能目录往上三级的 `\.ontology-checkout`/);
+  assert.match(text, /往上\**四\**级/);
+  assert.doesNotMatch(text, /往上三级的/);
+  assert.match(text, /project-data:/);
   assert.match(text, /跳过空行和去掉首尾空白（含回车）后以 `#` 开头的行/);
-  assert.match(text, /剩下的第一行去掉首尾空白（含回车），整行当作路径/);
-  assert.match(text, /该行必须是绝对路径/);
+  assert.match(text, /剩下的第一行去掉首尾空白（含回车），整行当作仓库路径/);
+  assert.match(text, /该行必须是绝对路径|第一行必须是绝对路径/);
   assert.match(
     text,
     /`<路径>\/skills\/aol\/SKILL\.md` 和 `<路径>\/scripts\/install\.mjs` 都必须存在/,
@@ -1086,6 +1088,12 @@ test('aol-guide reads the host pointer from the skill directory', () => {
   assert.match(text, /使用选案时确定的仓库根/);
   assert.match(text, /打开 OntoRaison 仓库根目录后再开始/);
   assert.doesNotMatch(text, /只在 OntoRaison 仓库根目录工作/);
+
+  // 真算路径：从 aol-guide/SKILL.md 所在目录往上四级必须到达宿主根（即 .ontology-checkout 所在目录）
+  const guideDir = path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-guide');
+  let up = guideDir;
+  for (let i = 0; i < 4; i++) up = path.dirname(up);
+  assert.equal(up, ROOT, `aol-guide 往上四级 (${up}) 必须等于仓库根 (${ROOT})`);
 });
 
 test('aol entry delegates model edits to aol-creator', () => {
@@ -1188,7 +1196,7 @@ test('aol enforces display, install-consent and terminology rules', () => {
   assert.match(entry, /日常分析中维护本体/);
   assert.match(entry, /先查已有本体，再问数据从哪来/);
   assert.match(entry, /命中后\*\*不要问数据来源\*\*/);
-  assert.match(entry, /没有可用本体时，先做一次启动引导，再问数据位置/);
+  assert.match(entry, /先收需求与数据位置，再给结果与推测，最后做启动引导/);
   assert.match(entry, /AI 扩容，人类判断/);
   assert.match(entry, /references\/onboarding\.md/);
   assert.match(entry, /不能省掉第 2 步/);

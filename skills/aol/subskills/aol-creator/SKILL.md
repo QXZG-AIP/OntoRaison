@@ -23,19 +23,20 @@ platforms: [linux, macos, windows]
 
 | 用途        | 本仓怎么做                                                                                                           |
 | --------- | --------------------------------------------------------------------------------------------------------------- |
-| 启动平台      | 见 §0.1「默认动作」：起平台、**打开编辑器页面（优先宿主预览/标签页，其次系统浏览器）**、并把可点击链接给用户。首次使用先 `./install.sh`（Windows 用 `install.bat`）。实际端口以仓库根 `.dev.local.ports` 为准，缺省 API `3088` / Web 编辑器 `3091` |
-| 校验本体 / 绑定 | `aol-validate <file>`。仓库内尚未做全局安装时用 `npx aol-validate <file>`；仓库未构建时先 `npm run build:validator`。退出码 `0` 无 error（warning 允许）、`1` 有 error、`2` 参数或路径错误 |
-| 列出已登记数据源  | `aol-db connections`（一行一个 name，不是主机名）。仓库内未全局安装时用 `npx aol-db connections`                                        |
+| 启动平台      | 见 §0.1「默认动作」：按 `aol` §0.2 的统一命令启动（有 `$DATA` 加 `--data-dir`），首次启动最多等 45 秒。不要自行动手安装、构建或重建。实际端口按 `aol` §0.2 读端口文件（有 `$DATA` 读 `$DATA/platform.ports`，否则读 `$ROOT/.dev.local.ports`），缺省 API `3088` / Web `3091` |
+| 校验本体 / 绑定 | `node "$ROOT/tools/aol-validator/dist/bin.js" <file>`。不要用 `npx aol-validate`（npm 上没有这个包）。退出码 `0` 无 error（warning 允许）、`1` 有 error、`2` 参数或路径错误 |
+| 列出已登记数据源  | `node "$ROOT/tools/aol-db/dist/bin.js" connections`（一行一个 name，不是主机名）                                        |
 | 看连接驱动     | `aol-db config show <name>` 的 **`dbtype`** 字段。该命令输出含 host/port/账号/密码，按 §4 保密门脱敏，只取 `dbtype`                 |
 | 探查表/视图/列  | `aol-db tables` / `views` / `schema` / `test`                                                                   |
 | 只读取数      | `aol-db query "<SQL>" --connection <name>`                                                                      |
 | 语义比对      | `aol-eq --kind {ontology\|binding} <local> <remote>`。仓库内等价于 `node skills/aol/scripts/aol-eq.mjs`  |
-| 交付目录      | `./ontologies/`（仓根，目录不存在则创建）                                                                                    |
-| 可视化       | 发布成功后的 Graph 视图。回复里的地址按 §7.7.6 写成可点击的 Markdown 链接，形式为 `http://localhost:3091/?ontology=<平台 id>`，不要放进反引号。id 是平台本体 id，补丁号变化时 id 不变 |
+| 项目数据目录  | `$DATA`（读指针第三行 `project-data:` 得到）：平台 SQLite 库、数据源文件、交付目录与端口记录都在这里；没有 `$DATA` 时用仓库 `data/` |
+| 交付目录      | 有 `$DATA` 时用 `$DATA/ontologies/`，否则 `$ROOT/ontologies/`（下文用 `$DELIVERY` 表示）                              |
+| 可视化       | 发布成功后的 Graph 视图。回复里的地址按 §7.7.6 写成可点击的 Markdown 链接，形式为 `http://localhost:<web 端口>/?ontology=<平台 id>`，不要放进反引号。id 是平台本体 id，补丁号变化时 id 不变 |
 | 持久化       | OntoRaison REST：`POST /api/ontologies`、`POST /api/ontologies/:id/publish`（§7.7）                                  |
 | 规则目录      | `tools/aol-validator/README.md`（42 条：19 R + 23 B；B26 已删除）                                                       |
 
-**证据纪律**：任何「已校验 / 0 ERROR / 已发布」的声明都必须附本次执行的实际命令、退出码与关键输出。没有输出就写「待运行」，不写成已通过。
+**证据纪律**：任何「已校验 / 0 ERROR / 已发布」的声明都必须基于本次执行的实际命令、退出码与关键输出。没有输出就写「待运行」，不写成已通过。这些证据属于**内部核验记录**，用于确认操作真实完成；面向业务用户的回复按 `aol` §7 与 `references/first-run.md` 的语气要求——先说人话和一个恢复动作，不主动展示命令、退出码或日志，用户要细节时再给。
 
 ### 0.1 默认动作：先启动编辑器（每次调用都做）
 
@@ -49,21 +50,11 @@ platforms: [linux, macos, windows]
 
 按顺序执行：
 
-1. **定端口**：仓库根（OntoRaison 仓库目录）有 `.dev.local.ports` 就取其中 `api`、`web` 字段；没有就按缺省 `3088` / `3091`。`./start.sh` 会把实际端口写进这个文件（默认端口被占用时后移），所以**启动后要重读一次**。
+1. **定端口**：按 `aol` §0.2 第 1 步读端口文件（有 `$DATA` 读 `$DATA/platform.ports`，否则读 `$ROOT/.dev.local.ports`），取其中 `api`、`web` 字段；文件不存在就按缺省 `3088` / `3091`。启动器会把实际端口写进这个文件（默认端口被占用时后移），所以**启动后要重读一次**。
 2. **探活**：`curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:<api 端口>/api/health"`，返回 `200` 视为平台已在运行。
 3. **已运行**：跳过启动，直接到第 5 步。
-4. **未运行**：按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务执行），不要用 `Start-Process` / `nohup` 自己包一层。启动后重读 `.dev.local.ports` 拿实际端口，再每 3 秒请求一次 `/api/health`，90 秒内收到 HTTP 200 才继续；超时按失败处理，说明平台已在后台启动但尚未就绪。不要运行 `./start.sh docker`。
-5. **打开编辑器页面**（这一步必须执行，只给链接等于没做）：地址端口取 `.dev.local.ports` 的 `web` 字段（缺省 `3091`）。**按能力优先选一种方式即可，不要重复开两次**：
-
-   1. **宿主自带的开页面能力（首选）**：若当前宿主提供打开页面/预览的工具或命令——如预览面板、内置浏览器——优先用它打开 `http://localhost:<web 端口>`。这类工具通常要求传入**本次真实启动或探活那条命令的 command_id** 与完整 URL，不要凭空构造。
-   2. **系统默认浏览器（宿主没有原生方式时）**：macOS `open "http://localhost:<web 端口>"`；Windows `start "" "http://localhost:<web 端口>"`；Linux `xdg-open "http://localhost:<web 端口>"`。命令退出码为 `0` 即视为已交给浏览器；**不要**因为该命令挂了前台而阻塞——它会立刻返回。
-
-   两种方式都不可用（无图形界面、SSH / 容器、相关工具不存在或调用失败）时，不重试、不报错中断，直接进入第 6 步用链接兜底，并在回复里说明「未能自动打开页面，请点下方链接」。
-6. **给编辑器链接**（兜底 + 可复制）：单独一行，写成可点击的 Markdown 超链接，链接文字与地址相同，端口取 `.dev.local.ports` 的 `web` 字段（缺省 `3091`）。这时还没有本次本体，**不要**加 `?ontology=`：
-
-   [http://localhost:3091](http://localhost:3091)
-
-   **不要**放进反引号，**不要**写成同一行的「链接：http://...」——两种写法用户都点不动。
+4. **未运行**：按 `aol` §0.2 的统一命令启动（有 `$DATA` 用 `node "<仓库根>/scripts/dev.mjs" local --data-dir "<数据目录>"`，否则 `node "<仓库根>/scripts/dev.mjs" local`；交给当前环境的受管后台任务执行），不要用 `Start-Process` / `nohup` 自己包一层。启动后先给用户一句「本地服务正在启动中，大约几十秒」的进度，再重读端口文件拿实际端口，之后每 1 秒请求一次 `/api/health`，最多 45 秒收到 HTTP 200 才继续；超时按 `aol` §7 失败处理。不要运行 `./start.sh docker`。
+5. **按需打开页面**：遵循 `aol` §0.2 第 5 步——只有用户要填数据源连接（`?tab=datasources`）或已有/刚发布本体（`?ontology=<id>`）时才打开页面。从零构建阶段还没有本体，不要打开根页面；发布成功后按 §7.7.6「给用户的浏览链接」打开 `?ontology=<id>`。
 
 **继续条件**：只有 `/api/health` 返回 `200` 才进入 Stage 1。探活失败或启动超时，先把精确命令、退出码、关键输出报给用户，停在原地等用户处理，不要带着没起来的平台往下建模。
 
@@ -83,7 +74,7 @@ platforms: [linux, macos, windows]
 ## 2. 五段流程总览
 
 ```
-[前置] 启动编辑器：按 §0.1 起平台、打开编辑器页面（优先宿主预览/标签页，其次系统浏览器）并给出可点击链接（默认动作，技能被调用后先做，不许只给链接不开页面）。
+[前置] 启动平台：按 §0.1 起平台（遵循 `aol` §0.2 的统一命令与超时；从零构建阶段不打开根页面，发布成功后再打开 `?ontology=<id>`）。
 [Stage 1] 领域信息收集：收集应用场景、能力问题与资料。
 [Stage 2] 数据源信息探查：探查 schema + 少量样例；无库则整理材料。
 [Stage 3] 生成 AOL 本体草稿：完整草稿 + 能力问题覆盖自检 + 校验。呈现稿为 0 ERROR 时立即按 §7.9 发布本体，并在回复中按 §7.7.6 给出可点击链接。
@@ -100,7 +91,7 @@ platforms: [linux, macos, windows]
 
 交接上下文：`$BASE`、本体 `id` / `ontologyKey`、平台 `revision`、用户要改什么、本次是否发布（默认发布）、本次涉及的绑定，以及已打开的 `?ontology=` URL。缺任一项先补齐；平台不明确时停下问用户，不回退本地。
 
-1. **保存编辑基线**：`GET /ontologies/:id` 读取并保留本体 `content`、`products` 和 `revision`；同轮读取 `/ontologies/:id/bindings` 以及 `/ontologies/:id/versions` 的 `head`（有则读版本详情）。保留相关绑定的原文、ID 和各自的 revision。以这些平台内容为准，不用本地旧文件或 `./ontologies/latest.aol.yaml` 替代。
+1. **保存编辑基线**：`GET /ontologies/:id` 读取并保留本体 `content`、`products` 和 `revision`；同轮读取 `/ontologies/:id/bindings` 以及 `/ontologies/:id/versions` 的 `head`（有则读版本详情）。保留相关绑定的原文、ID 和各自的 revision。以这些平台内容为准，不用本地旧文件或 `$DELIVERY/latest.aol.yaml` 替代。
 2. **确认改动范围，按需检查业务语义**：先把用户的话对应到现有术语和具体字段。只改显示名、修错别字等不改变业务含义的修改，跳过建模检查，保留术语键和引用；改说明但改变了业务含义，不按文案修改处理。涉及实体、属性含义、关系、约束、指标口径或实例化策略时，按 §8 的对应规则检查（如指标与评判标准 §8.6、关系 §8.7、类重构 §8.8、类与属性值的选择 §8.9）。业务含义不明确且会影响模型时，先问清再改；未确认前不自行选定结构，不写回猜测。`aol-validate` 无错误不能代替这一步。
 3. **做最小修改，检查依赖**：另存本地候选稿，保留原稿。与编辑基线对比完整内容，列出新增、修改、删除和重命名。结构变动时检查受影响的本体引用、指标口径、绑定映射和 `products[].entityNames` 分组成员；明确迁移方式，不让服务端静默过滤旧类名。不要擅自删项或改 `ontology` 键。
 4. **校验**：`aol-validate <file>` 必须 0 ERROR；列出 warning 及影响。对受影响的每份绑定及拟随版本固化的绑定，用 `@ontology/aol-validator` 的 `validatePair` 显式配对候选本体与指定绑定，不能以绑定单文件通过代替。改计算口径时用代表性样例或必要的只读查询验证；拿不到证据就说明，不宣称运行验证通过。
@@ -114,15 +105,16 @@ platforms: [linux, macos, windows]
 
 ### 2.2 首次建档模式（由 `aol` 首启流程进入）
 
-> 入口：`aol` §1.1 已完成初算（口径可能尚未确认）。目标是把本次采用的规则一次落成最小可用的本体并发布；不做五段流程的逐阶段确认，也不重新追问已经回答过的问题。
+> 入口：`aol` §1.1 已完成推断模式出结果（产出 `assumptions[]`）、列完 top 3 推测、并做完 onboarding 引导（产出骨架，逐条标注是否已确认）。目标是把**推断模式的 `assumptions[]` + onboarding 骨架**合并，一次落成最小可用的本体并发布；不做五段流程的逐阶段确认，也不重新追问已经回答过的问题。
 
 交接内容（缺任一项先补齐，不要回退到猜测）：
 
-- 本次采用的口径表：每条含口径名、字段或做法、适用对象、例外，以及是否已确认；
+- **推断模式的 `assumptions[]`**：每条含口径名、字段或做法、为什么这么猜、待确认点、`confirmed: false`；
+- **onboarding 骨架**：实体/关系/指标/评判标准清单，每条标「已确认」或「待补充」；
 - 本次回答的问题与结果（每题用了哪条口径）；
 - 数据位置：文件模式只有文件说明与样本字段，没有数据源；数据库模式传已测试通过的数据源名与 `$BASE`；
 - `$ROOT`、Web 端口、用户本轮是否明确说了「先不发布/不存」（没说则直接发布）；
-- 需要标 `待补充` 的项。
+- 需要标 `待补充` 的项（两份来源合并后去重）。
 
 执行顺序：
 
@@ -158,17 +150,17 @@ platforms: [linux, macos, windows]
 
 **硬性规则**：
 
-1. **不参考**：不读取 `./ontologies/` 下的历史产物——`latest.aol.yaml`、历史 `<name>-<timestamp>.aol.yaml`、`<name>-draft.aol.yaml`——不把它们当作模板、对照或素材。
+1. **不参考**：不读取 `$DELIVERY/` 下的历史产物——`latest.aol.yaml`、历史 `<name>-<timestamp>.aol.yaml`、`<name>-draft.aol.yaml`——不把它们当作模板、对照或素材。
 2. **不推断**：不因「上次似乎这么建过」而沿用某结构/命名/决策；当前模型的每个要素都须来自本次会话的证据。
 3. **静默**：不主动提及旧本体产物的存在，不询问用户是否需要参考——除非用户自己明确提出。
 
-**例外——用户明确要求**：仅当用户明确要求时（如"参考上次的 hr 本体""像我们之前那样处理状态字段"），才允许读取 `./ontologies/` 下的历史产物。此时读到的内容视为用户提供的材料，仍需经过既有确认机制（`# TODO` 标注、关键推断点、用户确认）才进入模型。
+**例外——用户明确要求**：仅当用户明确要求时（如"参考上次的 hr 本体""像我们之前那样处理状态字段"），才允许读取 `$DELIVERY/` 下的历史产物。此时读到的内容视为用户提供的材料，仍需经过既有确认机制（`# TODO` 标注、关键推断点、用户确认）才进入模型。
 
 **边界**：
 
 - 本规则只适用于「创建/构建新本体」的流程（含 Stage 5 数据绑定）；用户明确指向既有本体/绑定文件的编辑、讲解、审查不受此限。
 - 本规则限制的是**历史产物**，不限制智能体的通用领域知识（如"HR 领域通常有 Employee、Department"）——通用知识仍是建模的合理起点。
-- 本规则限制的是**读取/使用**；写 `./ontologies/` 是本流程的正常交付动作，不受此限。
+- 本规则限制的是**读取/使用**；写 `$DELIVERY/` 是本流程的正常交付动作，不受此限。
 - 与 §9 处理不确定性的关系：记忆隔离与 TODO 机制互补——对无法从本次会话确认的要素标 `# TODO` 交用户定夺，而非从历史产物补齐。
 - 同一会话中更早的轮次不属于「历史产物」——用户在同一会话先建一个领域再建另一个领域时，本次对话本身是合法的当前会话上下文；隔离只针对之前的会话与旧文件。
 
@@ -270,7 +262,7 @@ platforms: [linux, macos, windows]
 
 草稿整体一次呈现（整体呈现类产物，不拆分）。
 
-**校验门禁**：草稿写入 `./ontologies/<name>-draft.aol.yaml` 后运行 `aol-validate ./ontologies/<name>-draft.aol.yaml` 校验（落盘仅为本步骤服务，草稿仍整体呈现于对话）：
+**校验门禁**：草稿写入 `$DELIVERY/<name>-draft.aol.yaml` 后运行 `node "$ROOT/tools/aol-validator/dist/bin.js" $DELIVERY/<name>-draft.aol.yaml` 校验（落盘仅为本步骤服务，草稿仍整体呈现于对话）：
 
 - **0 ERROR 才呈现**。ERROR 属机械错误（拼写、漏声明、命名违规）就地修正并复跑 `aol-validate`；
 - ERROR 对应「关键推断点」（如待用户定夺的类名/关系）时保持 `# TODO`，在呈现附「校验报告：0 error / N warning，剩余 ERROR 均对应待确认项」；
@@ -317,7 +309,7 @@ platforms: [linux, macos, windows]
 1. 运行 `aol-validate <file>` 校验最终文件，**必须 0 ERROR** 才保存交付；ERROR 未归零时回到修正循环，WARNING 不阻断
 2. 本体命名 `qxzg.<领域简称>`。文件已有 `version` 时保留；文件没有 `version` 时写成 `0.1.0`。之后的补丁号由 §7.9 决定。
 3. 用 Markdown 代码块展示完整内容
-4. 保存两份到 `./ontologies/`（目录不存在则创建）：
+4. 保存两份到 `$DELIVERY/`（目录不存在则创建）：
    - `latest.aol.yaml` — 始终覆盖，Web 编辑器 Graph 视图的当前版本
    - `<ontology-name>-<timestamp>.aol.yaml` — 备份（如 `qxzg.hr-20260805T120000.aol.yaml`）
 5. 若本轮内容按 §7.9 发布成功，按 §7.7.6「给用户的浏览链接」给出可点击链接，并附本次发布的状态码与关键响应。若用户本轮要求不发布，或校验不是 0 ERROR，说明未发布以及原因。文件路径与 `aol-validate` 报告仍然给出。
@@ -419,7 +411,7 @@ platforms: [linux, macos, windows]
 2. 从文件解析 `NAME`（本体 `ontology`）、`VERSION`（本体 `version`）、`BINDING`（绑定 `binding`）。
 3. 绑定文件的 `boundOntology` **必须**等于 `NAME`；不等就停止并回 §7.6 修正文件，不要发布。
    `boundOntologyVersion` 不必等于 `VERSION`：发布时服务端会用本体 `version` 覆盖它（§7.7.5）。
-4. 解析 base URL：`API_GATEWAY_BASE_URL` 拼 `/ontology-platform/api` → `http://127.0.0.1:3088/api`，去掉尾部 `/`。下文用 `$BASE` 表示。
+4. 解析 base URL：按 `aol` §0.1 的 `$BASE` 规则解析（`API_GATEWAY_BASE_URL` 拼 `/ontology-platform/api`，或本机端口文件读到的 `http://127.0.0.1:<api 端口>/api`），去掉尾部 `/`。下文用 `$BASE` 表示。
 5. 探活：`curl -sS -o /dev/null -w '%{http_code}' "$BASE/health"`。非 `200` 停下，提示用户按 §0.1 启动平台。
 6. 所有请求都要**分别**读取状态码与 body：
 
@@ -563,9 +555,9 @@ curl -sS "$BASE/ontologies/$ID/versions/<versionNumber>"
 
 汇报内容：本体 `NAME@VERSION` 的状态（本次发布 / 已存在一致跳过 / 用户授权覆盖）、平台 `id`、`versionNumber`、版本来源（`agent`）、绑定名、类绑定数、关系绑定数、本地文件路径，以及浏览链接。**不输出** token、连接串或任何数据源凭证。
 
-**给用户的浏览链接**：单独占一行，写成 Markdown 超链接，方括号和圆括号里是同一个完整 URL。不要放进反引号，不要写成同一行的「链接：http://...」。这样用户才能直接点击，用浏览器打开。端口取仓库根 `.dev.local.ports` 的 `web` 字段（缺省 `3091`，见 §0.1）。把 `ID` 换成平台返回的 id 后，这一行是：
+**给用户的浏览链接**：单独占一行，写成 Markdown 超链接，方括号和圆括号里是同一个完整 URL。不要放进反引号，不要写成同一行的「链接：http://...」。这样用户才能直接点击，用浏览器打开。端口取 `aol` §0.2 第 1 步读到的实际 `web` 端口（缺省 `3091`）。把 `ID` 换成平台返回的 id 后，这一行是：
 
-[http://localhost:3091/?ontology=ID](http://localhost:3091/?ontology=ID)
+[http://localhost:<web 端口>/?ontology=ID](http://localhost:<web 端口>/?ontology=ID)
 
 #### 7.7.7 失败语义
 
@@ -964,7 +956,7 @@ classes:
 - `aol`：OntoRaison 使用入口与对象定位；编辑既有本体时由它传入平台、目标、revision 与本次是否发布，本技能按 §2.1 执行。数据源管理仍归它。
 - `aol-virtual-abox`：本体与绑定都已就位、用户要用本体回答单次实例级或单指标级数据问题时查阅——虚拟 ABox（不物化，直接生成只读 SQL 经 `aol-db` 执行）。
 - `aol-analyzer`：本体与绑定已就位、用户要基于本体开展多步业务数据分析、指标对比、标准分档评判或沿关系链下钻归因时查阅。
-- **校验能力**以 `tools/aol-validator/README.md` 与 `aol-validate` 的实际输出为准（仓库内未做全局安装时用 `npx aol-validate`；本仓没有独立的 `aol-validator` 技能）。规则目录 42 条：19 条本体规则 + 23 条绑定规则，B26 已删除。
+- **校验能力**以 `tools/aol-validator/README.md` 与 `node "$ROOT/tools/aol-validator/dist/bin.js"` 的实际输出为准（不要用 `npx aol-validate`；本仓没有独立的 `aol-validator` 技能）。规则目录 42 条：19 条本体规则 + 23 条绑定规则，B26 已删除。
 - **持久化规范**见本技能 §7.7。服务端写操作的行为以 `apps/api/src/modules/ontology/documentService.ts` 为准。
 
 不要在本技能中内嵌绑定语法全集或 B-rule 目录。需要解释具体 AOL 或绑定规则时，引用对应 companion skill 的当前章节。

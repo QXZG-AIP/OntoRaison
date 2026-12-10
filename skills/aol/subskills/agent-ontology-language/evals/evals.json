@@ -1,0 +1,35 @@
+{
+  "skill_name": "agent-ontology-language",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "写一个最小 AOL 本体：只有 Customer 类、id/name 属性",
+      "expected_output": "输出合法的 .aol.yaml：ontology/version/classes.Customer.{displayName,properties.{id:{type:string,required:true},name:{type:string}}}。无 relationships/metrics/standards/functions。通过 aol-validate 校验（0 ERROR）。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "类 Order 和 Customer 之间建 1:N 关系 placedBy，Customer 侧可为空",
+      "expected_output": "relationships.placedBy.{from:Order,to:Customer,cardinality:{from:{min:1,max:1},to:{min:0,max:N}},displayName:下单人}。单方向声明（不写逆关系）。R10 四方唯一：类/关系/指标/标准名不重复。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "指标 throughput：facts=[Cycle]，dimensions=[Line,Station,Shift,Cycle.starttime]，judgedBy=[attainmentGrade]",
+      "expected_output": "metrics.throughput.{displayName:产量,description:好品数,facts:[Cycle],dimensions:[Line,Station,Shift,Cycle.starttime],guidance:...,judgedBy:[attainmentGrade],aliases:[产量,标准产量]}。standards.attainmentGrade.{displayName:达成等级,definition:...}。R53-R58 引用校验：facts/dimensions/judgedBy 本地引用必须存在。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "类 Employee 加别名：职工、雇员；指标 throughput 加别名：标销",
+      "expected_output": "classes.Employee.aliases:[职工,雇员]；metrics.throughput.aliases:[标销,标准销售量]。aliases 仅用于检索/呈现，不进 SQL、不进 R10 命名空间、不进数据绑定、不进 displayName 回退链。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "关系 EmployedBy 有边属性 startDate 和 role",
+      "expected_output": "relationships.EmployedBy.properties.{startDate:{type:date,required:true},role:{type:string}}。绑定时走 relationshipBindings.EmployedBy.props.mappings 映射到同拓扑资源列。边属性不升格为独立类（无独立身份/生命周期）。",
+      "files": []
+    }
+  ]
+}

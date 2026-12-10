@@ -1,0 +1,29 @@
+{
+  "skill_name": "aol-use",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "基于电商本体，新增一条订单实例：billno=NEW-001, amount=199, channel=tmall",
+      "expected_output": "先从平台取本体+绑定（P0-P4）。确认 Order 类已绑定、keys.primary 可解析。走 database-writes.md 写入流程：预览 → 用户确认 → 提交 → 回查核验。报告本体版本、绑定、逻辑连接、操作、核验结果。保留实际命令、退出码、脱敏关键输出。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "把订单 NEW-001 的 status 改为 refunded",
+      "expected_output": "走更新流程：mutate plan.json --connection erp_prod --apply。key 用主键 billno 定位，values 至少一列。执行前核对业务约束（级联/触发器）。成功返回 committed + affectedRows。提交后 query 复核。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "删除订单 NEW-001（不可逆）",
+      "expected_output": "先出示影响范围（单条记录），取得确认。mutate plan.json operation=delete 只提供 key。执行前核对级联及触发器。成功后回查确认已删除。报告区分预览/已提交/回查通过/已回滚/提交结果未知。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "分析后回写：把退款率>20% 的商品标记为 high_refund_risk=true",
+      "expected_output": "先按 aol-analyzer 正常分析（Track A 绑定直查），算出退款率并记录输入/结果。再以本体实例主键确定写入范围（Product.code）。分析结果有明确业务操作目标时才提交。写入区分预览/已提交/回查通过。",
+      "files": []
+    }
+  ]
+}

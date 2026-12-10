@@ -21,7 +21,7 @@
 
 ## 3. 输出结构
 
-先给结果，再给推断，再请用户核对：
+先给结果，再给推断，再请用户核对，最后产出结构化 `assumptions[]` 供 onboarding 与建档使用：
 
 1. **结论**：逐题回答，先给数字/结论，再给依据。
 2. **口径表**：
@@ -30,7 +30,7 @@
    | --- | --- | --- | --- |
    | `<口径名>` | `<表.列 / 过滤 / 时间字段>` | `<表里最像的列、字段说明>` | `<用户需要拍板的点>` |
 
-3. **给建档步骤的结构化产出**（不直接展示给用户，交给 `aol`）：
+3. **给 onboarding 与建档步骤的结构化产出**（不直接展示给用户，交给 `aol`）：
 
    - `assumptions[]`：`{ name, expression, fields[], filters[], timeField, scope, exceptions[], confirmed: false }`
    - `questions[]`：本次回答的问题原文
@@ -38,6 +38,4 @@
    - `evidence`：数据库模式为 SQL + 行数；文件模式为脚本路径 + 读入列 + 行数
    - `dataSource`：已登记的数据源名；文件模式为空
 
-## 4. 与 creator 的交接
-
-建本体时交本次采用的 `assumptions`（`confirmed` 如实标注）、`questions`、`results` 和 `dataSource`；未确认项显式标 `待补充` / `# TODO: 待确认`，不要替用户补规则。文件模式没有数据源，creator 只建本体、不做绑定。
+4. **衔接 onboarding**：`aol` §1.1 第 4 步会加载 `onboarding.md`，把 `assumptions[]` 传给它；onboarding 起草骨架时，**与 `assumptions[]` 逐条对齐**——一致的标「已确认」，不一致的标「待补充」。

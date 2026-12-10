@@ -1,0 +1,35 @@
+{
+  "skill_name": "aol-virtual-abox",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "按电商本体查询：列出所有待发货订单（status=paid），按下单时间倒序前 20 条",
+      "expected_output": "P0-P4 从平台取 TBox+绑定。V1-V6 前置校验：Order 已绑定、keys.primary 可解析、status 在 mappings 中。R1a 单类过滤分页：生成 SELECT 含 WHERE status='paid' ORDER BY created_at DESC LIMIT 20，逐列别名。aol-db query 执行。结果解读为虚拟实例（身份串=<ontology>@<version>:Order/billno=<值>）。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "按供应商展开：查供应商 SUPP-001 的所有采购订单",
+      "expected_output": "R2a 简单 FK 单跳（反向）。生成 SELECT 含 JOIN ON po.supplier_code = s.supplier_code WHERE s.supplier_code='SUPP-001'。父实例去重，子实例聚合为列表（edgeset.json 形态）。结果含虚拟实例身份串。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "算产线冲压一线本月产量（throughput 指标）",
+      "expected_output": "R3a 指标结构化路径。throughput.facts=[Cycle]，dimensions=[Line,Station,Shift,Cycle.starttime]，guidance 指定 PayPoint 汇总口径。生成聚合 SQL：按 Cycle 好品数汇总，Line 按 PayPoint 工位汇总。aol-db 执行，结果含数值+口径注记+judgedBy 分档解读。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "ERP 本体中 Material 类未绑定，能查吗？",
+      "expected_output": "V1 诚实拦截：Material 未绑定。走 Track C 或 R3b 声明探查来源。不生成猜测性 SQL。报告具体缺项（哪个类未绑定、影响哪些查询）。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "跨库查询：订单在 PostgreSQL，商品在 ClickHouse，要 JOIN",
+      "expected_output": "两端 datasource.connection 不同。分两侧 aol-db query 各自 GROUP BY 聚合降维，再在上下文做 INNER hash join（键类型不一致 fail-closed 报告）。不写跨库单条 SQL。",
+      "files": []
+    }
+  ]
+}

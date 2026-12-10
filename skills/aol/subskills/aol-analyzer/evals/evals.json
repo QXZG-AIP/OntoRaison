@@ -1,0 +1,35 @@
+{
+  "skill_name": "aol-analyzer",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "基于已有的电商本体，分析上个月各渠道的退款率并按达标标准分档",
+      "expected_output": "先确认平台有可用本体且绑定已发布。Stage 1：术语归一（退款率→refundRate），判定 Track A（绑定直查）。Stage 2：V1-V6 前置校验 + G1-G5 口径铁律。Stage 3：Pattern A1 多维指标切片与标准分档。Stage 4：输出分析报告（核心结论、指标切片与分档、下钻归因、口径偏差注记、执行证据链）。报告标明哪些口径来自本体、哪些是临时推断。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "为什么冲压一线上周产量下降？按产线-工位-设备下钻找根因",
+      "expected_output": "Pattern A2 异常根因下钻。顶层识别异常切片（冲压一线产量低）→ R2+R3 沿 containsStations/containsAssets 下钻工位/设备层级 → R1 异常实例切片或 Track C 函数交接。生成的 SQL 遵循 guidance 指定路径（PayPoint 边），不走结构包含边。报告列出每层异常实体与口径来源。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "对比近 3 个月的销售额、退款率、客单价，要环比和同比",
+      "expected_output": "Pattern A3 同维多指标联立与环比对比。每个指标/时间窗独立 CTE 聚合 → 外层按维度键 1:1 关联计算派生比率与全局基准。G2 不可加指标守卫：退款率/客单价上卷时回事实表重算 SUM(分子)/NULLIF(SUM(分母),0)，严禁对下层均值再取 AVG。报告含趋势折线图、对比柱状图。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "ERP 本体没有顶层 metrics，只能即席聚合采购订单的紧急单占比",
+      "expected_output": "Pattern A4 无顶层 metrics 即席类聚合。利用类绑定、视图与 queries 资源完成多维聚合与覆盖率诊断。Track B 半绑定回退：guidance 回退 + aol-db schema 探查。报告记录偏差/口径注记。不硬编 SQL 猜测未绑定类（如 Material）。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "平台里没有本体，用户给了一份订单 CSV，想看退款率",
+      "expected_output": "走 §0a 推断模式。不建本体、不生成绑定。读表头和样本，用脚本聚合。结果逐条暴露推断（口径/字段/为什么这么猜/待确认）。产出 assumptions[]、questions[]、results[]、evidence、dataSource 交给 aol §1.1，由入口直接建档。数据读不到时只报具体原因和一个恢复动作。",
+      "files": ["orders.csv"]
+    }
+  ]
+}

@@ -28,16 +28,17 @@ platforms: [linux, macos, windows]
 
 | 用途 | 本仓怎么做 |
 | --- | --- |
-| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务执行），首次先 `./install.sh`。API `http://127.0.0.1:3088`，Web 编辑器 `http://localhost:3091` |
+| 启动平台 | 按 `aol` §0.2 的统一命令启动（有 `$DATA` 加 `--data-dir`，交给当前环境的受管后台任务执行），首次启动最多等 45 秒。不要自行动手安装。实际端口按 `aol` §0.2 读端口文件，缺省 API `3088` / Web `3091` |
 | 列已登记数据源 | `aol-db connections`（一行一个 `name`，不是主机名，也不是 JDBC URL） |
 | 看连接驱动 | `aol-db config show <name>` 的 **`dbtype`** 字段。该命令会明文打印 `host` / `port` / `database`（账号与口令打码为 `******`）——只取 `dbtype`，其余按 §6 保密门脱敏 |
 | 探查表 / 视图 / 列 | `aol-db tables --connection <name>` / `views --connection <name>` / `schema <[namespace.]table> --connection <name>` / `test --connection <name>` |
 | 只读取数 | `aol-db query "<SQL>" --connection <name> [--limit <n>] [--timeout <s>] [--format table\|json]` |
-| 校验本体 / 绑定 | `aol-validate <file>`；仓库内未全局安装时用 `npx aol-validate <file>` |
+| 校验本体 / 绑定 | `node "$ROOT/tools/aol-validator/dist/bin.js" <file>`；不要用 `npx aol-validate`（npm 上没有这个包） |
 | 取 TBox + 绑定 | 平台 REST P0–P4（唯一获取路径，见步骤 1）；本地草稿仅在用户明确指定时使用 |
-| 交付目录 | `./ontologies/`（仓根） |
+| 项目数据目录 | `$DATA`（读指针第三行 `project-data:` 得到）；没有 `$DATA` 时用仓库 `data/` |
+| 交付目录 | 有 `$DATA` 时用 `$DATA/ontologies/`，否则 `$ROOT/ontologies/` |
 
-**证据纪律**：任何「已查询 / 已算出 / N 行」的声明都必须附本次执行的实际命令、退出码与关键输出。没有输出就写「待运行」。
+**证据纪律**：任何「已查询 / 已算出 / N 行」的声明都必须基于本次实际执行的命令、退出码与关键输出。没有输出就写「待运行」。这些证据属于**内部核验记录**；面向业务用户的报告按 `aol` §7 与 `references/first-run.md` 的语气要求——先给结论，不主动展示命令、退出码或日志。
 
 **方言**：`postgresql`、`mysql`（含 `doris` / `hive`）、`clickhouse`、`sqlserver` 已支持；`sqlite` 支持只读文件、表和视图探查（命名空间 `main`）；`oracle`、`mongodb` 在连库前就 `DATASOURCE_DBTYPE_UNSUPPORTED`。
 
