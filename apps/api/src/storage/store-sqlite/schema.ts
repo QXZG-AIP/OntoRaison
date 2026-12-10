@@ -20,7 +20,7 @@ export const DDL: readonly string[] = [
   'CREATE INDEX IF NOT EXISTS ix_ontologies_updated_at ON ontologies(updated_at DESC)',
   `CREATE TABLE IF NOT EXISTS ontology_versions(
     id TEXT PRIMARY KEY, ontology_id TEXT NOT NULL, version_number INTEGER NOT NULL,
-    published_version TEXT, content TEXT NOT NULL, products TEXT NOT NULL DEFAULT '[]',
+    change_description TEXT, published_version TEXT, content TEXT NOT NULL, products TEXT NOT NULL DEFAULT '[]',
     source TEXT NOT NULL DEFAULT 'manual', binding_snapshot TEXT,
     created_by TEXT, created_at TEXT NOT NULL)`,
   'CREATE UNIQUE INDEX IF NOT EXISTS ux_versions_ontology_number ON ontology_versions(ontology_id, version_number)',
@@ -45,6 +45,7 @@ export const DDL: readonly string[] = [
  */
 const ADDED_COLUMNS: readonly { table: string; column: string; type: string }[] = [
   { table: 'ontology_versions', column: 'published_version', type: 'TEXT' },
+  { table: 'ontology_versions', column: 'change_description', type: 'TEXT' },
   { table: 'ontology_versions', column: 'binding_snapshot', type: 'TEXT' },
 ];
 

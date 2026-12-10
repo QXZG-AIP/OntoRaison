@@ -236,6 +236,7 @@ export function toVersionRecord(doc: unknown): VersionRecord | null {
     id: String(raw.id),
     ontologyId: String(raw.ontologyId),
     versionNumber: Number(raw.versionNumber),
+    changeDescription: optionalString(raw, 'changeDescription'),
     publishedVersion: optionalString(raw, 'publishedVersion'),
     content: String(raw.content),
     products: toProducts(raw.products),
@@ -257,6 +258,7 @@ export function toVersionMeta(doc: unknown): VersionMetaRecord | null {
   }
   return {
     versionNumber: Number(raw.versionNumber),
+    changeDescription: optionalString(raw, 'changeDescription'),
     source: requireEnum<OntologyVersionSource>(
       raw.source ?? 'manual',
       ONTOLOGY_VERSION_SOURCES,

@@ -189,6 +189,7 @@ export function OGDialogTemplate({
   leftButtons,
   showCancelButton = true,
   focusCancel = false,
+  returnFocusTo,
 }: {
   title: string;
   description?: string;
@@ -197,6 +198,7 @@ export function OGDialogTemplate({
   leftButtons?: ReactNode;
   showCancelButton?: boolean;
   focusCancel?: boolean;
+  returnFocusTo?: HTMLElement | null;
   buttons?: ReactNode;
   selection?:
     | ReactNode
@@ -220,6 +222,12 @@ export function OGDialogTemplate({
     <Dialog.Portal container={portalContainer}>
       <Dialog.Overlay className="pointer-events-auto fixed inset-0 z-[100] bg-morandi-stone-700/60" />
       <Dialog.Content
+        onCloseAutoFocus={(event) => {
+          if (returnFocusTo?.isConnected) {
+            event.preventDefault();
+            returnFocusTo.focus();
+          }
+        }}
         onOpenAutoFocus={(event) => {
           const content = event.currentTarget as HTMLElement | null;
           if (!content) {

@@ -1,21 +1,12 @@
 # 绑定文档的保存、读取和修改
 
-用 ontology-platform 的 REST 接口管理平台里可编辑的 binding YAML。只交付本地文件时不上传；**保存**（平台数据库）与**发布**（固化成不可变版本）是两件事，不要混为一步。
-
-## 保存 ≠ 发布
-
-| 阶段 | 做什么 | 入口 |
-|------|--------|------|
-| 可编辑文档 | 写入平台数据库，`revision` 递增 | `POST /api/ontologies/{ontologyId}/bindings`、`PUT /api/ontologies/{ontologyId}/bindings/{bindingId}` |
-| 发布 | 本体 + 绑定一起固化成不可变版本，绑定内容写进 `bindingSnapshot` | `POST /api/ontologies/{ontologyId}/publish`（见 `../../aol-creator/SKILL.md` §7.7） |
-
-保存之后**不会**自动进入任何版本快照；只有 publish 才会把当时的内容钉到版本上。
+用户要求保存绑定时，连同本体正文一起保存为新版本并填写变更说明。只要求生成文件或审查时，交付文件或审查结果。
 
 ## 服务根与标识
 
 | 项 | 值 |
 |---|---|
-| 服务根 | 默认 `http://127.0.0.1:3088/api`（仓库内先 `./install.sh`，再按 `aol` §0.2 的统一命令启动） |
+| 服务根 | 沿用入口选定的 `$BASE`（仓库内先 `./install.sh`，再按 `aol` §0.2 的统一命令启动） |
 | 列表 / 新建 | `GET` / `POST` **`/ontologies/{ontologyId}/bindings`**，`ontologyId` = `ont_` + 16 位十六进制 |
 | 更新 / 删除 | `PUT` / `DELETE` **`/ontologies/{ontologyId}/bindings/{bindingId}`**，`bindingId` = `bind_…` |
 | 定位本体 | `GET /ontologies` 用 `ontologyKey` 匹配语义名 |
@@ -43,14 +34,8 @@ YAML 里的 `boundOntology` / `boundOntologyVersion` 只用于内容配对与版
 
    出现相同 `bindingKey` 时不自动覆盖或改名；先明确本次是新建还是修改。
 
-3. 新建（响应即写入结果，`revision` 为 1）：
-
-   ```bash
-   curl -sS -X POST "$BASE/ontologies/$ID/bindings" -H 'content-type: application/json' \
-     --data "$(jq -n --rawfile c "$BINDING_FILE" '{content: $c}')"
-   ```
-
-4. 读回核对：`GET /ontologies/$ID/bindings`，按 `bindingId` 取回全文，比对 `bindingKey` 与内容。一致才算已保存。
+3. 按 `../../aol-creator/SKILL.md` §7.7.4–7.7.6 保存新版本。提交本体基线 revision、完整绑定、`source: "agent"` 和非空 `changeDescription`。新绑定省略 ID，已有绑定传其自身 ID 和 revision。
+4. 在返回的版本详情核对版本号、说明及 `bindingSnapshot`。
 
 失败语义（响应体 `{code, message, error}`）：
 
@@ -66,15 +51,7 @@ YAML 里的 `boundOntology` / `boundOntologyVersion` 只用于内容配对与版
 
 用户提供两个 ID 时直接定位；仅提供本体时先列出再让用户选：`GET /ontologies/$ID/bindings` 返回全文，按 `bindingId` 精确选择。
 
-修改时保留原稿，另存修订文件，展示变更供用户确认，再校验。写入前重新读取目标，确认 `revision` 未变：
-
-```bash
-curl -sS -X PUT "$BASE/ontologies/$ID/bindings/$BID" -H 'content-type: application/json' \
-  --data "$(jq -n --argjson rev "$BINDING_REVISION" --rawfile c "$BINDING_FILE" \
-    '{content: $c, expectedRevision: $rev}')"
-```
-
-`BINDING_REVISION` 必须是刚才读到的值。写入成功后再 `GET` 一次核对 `revision` 已递增。
+修改时保留原稿，展示变更并校验；按上述步骤同时提交本体和绑定。基线变化时先重新读取差异。
 
 ## 凭证
 

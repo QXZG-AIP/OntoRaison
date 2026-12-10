@@ -77,13 +77,17 @@ export interface TUpdateOntologyVariables {
   content: string;
   expectedRevision: number;
   products?: TOntologyProduct[];
-  /** When true, this save is recorded as the next ontology version. */
+  binding?: { content: string; id?: string; expectedRevision?: number } | null;
+  changeDescription?: string;
+  source?: TOntologyVersionSource;
+  /** @deprecated Every successful update saves a version. */
   recordVersion?: boolean;
 }
 
 export type TOntologyVersionSource = 'manual' | 'agent' | 'import';
 
 export interface TOntologyVersionListItem {
+  changeDescription?: string;
   versionNumber: number;
   source: TOntologyVersionSource;
   createdAt: string;

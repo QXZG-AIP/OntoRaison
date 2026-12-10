@@ -36,6 +36,7 @@ export type CliDeps = {
 const USAGE = `aol-db — inspect and query registered datasources, or apply a PostgreSQL data change
 
 Usage:
+  aol-db api-base
   aol-db connections [--json]
   aol-db tables --connection <name> [--schema <ns>] [--json]
   aol-db views --connection <name> [--schema <ns>] [--json]
@@ -553,6 +554,9 @@ async function dispatch(argv: string[], deps: CliDeps, io: CliIo): Promise<numbe
   }
   const ctx: Ctx = { io, values, positionals, deps };
   switch (command) {
+    case 'api-base':
+      io.stdout(runtime(ctx).config.baseUrl);
+      return 0;
     case 'connections':
       return connectionsCommand(ctx);
     case 'tables':

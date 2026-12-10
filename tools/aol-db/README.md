@@ -19,12 +19,15 @@ node tools/aol-db/dist/bin.js --help
 
 ## Base URL
 
-CLI 先读仓库根目录的 `.env`（`override: true`，和 API、web 同一份），再按下面的顺序决定 API 根地址。空白值视为没设，结果去掉尾部 `/`。
+CLI 沿用本次进程指定的平台，未指定时使用仓库根目录的 `.env` 配置。地址选择顺序如下。空白值视为没设，结果去掉尾部 `/`。
 
 1. `--api-base-url <url>`
-2. `API_GATEWAY_BASE_URL` 去掉尾部 `/` 后拼接 `/ontology-platform/api`（部署时注入 gateway 走这里）
-3. `<仓库根>/.dev.local.ports` 的 `api` 端口（`./start.sh` 写的实际端口，默认端口被占用时会后移）
-4. `http://127.0.0.1:3088/api`
+2. `ONTOLOGY_API_BASE_URL`
+3. `API_GATEWAY_BASE_URL` 去掉尾部 `/` 后拼接 `/ontology-platform/api`（部署时注入 gateway 走这里）
+4. `<仓库根>/.dev.local.ports` 的 `api` 端口（`./start.sh` 写的实际端口，默认端口被占用时会后移）
+5. `http://127.0.0.1:3088/api`
+
+用 `aol-db api-base` 查看本次实际选定的 API 地址。
 
 本机先 `./start.sh` 拉起 API，默认就能连上；端口被占用而后移时，也会跟着 `.dev.local.ports` 走。
 

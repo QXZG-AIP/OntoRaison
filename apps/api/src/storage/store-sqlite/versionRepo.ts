@@ -11,6 +11,7 @@ const COLUMNS: readonly ColumnSpec[] = [
   { field: 'id', column: 'id', kind: 'text' },
   { field: 'ontologyId', column: 'ontology_id', kind: 'text' },
   { field: 'versionNumber', column: 'version_number', kind: 'int' },
+  { field: 'changeDescription', column: 'change_description', kind: 'text' },
   { field: 'publishedVersion', column: 'published_version', kind: 'text' },
   { field: 'content', column: 'content', kind: 'text' },
   { field: 'products', column: 'products', kind: 'json' },
@@ -21,7 +22,7 @@ const COLUMNS: readonly ColumnSpec[] = [
 ];
 
 /** The version list is metadata only, so callers never load every body. */
-const META_FIELDS = ['versionNumber', 'source', 'createdAt'];
+const META_FIELDS = ['versionNumber', 'source', 'createdAt', 'changeDescription'];
 const META_COLUMNS = COLUMNS.filter((spec) => META_FIELDS.includes(spec.field));
 
 const SELECT_FULL = COLUMNS.map((spec) => spec.column).join(', ');

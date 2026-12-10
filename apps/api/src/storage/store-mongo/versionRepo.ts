@@ -8,7 +8,7 @@ import type {
 } from '../ports.js';
 import { asMongoUnique, toVersionMeta, toVersionRecord, type RawDoc } from './records.js';
 
-const META_FIELDS = { versionNumber: 1, source: 1, createdAt: 1 };
+const META_FIELDS = { versionNumber: 1, source: 1, createdAt: 1, changeDescription: 1 };
 
 export function createVersionRepo(model: Model<IOntologyVersion>): VersionRepo {
   return {

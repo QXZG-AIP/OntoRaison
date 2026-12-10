@@ -60,12 +60,18 @@ export function createApiRouter(): Router {
   ontologyRouter.post('/', ontology.create);
   ontologyRouter.get('/:id/revision', ontology.getRevision);
   ontologyRouter.get('/:id/versions', ontology.listVersions);
+  ontologyRouter.post('/:id/versions', ontology.saveVersion);
+  ontologyRouter.get('/:id/versions/latest', ontology.latestVersion);
   ontologyRouter.get('/:id/versions/:versionNumber', ontology.getVersion);
   ontologyRouter.get('/:id', ontology.getOne);
   ontologyRouter.put('/:id', ontology.update);
   ontologyRouter.post('/:id/apply', ontology.apply);
-  ontologyRouter.post('/:id/publish', ontology.publish);
-  ontologyRouter.put('/:id/draft', ontology.saveDraft);
+  ontologyRouter.post('/:id/publish', ontology.saveVersion);
+  // Older editors used this specifically for unpublished writes. Never turn
+  // their background saves into live versions without an explicit save.
+  ontologyRouter.put('/:id/draft', (_req, res) => {
+    res.status(410).json({ code: 'DRAFT_RETIRED', message: 'Save a version with POST /ontologies/:id/versions.' });
+  });
   ontologyRouter.delete('/:id', ontology.remove);
   ontologyRouter.get('/:id/bindings', bindings.list);
   ontologyRouter.post('/:id/bindings', bindings.create);

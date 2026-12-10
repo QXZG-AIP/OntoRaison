@@ -75,30 +75,26 @@ export function useUpdateOntologyMutation(): UseMutationResult<
     async ({ id, ...body }) =>
       (await api.put<TOntologyResponse>(`/ontologies/${id}`, body)).data,
     {
-      onSuccess: (result, variables) => {
+      onSuccess: (result) => {
         queryClient.setQueryData([QueryKeys.ontology, result.ontology.id], result);
         void queryClient.invalidateQueries([QueryKeys.ontologies]);
-        if (variables.recordVersion) {
-          void queryClient.invalidateQueries([QueryKeys.ontologyVersions, result.ontology.id]);
-        }
+        void queryClient.invalidateQueries([QueryKeys.ontologyVersions, result.ontology.id]);
       },
     },
   );
 }
 
-export function usePublishOntologyMutation() {
+export function useSaveOntologyVersionMutation() {
   const queryClient = useQueryClient();
   return useMutation(
-    ['publishOntology'],
-    async ({ id, draftOnly, ...body }: Omit<TUpdateOntologyVariables, 'recordVersion'> & {
-      draftOnly?: boolean;
+    ['saveOntologyVersion'],
+    async ({ id, ...body }: Omit<TUpdateOntologyVariables, 'recordVersion'> & {
+      changeDescription?: string;
       binding: { content: string; id?: string; expectedRevision?: number } | null;
     }) => {
-      type Result = TOntologyResponse & Partial<TOntologyVersionResponse> & { binding: TOntologyBinding | null };
+      type Result = TOntologyResponse & TOntologyVersionResponse & { binding: TOntologyBinding | null };
       const path = `/ontologies/${encodeURIComponent(id)}`;
-      return draftOnly
-        ? (await api.put<Result>(`${path}/draft`, body)).data
-        : (await api.post<Result>(`${path}/publish`, body)).data;
+      return (await api.post<Result>(`${path}/versions`, { ...body, source: 'manual' })).data;
     },
     {
       onSuccess: (result) => {
@@ -164,7 +160,7 @@ export function useDeleteOntologyMutation(): UseMutationResult<{ deleted: true }
   );
 }
 
-/** Pins the current content as the version agents should use. */
+/** Applies the latest saved content for instantiation. */
 export function useApplyOntologyMutation(): UseMutationResult<
   TOntologyResponse,
   Error,

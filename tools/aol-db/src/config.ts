@@ -81,8 +81,8 @@ export function resolveConfig(opts: {
 }
 
 /**
- * Loads `<repoRoot>/.env` with override semantics so the CLI picks up the same
- * gateway settings the API and web app use. The repository root is resolved in
+ * Loads repo defaults while preserving a platform target explicitly passed by
+ * the caller. The repository root is resolved in
  * three steps so a launcher works outside the checkout:
  *
  *   1. walk up from `cwd`;
@@ -129,11 +129,14 @@ export function loadRepoEnv(
   if (root === undefined) {
     return;
   }
-  loadDotenv({ path: path.join(root, '.env'), override: true });
-  const hasExplicitTarget =
-    clean(process.env.ONTOLOGY_API_BASE_URL) !== undefined ||
-    clean(process.env.API_GATEWAY_BASE_URL) !== undefined;
-  if (!hasExplicitTarget) {
+  const repoEnv: Record<string, string> = {};
+  loadDotenv({ path: path.join(root, '.env'), processEnv: repoEnv });
+  if (clean(process.env.ONTOLOGY_API_BASE_URL) || clean(process.env.API_GATEWAY_BASE_URL)) {
+    delete repoEnv.ONTOLOGY_API_BASE_URL;
+    delete repoEnv.API_GATEWAY_BASE_URL;
+  }
+  Object.assign(process.env, repoEnv);
+  if (!clean(process.env.ONTOLOGY_API_BASE_URL) && !clean(process.env.API_GATEWAY_BASE_URL)) {
     const fromLocalPorts = readLocalApiBaseUrl(root);
     if (fromLocalPorts !== undefined) {
       process.env.ONTOLOGY_API_BASE_URL = fromLocalPorts;
@@ -152,7 +155,7 @@ export function readLocalApiBaseUrl(root: string): string | undefined {
   }
   try {
     const port = Number(JSON.parse(readFileSync(file, 'utf8'))?.api);
-    return Number.isInteger(port) && port > 0 ? `http://127.0.0.1:${port}/api` : undefined;
+    return Number.isInteger(port) && port > 0 && port <= 65535 ? `http://127.0.0.1:${port}/api` : undefined;
   } catch {
     return undefined;
   }

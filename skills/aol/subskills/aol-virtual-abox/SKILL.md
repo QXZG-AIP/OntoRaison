@@ -28,13 +28,13 @@ platforms: [linux, macos, windows]
 
 | 用途 | 本仓怎么做 |
 | --- | --- |
-| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务执行），首次先 `./install.sh`。API `http://127.0.0.1:3088`，Web 编辑器 `http://localhost:3091` |
+| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务执行），首次先 `./install.sh`。沿用入口选定的 API 与编辑器地址；所有 `aol-db` 命令传 `--api-base-url "$BASE"` |
 | 列已登记数据源 | `aol-db connections`（一行一个 `name`，不是主机名，也不是 JDBC URL） |
 | 看连接驱动 | `aol-db config show <name>` 的 **`dbtype`** 字段。该命令会明文打印 `host` / `port` / `database`（账号与口令打码为 `******`）——只取 `dbtype`，其余按 §6 保密门脱敏 |
 | 探查表 / 视图 / 列 | `aol-db tables --connection <name>` / `views --connection <name>` / `schema <[namespace.]table> --connection <name>` / `test --connection <name>` |
 | 只读取数 | `aol-db query "<SQL>" --connection <name> [--limit <n>] [--timeout <s>] [--format table\|json]` |
 | 校验本体 / 绑定 | `aol-validate <file>`；仓库内未全局安装时用 `npx aol-validate <file>` |
-| 取 TBox + 绑定 | 平台 REST P0–P4（唯一获取路径，见步骤 1）；本地草稿仅在用户明确指定时使用 |
+| 取 TBox + 绑定 | 平台 REST P0–P4（唯一获取路径，见步骤 1），取最新保存版本 |
 | 交付目录 | `./ontologies/`（仓根） |
 
 **证据纪律**：任何「已查询 / 已算出 / N 行」的声明都必须附本次执行的实际命令、退出码与关键输出。没有输出就写「待运行」。
@@ -74,9 +74,7 @@ platforms: [linux, macos, windows]
 
 ### 步骤 1：取 TBox + 绑定
 
-- **平台 REST（唯一获取路径）**：按 `references/platform-retrieval.md` 的 P0–P4 拉取——`P0` 探活、`P1` 定位本体、`P2` 取 TBox 正文、`P3` 取绑定正文、`P4` 核对已发布版本的 `bindingSnapshot`。只读，不代选绑定。平台探活失败或找不到目标本体时如实报告并停下，**不得**转而在本地目录搜索 `.aol.yaml` 文件代替。
-- **显式例外（本地草稿）**：仅当用户明确指定使用某个本地 `.aol.yaml` / `.aol.binding.yaml`（如尚未发布的草稿）时才读本地文件，并在结果中注明「来源：本地草稿，未发布」。
-- 跨本体引用按 `Prefix:Term` 解析 `imports`；被引用本体同样按上述规则从平台获取。
+- **平台 REST（唯一获取路径）**：按 `references/platform-retrieval.md` 的 P0–P4 读取最新保存版本的正文和同版绑定，报告版本号。本次查询始终使用同一份快照。
 
 ### 步骤 2：前置校验（V1–V6，spec §6）
 

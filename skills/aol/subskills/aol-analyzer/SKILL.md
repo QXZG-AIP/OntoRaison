@@ -28,8 +28,8 @@ platforms: [linux, macos, windows]
 
 | 用途 | 本仓怎么做 |
 | --- | --- |
-| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务执行），首次使用先 `./install.sh`。API `http://127.0.0.1:3088`，Web 编辑器 `http://localhost:3091` |
-| 取 TBox + 绑定 | **平台 REST P0–P4**（唯一获取路径，见 `aol-virtual-abox` 的 `references/platform-retrieval.md`）；本地草稿仅在用户明确指定时使用 |
+| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务执行），首次使用先 `./install.sh`。沿用入口选定的 API 与编辑器地址；所有 `aol-db` 命令传 `--api-base-url "$BASE"` |
+| 取 TBox + 绑定 | **平台 REST P0–P4**（唯一获取路径，见 `aol-virtual-abox` 的 `references/platform-retrieval.md`）；取最新保存版本 |
 | 校验本体 / 绑定 | `aol-validate <file>`；仓库内未全局安装时用 `npx aol-validate <file>`（目录递归加 `-r`，只指 `references/` 子目录以免误检 JSON 模板） |
 | 列已登记数据源 | `aol-db connections`（一行一个逻辑连接 `name`，不是主机名或 JDBC URL） |
 | 看连接驱动 | `aol-db config show <name>` 的 **`dbtype`** 字段。该命令会明文打印 `host` / `port` / `database`（账号与口令打码为 `******`）——只取 `dbtype`，其余按 §7 保密门脱敏 |
@@ -113,7 +113,7 @@ platforms: [linux, macos, windows]
 ### Stage 1 · 本体语义对齐与分析规划（Semantic Grounding & Plan）
 
 1. **加载本体与绑定**：
-   - 按 `aol-virtual-abox` 的 `references/platform-retrieval.md`（P0–P4）从平台拉取本体与绑定正文（含 `imports` 的 `Prefix:Term` 解析，被引用本体同样从平台获取）；工作区上传导入的本体只存在于平台，**不得**以本地目录搜索 `.aol.yaml` 代替平台查询。仅当用户明确指定使用本地草稿时才读本地文件，并在报告中注明来源。多本体或多绑定并存时遵守 **V3**，列候选请用户指定，不代选。
+   - 按 `aol-virtual-abox` 的 `references/platform-retrieval.md`（P0–P4）从同一份最新保存版本读取本体和绑定正文（含 `imports` 的 `Prefix:Term` 解析，被引用本体同样从平台获取）；工作区上传导入的本体只存在于平台，**不得**以本地目录搜索 `.aol.yaml` 代替平台查询。本次分析沿用开始时取得的版本并在报告中注明版本号。多本体或多绑定并存时遵守 **V3**，列候选请用户指定，不代选。
 2. **术语与别名归一（查阅 `agent-ontology-language`）**：
    - 将用户问题中的业务俗称（如「生产线」「好品数」「采购单」）通过 `displayName` 与 `aliases` 映射到规范术语名（如 `Line`、`throughput`、`PurchaseOrder`）。**别名仅用于理解意图，绝不进入 SQL。**
 3. **判定分析模式与能力轨道（详见 `references/metric-guardrails.md` §1–§2）**：
