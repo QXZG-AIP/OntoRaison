@@ -223,8 +223,11 @@ function mockApi(options?: {
       return { data: { bindings: bindingList } };
     }
     if (path === `/ontologies/${id}/versions`) {
-      return { data: { versions: options?.versions ?? [], head: options?.headContent ? {
-        content: options.headContent(), products, versionNumber: 1, bindingSnapshot: null,
+      const versions = [...(options?.versions ?? [])];
+      const latest = versions[0];
+      return { data: { versions, head: latest || options?.headContent ? {
+        content: options?.headContent?.() ?? latest?.content ?? content,
+        products, versionNumber: latest?.versionNumber ?? 1, bindingSnapshot: null,
       } : null } };
     }
     const versionMatch = path.match(new RegExp(`^/ontologies/${id}/versions/(\\d+)$`));
@@ -430,6 +433,35 @@ describe('Workspace draft persistence', () => {
     expect(screen.getByRole('button', { name: en.com_ui_ontology_fit_canvas })).toBeEnabled();
     expect(screen.getByRole('button', { name: en.com_ui_ontology_zoom_in })).toBeEnabled();
     expect(screen.getByRole('button', { name: en.com_ui_ontology_zoom_out })).toBeEnabled();
+  });
+
+  it('marks the latest saved version while editing and while viewing an older version', async () => {
+    const createdAt = new Date().toISOString();
+    const versions = [
+      { versionNumber: 2, source: 'manual' as const, createdAt },
+      { versionNumber: 1, source: 'manual' as const, createdAt },
+    ];
+    mockApi({ versions });
+    renderWorkspace();
+    fireEvent.click(await screen.findByRole('button', { name: 'mock-graph-edit' }));
+    const trigger = screen.getByRole('button', { name: en.com_ui_ontology_version_history });
+    const openHistory = async () => {
+      fireEvent.click(trigger);
+      return within(await screen.findByRole('dialog', { name: en.com_ui_ontology_version_history }));
+    };
+    const editing = await openHistory();
+    expect(editing.getByText(en.com_ui_ontology_version_active).closest('button'))
+      .toBe(editing.getByRole('button', { name: /^r2/ }));
+    expect(editing.getByRole('button', { name: /^r2/ })).toHaveTextContent(en.com_ui_ontology_version_source_manual);
+    fireEvent.click(editing.getByRole('button', { name: /^r1/ }));
+    await waitFor(() => expect(trigger).toHaveTextContent(/^r1$/));
+
+    // A new version can be saved elsewhere while the historical view stays open.
+    versions.unshift({ versionNumber: 3, source: 'manual', createdAt });
+    const reviewing = await openHistory();
+    const latest = await reviewing.findByRole('button', { name: /^r3/ });
+    expect(reviewing.getByText(en.com_ui_ontology_version_active).closest('button')).toBe(latest);
+    expect(reviewing.getByRole('button', { name: /^r1/ })).toHaveAttribute('aria-current', 'true');
   });
 
   it('reopens the conflict dialog on publish 409 and retries once with the fresh revision', async () => {

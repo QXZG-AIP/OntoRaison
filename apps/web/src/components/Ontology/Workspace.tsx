@@ -4708,9 +4708,11 @@ export default function OntologyWorkspace({
               <VersionHistory
                 key={selectedId}
                 versions={versionsQuery.data?.versions ?? []}
+                activeVersion={versionHead?.versionNumber ?? null}
                 currentLabel={currentVersionLabel}
                 selectedVersion={historyVersion}
                 disabled={!selectedId}
+                onOpen={() => void versionsQuery.refetch()}
                 onSelect={selectVersion}
               />
               <div ref={toolbarLowPriorityRef} className="flex items-center gap-2">
