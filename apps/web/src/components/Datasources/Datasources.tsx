@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import type { DatasourceDbType } from '@ontology/shared';
+import { Fragment, useMemo, useState } from 'react';
+import type { JSX } from 'react';
+import { DatasourceDbType } from '@ontology/shared';
 import { ChevronLeft, ChevronRight, Database, Ellipsis, Plus } from 'lucide-react';
 import {
   Button,
@@ -19,6 +20,11 @@ import {
 } from '~/data-provider';
 import { useLocalize } from '~/hooks';
 import DatasourceForm from './DatasourceForm';
+import {
+  describeConnectionFailure,
+  type ConnectionFailureDescription,
+  type ConnectionFailureInput,
+} from './connectionDiagnostics';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 
@@ -118,6 +124,10 @@ export default function DatasourcesSettings() {
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [menuId, setMenuId] = useState<string | null>(null);
+  /** Last failed connection test per datasource, kept on screen until the next attempt. */
+  const [testFailures, setTestFailures] = useState<
+    Record<string, ConnectionFailureDescription & { code?: string }>
+  >({});
 
   const datasources = (listQuery.data?.datasources ?? []) as DatasourceRow[];
 
@@ -143,6 +153,70 @@ export default function DatasourcesSettings() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePageIndex = Math.min(pageIndex, totalPages - 1);
   const pageRows = filtered.slice(safePageIndex * pageSize, safePageIndex * pageSize + pageSize);
+
+  /** Runs a connection test and keeps the plain-language diagnosis on screen. */
+  const runTest = (item: DatasourceRow) => {
+    testMutation.mutate(
+      {
+        id: item.id,
+        name: item.name,
+        description: item.description,
+        dbtype: item.dbtype,
+        connection: {
+          host: item.connection.host,
+          port: item.connection.port,
+          database: item.connection.database,
+          authSource: item.connection.authSource,
+        },
+      },
+      {
+        onSuccess: (result: {
+          ok?: boolean;
+          message?: string;
+          code?: string;
+          hint?: string;
+          detail?: string;
+        }) => {
+          if (result.ok) {
+            setTestFailures((current) => {
+              const next = { ...current };
+              delete next[item.id];
+              return next;
+            });
+            showToast({
+              message: localize('com_ui_datasource_test_success'),
+              status: 'success',
+            });
+          } else {
+            const described = describeConnectionFailure(result as ConnectionFailureInput, localize);
+            setTestFailures((current) => ({
+              ...current,
+              [item.id]: { ...described, code: result.code },
+            }));
+            showToast({
+              message: described.message,
+              status: 'error',
+            });
+          }
+          void listQuery.refetch();
+        },
+        onError: (error: unknown) => {
+          const described = describeConnectionFailure(
+            { message: error instanceof Error ? error.message : '' },
+            localize,
+          );
+          setTestFailures((current) => ({
+            ...current,
+            [item.id]: described,
+          }));
+          showToast({
+            message: described.message,
+            status: 'error',
+          });
+        },
+      },
+    );
+  };
 
   if (mode === 'form') {
     return (
@@ -219,11 +293,55 @@ export default function DatasourcesSettings() {
       />
 
       {datasources.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-border-light px-6 py-12 text-center">
+        <div className="flex flex-1 flex-col items-center justify-center gap-5 overflow-y-auto rounded-xl border border-border-light px-6 py-10 text-center">
           <span className="flex size-12 items-center justify-center rounded-full bg-surface-secondary text-text-secondary">
             <Database className="size-5" aria-hidden />
           </span>
-          <p className="text-sm text-text-secondary">{localize('com_ui_datasource_empty')}</p>
+          <div className="flex max-w-md flex-col gap-2">
+            <h4 className="text-base font-semibold text-text-primary">
+              {localize('com_ui_datasource_empty_title')}
+            </h4>
+            <p className="text-sm leading-6 text-text-secondary">
+              {localize('com_ui_datasource_empty_body')}
+            </p>
+          </div>
+          <div className="grid w-full max-w-2xl gap-3 sm:grid-cols-3">
+            <div className="flex flex-col items-start gap-1 rounded-lg border border-border-light bg-surface-secondary/40 p-4 text-left">
+              <span className="text-sm font-medium text-text-primary">
+                {localize('com_ui_datasource_empty_option_connect')}
+              </span>
+              <span className="text-xs leading-5 text-text-secondary">
+                {localize('com_ui_datasource_empty_option_connect_body')}
+              </span>
+            </div>
+            <div className="flex flex-col items-start gap-1 rounded-lg border border-border-light bg-surface-secondary/40 p-4 text-left">
+              <span className="text-sm font-medium text-text-primary">
+                {localize('com_ui_datasource_empty_option_file')}
+              </span>
+              <span className="text-xs leading-5 text-text-secondary">
+                {localize('com_ui_datasource_empty_option_file_body')}
+              </span>
+            </div>
+            <div className="flex flex-col items-start gap-1 rounded-lg border border-border-light bg-surface-secondary/40 p-4 text-left">
+              <span className="text-sm font-medium text-text-primary">
+                {localize('com_ui_datasource_empty_option_practice')}
+              </span>
+              <span className="text-xs leading-5 text-text-secondary">
+                {localize('com_ui_datasource_empty_option_practice_body')}
+              </span>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            className="gap-1.5"
+            onClick={() => {
+              setEditing(null);
+              setMode('form');
+            }}
+          >
+            <Plus className="size-4" aria-hidden />
+            {localize('com_ui_datasource_empty_connect_cta')}
+          </Button>
         </div>
       ) : (
         <>
@@ -261,8 +379,10 @@ export default function DatasourcesSettings() {
                     const address = item.dbtype === 'sqlite' ? '—' : item.connection.uri
                       ? 'URI'
                       : `${item.connection.host ?? ''}:${item.connection.port ?? ''}`;
+                    const failure = testFailures[item.id];
                     return (
-                      <tr key={item.id} className="border-b border-border-light last:border-b-0">
+                      <Fragment key={item.id}>
+                      <tr className="border-b border-border-light last:border-b-0">
                         <td className="truncate px-3 py-2.5 text-text-primary" title={item.name}>
                           {item.name}
                         </td>
@@ -276,7 +396,17 @@ export default function DatasourcesSettings() {
                           {item.connection.database ?? '-'}
                         </td>
                         <td className="px-3 py-2.5">
-                          <StatusBadge status={item.status} localize={localize} />
+                          <div className="flex flex-col items-start gap-1">
+                            <StatusBadge status={item.status} localize={localize} />
+                            <button
+                              type="button"
+                              className="cursor-pointer text-xs text-text-secondary underline-offset-2 hover:text-text-primary hover:underline disabled:opacity-40"
+                              disabled={testMutation.isLoading}
+                              onClick={() => runTest(item)}
+                            >
+                              {localize('com_ui_datasource_test')}
+                            </button>
+                          </div>
                         </td>
                         <td className="truncate px-3 py-2.5 text-text-secondary">
                           {formatRelativeTime(item.lastCheckedAt, localize)}
@@ -310,37 +440,7 @@ export default function DatasourcesSettings() {
                                   disabled={testMutation.isLoading}
                                   onClick={() => {
                                     setMenuId(null);
-                                    testMutation.mutate(
-                                      {
-                                        id: item.id,
-                                        name: item.name,
-                                        description: item.description,
-                                        dbtype: item.dbtype,
-                                        connection: {
-                                          host: item.connection.host,
-                                          port: item.connection.port,
-                                          database: item.connection.database,
-                                          authSource: item.connection.authSource,
-                                        },
-                                      },
-                                      {
-                                        onSuccess: (result: { ok?: boolean; message?: string }) => {
-                                          showToast({
-                                            message: result.ok
-                                              ? localize('com_ui_datasource_test_success')
-                                              : result.message || localize('com_ui_datasource_test_failed'),
-                                            status: result.ok ? 'success' : 'error',
-                                          });
-                                          void listQuery.refetch();
-                                        },
-                                        onError: (error: unknown) => {
-                                          showToast({
-                                            message: (error instanceof Error ? error.message : '') || localize('com_ui_datasource_test_failed'),
-                                            status: 'error',
-                                          });
-                                        },
-                                      },
-                                    );
+                                    runTest(item);
                                   }}
                                 >
                                   {localize('com_ui_datasource_test')}
@@ -374,6 +474,31 @@ export default function DatasourcesSettings() {
                           </div>
                         </td>
                       </tr>
+                      {failure ? (
+                        <tr className="border-b border-border-light bg-surface-secondary/40">
+                          <td colSpan={7} className="px-3 py-3">
+                            <div className="flex flex-col gap-1">
+                              <p className="text-sm font-medium text-text-primary">
+                                {failure.message}
+                              </p>
+                              <p className="text-sm leading-6 text-text-secondary">
+                                {failure.action}
+                              </p>
+                              {failure.detail ? (
+                                <details className="text-xs text-text-secondary">
+                                  <summary className="cursor-pointer select-none">
+                                    {localize('com_ui_datasource_test_details')}
+                                  </summary>
+                                  <pre className="mt-1 max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded bg-surface-primary px-2 py-1 font-mono">
+                                    {failure.detail}
+                                  </pre>
+                                </details>
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      ) : null}
+                      </Fragment>
                     );
                   })
                 )}

@@ -13,8 +13,13 @@ import {
   Spinner,
   useToastContext,
 } from '@librechat/client';
-import { useCreateDatasourceMutation, useUpdateDatasourceMutation } from '~/data-provider';
+import { useCreateDatasourceMutation, useTestDatasourceMutation, useUpdateDatasourceMutation } from '~/data-provider';
 import { useLocalize } from '~/hooks';
+import {
+  describeConnectionFailure,
+  type ConnectionFailureDescription,
+  type ConnectionFailureInput,
+} from './connectionDiagnostics';
 import { cn } from '~/utils';
 
 type TDatasourceType = DatasourceDbType;
@@ -216,6 +221,11 @@ export default function DatasourceForm({ initial, onBack, onSaved }: DatasourceF
   const { showToast } = useToastContext();
   const createMutation = useCreateDatasourceMutation();
   const updateMutation = useUpdateDatasourceMutation();
+  const testMutation = useTestDatasourceMutation();
+  /** Result of the visible "test connection" button, kept on screen until the next attempt. */
+  const [testResult, setTestResult] = useState<
+    { ok: true } | { ok: false; failure: ConnectionFailureDescription } | null
+  >(null);
   const [form, setForm] = useState<FormState>(() =>
     initial ? formFromInitial(initial) : emptyForm(),
   );
@@ -340,6 +350,50 @@ export default function DatasourceForm({ initial, onBack, onSaved }: DatasourceF
 
   const saving = createMutation.isLoading || updateMutation.isLoading;
 
+  /**
+   * Tests the connection with what is currently in the form. The button is
+   * visible on purpose: the documented flow is "fill in, test, then save",
+   * and hiding it in an overflow menu means most readers never test at all.
+   */
+  const handleTestConnection = () => {
+    if (!validate()) {
+      setTestResult(null);
+      return;
+    }
+    const includeSecret =
+      !hasExistingCredentials ||
+      (form.dbtype === 'mongodb' && form.mongoMode === 'uri'
+        ? form.connection.uri.trim().length > 0
+        : form.connection.password.length > 0);
+    const payload = toInput(form, { includeSecret });
+    testMutation.mutate(isEdit && initial ? { id: initial.id, ...payload } : payload, {
+      onSuccess: (result: {
+        ok?: boolean;
+        message?: string;
+        code?: string;
+        hint?: string;
+        detail?: string;
+      }) => {
+        if (result.ok) {
+          setTestResult({ ok: true });
+          showToast({ message: localize('com_ui_datasource_test_success'), status: 'success' });
+          return;
+        }
+        const failure = describeConnectionFailure(result as ConnectionFailureInput, localize);
+        setTestResult({ ok: false, failure });
+        showToast({ message: failure.message, status: 'error' });
+      },
+      onError: (error: unknown) => {
+        const failure = describeConnectionFailure(
+          { message: error instanceof Error ? error.message : '' },
+          localize,
+        );
+        setTestResult({ ok: false, failure });
+        showToast({ message: failure.message, status: 'error' });
+      },
+    });
+  };
+
   const handleSave = () => {
     if (!validate()) {
       if (form.dbtype === 'sqlite' && form.name.trim() && !form.connection.database.trim()) {
@@ -355,8 +409,13 @@ export default function DatasourceForm({ initial, onBack, onSaved }: DatasourceF
     const payload = toInput(form, { includeSecret });
 
     const onError = (error: unknown) => {
+      const payload = error as { response?: { data?: { hint?: string; failureCode?: string } } };
+      const hint = payload?.response?.data?.hint;
       showToast({
-        message: (error instanceof Error ? error.message : '') || localize('com_ui_datasource_save_error'),
+        message:
+          hint ||
+          (error instanceof Error ? error.message : '') ||
+          localize('com_ui_datasource_save_error'),
         status: 'error',
       });
     };
@@ -452,6 +511,9 @@ export default function DatasourceForm({ initial, onBack, onSaved }: DatasourceF
                 </SelectContent>
               </Select>
               <FieldError message={errors.dbtype} />
+              <span className="text-xs leading-5 text-text-secondary">
+                {localize('com_ui_datasource_type_help')}
+              </span>
             </div>
           </div>
         </section>
@@ -638,13 +700,55 @@ export default function DatasourceForm({ initial, onBack, onSaved }: DatasourceF
         </label>
       </div>
 
-      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border-light pt-4">
-        <Button type="button" variant="outline" onClick={onBack} disabled={saving}>
-          {localize('com_ui_cancel')}
+      {testResult ? (
+        <div
+          className={cn(
+            'flex shrink-0 flex-col gap-1 rounded-lg border px-3 py-2 text-sm',
+            testResult.ok
+              ? 'border-border-light bg-surface-secondary/60 text-text-primary'
+              : 'border-morandi-rose-500/40 bg-morandi-rose-50/60 text-text-primary',
+          )}
+          role="status"
+        >
+          {testResult.ok ? (
+            <p className="font-medium">{localize('com_ui_datasource_test_success')}</p>
+          ) : (
+            <>
+              <p className="font-medium">{testResult.failure.message}</p>
+              <p className="leading-6 text-text-secondary">{testResult.failure.action}</p>
+              {testResult.failure.detail ? (
+                <details className="text-xs text-text-secondary">
+                  <summary className="cursor-pointer select-none">
+                    {localize('com_ui_datasource_test_details')}
+                  </summary>
+                  <pre className="mt-1 max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded bg-surface-primary px-2 py-1 font-mono">
+                    {testResult.failure.detail}
+                  </pre>
+                </details>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
+
+      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border-light pt-4">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={handleTestConnection}
+          disabled={saving || testMutation.isLoading}
+        >
+          {testMutation.isLoading ? <Spinner className="h-4 w-4" /> : null}
+          {localize('com_ui_datasource_test')}
         </Button>
-        <Button type="submit" disabled={saving}>
-          {saving ? <Spinner className="h-4 w-4" /> : localize('com_ui_save')}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" onClick={onBack} disabled={saving}>
+            {localize('com_ui_cancel')}
+          </Button>
+          <Button type="submit" disabled={saving}>
+            {saving ? <Spinner className="h-4 w-4" /> : localize('com_ui_save')}
+          </Button>
+        </div>
       </div>
     </form>
   );

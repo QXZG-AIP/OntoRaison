@@ -1,4 +1,5 @@
 import { DATASOURCE_DB_TYPES, type DatasourceDbType } from '@ontology/shared';
+import type { ConnectionFailureCode } from './connectionDiagnostics.js';
 
 export const DATASOURCE_TYPES = DATASOURCE_DB_TYPES;
 export type DatasourceType = DatasourceDbType;
@@ -71,6 +72,12 @@ export type TestConnectionResult = {
   ok: boolean;
   message: string;
   latencyMs?: number;
+  /** Stable reason for a failed test; the web layer localizes by this code. */
+  code?: ConnectionFailureCode;
+  /** Exactly one recovery action for a failed test. */
+  hint?: string;
+  /** Redacted driver output, for the "details" disclosure. */
+  detail?: string;
 };
 
 export type QueryRequest = {
@@ -101,6 +108,10 @@ export class DatasourceError extends Error {
     message: string,
     public readonly status: number,
     public readonly code: DatasourceErrorCode,
+    /** One recovery action for the person reading the message. */
+    public readonly hint?: string,
+    /** Stable connection reason, when the failure came from the database. */
+    public readonly failureCode?: ConnectionFailureCode,
   ) {
     super(message);
     this.name = 'DatasourceError';

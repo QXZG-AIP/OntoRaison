@@ -102,6 +102,7 @@ import type {
   ReuseSelectionSnapshot,
 } from './graphTypes';
 import { selectionForTarget } from './selection';
+import FirstVisitHint from './FirstVisitHint';
 import OntologyNameDialog from './NameDialog';
 import ClassDialog from './ClassDialog';
 import type { ClassDraft } from './ClassDialog';
@@ -4996,6 +4997,10 @@ export default function OntologyWorkspace({
           </div>
         )}
 
+        {showOntologyWorkspace && (
+          <FirstVisitHint ontologyId={selectedId} />
+        )}
+
         {showOntologyWorkspace && needsMigration && (
           <div className="flex shrink-0 items-start gap-2 border-b border-morandi-amber-400/40 bg-morandi-amber-50 px-3 py-2 text-xs text-morandi-amber-900 dark:bg-morandi-amber-700/40 dark:text-morandi-amber-200">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -5205,18 +5210,26 @@ export default function OntologyWorkspace({
                     <h2 className="text-base font-semibold text-text-primary">
                       {localize('com_ui_ontology_empty_title')}
                     </h2>
-                    <p className="max-w-sm text-sm leading-6 text-text-secondary">
-                      {localize('com_ui_ontology_empty_start_before')}
-                      <span className="mx-1 inline-flex items-center gap-1.5 rounded-md border border-border-light bg-surface-secondary px-2 py-0.5 align-middle font-mono text-xs text-text-primary">
-                        /aol
-                        <span className="rounded-sm bg-surface-hover px-1 py-0.5 text-[10px] leading-none text-text-secondary">
-                          {localize('com_ui_ontology_skill_label')}
-                        </span>
-                      </span>
-                      {localize('com_ui_ontology_empty_start_after')}
+                    <p className="max-w-md text-sm leading-6 text-text-secondary">
+                      {localize('com_ui_ontology_empty_body')}
                     </p>
                   </div>
                 </div>
+                <ol className="grid w-full max-w-2xl gap-3 sm:grid-cols-3">
+                  {(['1', '2', '3'] as const).map((step, index) => (
+                    <li
+                      key={step}
+                      className="flex flex-col gap-1 rounded-lg border border-border-light bg-surface-secondary/40 p-4 text-left"
+                    >
+                      <span className="text-sm font-medium text-text-primary">
+                        {localize(`com_ui_ontology_empty_step${index + 1}_title`)}
+                      </span>
+                      <span className="text-xs leading-5 text-text-secondary">
+                        {localize(`com_ui_ontology_empty_step${index + 1}_body`)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
                 <button
                   type="button"
                   disabled={importBusy || createMutation.isLoading}

@@ -53,15 +53,10 @@ describe('OntologyView', () => {
     const heading = await screen.findByRole('heading', { name: en.com_ui_ontology_empty_title });
     expect(heading).toBeVisible();
     const emptyState = within(emptyStateRoot(heading));
-    const description = emptyState.getByText((_, element) => {
-      if (element?.tagName !== 'P') return false;
-      const text = element.textContent ?? '';
-      return (
-        text.includes(en.com_ui_ontology_empty_start_before) &&
-        text.includes(en.com_ui_ontology_empty_start_after)
-      );
-    });
-    expect(description).toBeVisible();
+    expect(emptyState.getByText(en.com_ui_ontology_empty_body)).toBeVisible();
+    expect(emptyState.getByText(en.com_ui_ontology_empty_step1_title)).toBeVisible();
+    expect(emptyState.getByText(en.com_ui_ontology_empty_step2_title)).toBeVisible();
+    expect(emptyState.getByText(en.com_ui_ontology_empty_step3_title)).toBeVisible();
     expect(emptyState.getByRole('button', { name: en.com_ui_ontology_case_guide })).toBeVisible();
     expect(emptyState.getByRole('button', { name: en.com_ui_ontology_new_document })).toBeVisible();
     expect(emptyState.getByRole('button', { name: en.com_ui_ontology_import_file })).toBeVisible();
