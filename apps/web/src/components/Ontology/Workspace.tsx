@@ -85,6 +85,7 @@ import {
 } from './workspaceViewStore';
 import ImportDialog from './ImportDialog';
 import CaseGuideDialog from './CaseGuideDialog';
+import PlatformUpdateNotice from './PlatformUpdateNotice';
 import OntologyConfirm from './Confirm';
 import ImportErrorDialog, { type ImportFailure, type ImportFile } from './BindingImportErrorDialog';
 import { DELETE_CONFIRM_KEYS, type GraphSelection } from './Inspector';
@@ -4273,6 +4274,9 @@ export default function OntologyWorkspace({
         sidebarCollapsed ? 'flex-col items-center px-1.5 py-2' : 'flex-col gap-1.5 p-2',
       )}
     >
+      {import.meta.env.ONTORAISON_VERSION && (
+        <PlatformUpdateNotice currentVersion={import.meta.env.ONTORAISON_VERSION} collapsed={sidebarCollapsed} />
+      )}
       <div
         className={cn(
           sidebarCollapsed
