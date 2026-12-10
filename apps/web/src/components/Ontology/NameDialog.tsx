@@ -1,3 +1,4 @@
+import { usePendingForm } from './pendingForms';
 import { useEffect, useId, useState } from 'react';
 import { Button, OGDialog, OGDialogTemplate, Spinner } from '@librechat/client';
 import { useLocalize } from '~/hooks';
@@ -37,6 +38,8 @@ export default function OntologyNameDialog({
     }
     setValue(initialValue);
   }, [initialValue, open]);
+
+  usePendingForm(open && value !== initialValue);
 
   const trimmed = value.trim();
   const canSubmit = trimmed.length > 0 && !isLoading;

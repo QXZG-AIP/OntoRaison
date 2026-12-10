@@ -89,10 +89,10 @@ function renderEditor() {
       }}
       disabled={false}
       saving={false}
-      canSave
+
       dirty={false}
       onChange={vi.fn()}
-      onSave={vi.fn()}
+
       onCancel={vi.fn()}
     />,
   );

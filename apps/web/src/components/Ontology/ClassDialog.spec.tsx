@@ -59,7 +59,7 @@ describe('ClassDialog aliases', () => {
     // A draft still being typed is committed when the field loses focus.
     fireEvent.change(aliases, { target: { value: '员工' } });
     fireEvent.blur(aliases);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Employee', aliases: ['Staff', '员工'] }),
@@ -72,7 +72,7 @@ describe('ClassDialog aliases', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'ID' }), {
       target: { value: 'Employee' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ aliases: [] }));
   });
@@ -88,7 +88,7 @@ describe('ClassDialog cross-tab save', () => {
     fireEvent.click(screen.getByRole('button', { name: /products.*3/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /product_name/ }));
     fireEvent.click(screen.getByRole('tab', { name: 'Function' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
       name: 'Product',
@@ -118,7 +118,7 @@ describe('ClassDialog cross-tab save', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Basics' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Property' }));
     expect(screen.getByText('Import preview').closest('details')).not.toHaveAttribute('open');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ properties: [], binding: null }));
   });
 
@@ -140,7 +140,7 @@ describe('ClassDialog cross-tab save', () => {
     expect(table).toHaveTextContent('categories · 1');
     expect(screen.getByRole('button', { name: /categories.*1 fields selected/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Basics' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ properties: [], binding: null }));
   });
 
@@ -160,7 +160,7 @@ describe('ClassDialog cross-tab save', () => {
     fireEvent.change(search, { target: { value: '分类' } });
     expect(screen.queryByRole('option', { name: '订单 · Order' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('option', { name: '分类 · Category' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
       relationships: [expect.objectContaining({ name: 'hasCategory', to: 'Category' })],
     }));
@@ -180,7 +180,7 @@ describe('ClassDialog cross-tab save', () => {
       expect(checkbox).toBeChecked();
     }
     fireEvent.click(screen.getByRole('tab', { name: 'Basics' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
       binding: expect.objectContaining({
@@ -202,7 +202,7 @@ describe('ClassDialog cross-tab save', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Function' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
       properties: [expect.objectContaining({ name: 'remark' })],

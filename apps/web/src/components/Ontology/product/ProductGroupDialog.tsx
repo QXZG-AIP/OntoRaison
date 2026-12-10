@@ -1,3 +1,4 @@
+import { usePendingForm } from '../pendingForms';
 import { useEffect, useMemo, useState } from 'react';
 import { OGDialog, OGDialogTemplate } from '@librechat/client';
 import type { TOntologyProduct } from 'librechat-data-provider';
@@ -31,6 +32,8 @@ export default function ProductGroupDialog({
     setCode('');
     setName('');
   }, [open]);
+
+  usePendingForm(open && Boolean(code || name));
 
   const relationCount = useMemo(
     () => relationsAmong(source, entityNames).length,
