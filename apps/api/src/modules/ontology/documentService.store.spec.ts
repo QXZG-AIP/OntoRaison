@@ -232,7 +232,9 @@ function describeOntologyService(name: string, init: Initializer): void {
         content, expectedRevision: first.ontology.revision,
       })).rejects.toMatchObject({ status: 409 });
       const history = await listOntologyVersions(created.id);
-      expect(history.versions).toHaveLength(2);
+      expect(history.versions.map(({ versionNumber, yamlVersion }) => [versionNumber, yamlVersion]))
+        .toEqual([[2, '1.0.0'], [1, '1.0.0']]);
+      expect(history.versions[0]).not.toHaveProperty('content');
       expect(history.head).toMatchObject({ versionNumber: 2, source: 'manual', content: updatedContent });
       expect((await getOntologyVersion(created.id, 1))?.content).toBe(content);
     });
@@ -291,7 +293,7 @@ function describeOntologyService(name: string, init: Initializer): void {
       const manual = await saveOntologyWithBinding(created.id, {
         content: content.replace('1.0.0', '1.0.1'), binding: null, expectedRevision: result.ontology.revision,
       });
-      expect(manual.version.versionNumber).toBe(2);
+      expect(manual.version).toMatchObject({ versionNumber: 2, yamlVersion: '1.0.1' });
       expect((await getHeadOntologyVersion(created.id))?.versionNumber).toBe(2);
       expect((await getOntologyVersion(created.id, 1))?.changeDescription).toBe('Add order metrics');
     });

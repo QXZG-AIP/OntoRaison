@@ -258,6 +258,8 @@ export function toVersionMeta(doc: unknown): VersionMetaRecord | null {
   }
   return {
     versionNumber: Number(raw.versionNumber),
+    publishedVersion: optionalString(raw, 'publishedVersion'),
+    content: optionalString(raw, 'content'),
     changeDescription: optionalString(raw, 'changeDescription'),
     source: requireEnum<OntologyVersionSource>(
       raw.source ?? 'manual',

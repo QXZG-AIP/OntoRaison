@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import yaml from 'js-yaml';
 import type { OntologyProductGroup, OntologyVersionSource } from '@ontology/shared';
 import { StorageNotInitializedError, isUniqueViolation } from '../../storage/errors.js';
 import { getStore } from '../../storage/index.js';
@@ -6,6 +7,7 @@ import type { Storage, VersionMetaRecord, VersionRecord } from '../../storage/po
 
 export type OntologyVersionListItem = {
   versionNumber: number;
+  yamlVersion: string | null;
   changeDescription?: string;
   source: OntologyVersionSource;
   createdAt: string;
@@ -34,9 +36,23 @@ function requireStore(): Storage {
   }
 }
 
+function yamlVersion(doc: VersionMetaRecord): string | null {
+  if (doc.publishedVersion) return doc.publishedVersion;
+  if (doc.content) {
+    try {
+      const parsed = yaml.load(doc.content) as { version?: unknown } | null;
+      if (typeof parsed?.version === 'string') return parsed.version;
+    } catch {
+      // A malformed historical document should not hide the rest of the history.
+    }
+  }
+  return null;
+}
+
 function toListItem(doc: VersionMetaRecord): OntologyVersionListItem {
   return {
     versionNumber: doc.versionNumber,
+    yamlVersion: yamlVersion(doc),
     changeDescription: doc.changeDescription,
     source: doc.source,
     createdAt: (doc.createdAt ?? new Date()).toISOString(),

@@ -21,12 +21,13 @@ const COLUMNS: readonly ColumnSpec[] = [
   { field: 'createdAt', column: 'created_at', kind: 'date' },
 ];
 
-/** The version list is metadata only, so callers never load every body. */
-const META_FIELDS = ['versionNumber', 'source', 'createdAt', 'changeDescription'];
+const META_FIELDS = ['versionNumber', 'source', 'createdAt', 'changeDescription', 'publishedVersion', 'content'];
 const META_COLUMNS = COLUMNS.filter((spec) => META_FIELDS.includes(spec.field));
 
 const SELECT_FULL = COLUMNS.map((spec) => spec.column).join(', ');
-const SELECT_META = META_COLUMNS.map((spec) => spec.column).join(', ');
+const SELECT_META = META_COLUMNS.map(({ column }) => column === 'content'
+  ? 'CASE WHEN published_version IS NULL THEN content END AS content'
+  : column).join(', ');
 
 export function createVersionRepo(db: DatabaseSync): VersionRepo {
   return {

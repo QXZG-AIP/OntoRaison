@@ -60,6 +60,8 @@ flowchart TB
 
 ## 4. 写库与 revision
 
+智能体编辑、页面保存、导入及绑定各自在何时生成版本，见[本体从修改到生效（流程图）](./ontology-version-flow.md)。
+
 ```mermaid
 flowchart LR
   Edit["保存 / 外部客户端写回"] --> V["校验 YAML"]

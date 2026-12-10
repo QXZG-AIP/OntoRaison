@@ -88,6 +88,8 @@ export type TOntologyVersionSource = 'manual' | 'agent' | 'import';
 
 export interface TOntologyVersionListItem {
   changeDescription?: string;
+  /** Top-level version from the saved YAML. Null for an unreadable legacy document. */
+  yamlVersion: string | null;
   versionNumber: number;
   source: TOntologyVersionSource;
   createdAt: string;
