@@ -1078,8 +1078,9 @@ test('aol entry delegates model edits to aol-creator', () => {
   assert.match(creator, /### 2\.2 首次建档模式/);
   assert.match(creator, /首次建档模式例外/);
   assert.match(creator, /由 `aol` §1\.3 进入时/);
-  assert.match(creator, /#### 7\.7\.5 保存草稿与发布/);
-  assert.match(creator, /\/ontologies\/\$ID\/draft/);
+  assert.match(creator, /#### 7\.7\.5 保存新版本/);
+  assert.match(creator, /source: "agent", changeDescription: \$note/);
+  assert.doesNotMatch(creator, /\/ontologies\/\$ID\/draft/);
 });
 
 test('aol entry resolves its checkout once before starting', () => {

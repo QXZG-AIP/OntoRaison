@@ -476,8 +476,9 @@ classBindings:
     const publish = screen.getByRole('button', { name: en.com_ui_ontology_publish });
     await waitFor(() => expect(publish).toBeEnabled());
     fireEvent.click(publish);
+    fireEvent.click(await screen.findByRole('button', { name: en.com_ui_ontology_confirm_save }));
     await waitFor(() => expect(post).toHaveBeenCalled());
-    expect(String(post.mock.calls[0][0])).toContain('/publish');
+    expect(String(post.mock.calls[0][0])).toContain('/versions');
     expect(post.mock.calls.map((call) => String(call[0])).join(' ')).not.toContain('/validate');
   });
 

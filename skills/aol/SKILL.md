@@ -38,7 +38,7 @@ Windows 指针通常是 `D:\...`：PowerShell 直接使用；Git Bash 转成 `/d
 | --- | --- |
 | 启动平台 | 见 §0.2；只在健康检查失败时启动一次。尚未安装时，先说明安装会覆盖同名受管技能；仅经用户明确同意后才运行 `$ROOT/install.sh`（Windows 用 `$ROOT\install.bat`）。不要把问功能、打开页面或启动服务视为安装授权 |
 | 打开编辑器 | 见 §0.2；**带场景参数**，地址表见 §3 |
-| 平台 API 地址 | `$BASE` 按 `API_GATEWAY_BASE_URL` 拼 `/ontology-platform/api` → `http://127.0.0.1:<api 端口>/api` 解析；用户明确指定目标时以目标为准。去掉尾部 `/` |
+| 平台 API 地址 | 沿用用户指定或已确认的 `$BASE`。首次解析时在 `$ROOT` 运行 `node tools/aol-db/dist/bin.js api-base`，它依次使用 `ONTOLOGY_API_BASE_URL`、网关、工作区实际端口、缺省端口。把同一个地址传给子技能和 CLI（`--api-base-url "$BASE"`） |
 | 校验本体 / 绑定 | 编辑器「校验」在浏览器内走 `@ontology/aol-validator/browser`（绑定预检用 `validatePairContentBrowser`）。文件校验用 `node "$ROOT/tools/aol-validator/dist/bin.js" <file>`；全局已安装时可用 `aol-validate <file>`。不要用 `npx aol-validate`（npm 上没有这个包）。没有 `POST /ontologies/validate` 或 `POST /ontologies/:id/bindings/validate` |
 | 列出已登记数据源 | `GET "$BASE/datasources"`；交接给其他技能或 CLI 时沿用已确认的 `$BASE` |
 | 交付目录 | `$ROOT/ontologies/` |
@@ -148,7 +148,7 @@ Windows 指针通常是 `D:\...`：PowerShell 直接使用；Git Bash 转成 `/d
 - **本次分析条件**：用户只限定当前查询、报表或对照场景时，把条件用于本次分析并在结果里标明。例如「这次看双十一，先把退款单排掉」。条件兼容本体定义时按原定义计算；若用户要求本次改用与本体定义不同的算法，按可验证的即席口径单独计算并标注差异，不把结果称作本体定义的指标值。
 - **范围不清**：结合上一轮问的是「平时怎么算」还是「这张报表怎么筛」判断，避免只凭关键词。仍拿不准且会影响是否更新时，只问一句，例如「退款单是只在这次分析里排除，还是以后算成交额都要排除？」范围未确认前不写回。
 
-已有数据且用户需要重算时，复用原分析路径与取数证据。用最新已发布版本算正式口径；用已确认的新规则试算时，标清试算依据和当前发布状态。
+已有数据且用户需要重算时，复用原分析路径与取数证据。每次使用本体时，用本次开始时最新保存版本的正文和同版绑定算正式口径；用已确认的新规则试算时，标清试算依据和当前发布状态。
 
 ### 1.4 维护业务实体：先分清实例还是模型
 
@@ -181,7 +181,7 @@ Windows 指针通常是 `D:\...`：PowerShell 直接使用；Git Bash 转成 `/d
 | 分析后发现本体缺指标 / 实体 / 关系 | 先答完，再按 §1.3 引导补进本体 |
 | 基于已有本体分析后，用户回复更正或澄清口径 | §1.3.1 沿用上下文，判断是否需要更新定义 |
 | 改本体结构 / 属性 / 关系 / 指标 | §4 定位本体 → 加载 `aol-creator` §2.1 编辑模式 |
-| 只新增或修改数据绑定 | 移交 `aol-data-binding`，沿用本轮确认的平台和父本体；按该技能的绑定保存流程处理，不自动发布本体 |
+| 只新增或修改数据绑定 | 移交 `aol-data-binding`，沿用本轮确认的平台和父本体；按该技能的保存流程连同本体生成带说明的新版本 |
 | 添加、修改或删除数据源 | §6 数据源；删除由用户在界面操作 |
 | 只想看看某个本体 | §4 定位本体 → §3 打开 `?ontology=` |
 | 问它是什么、怎么用、有哪些功能 | §8 回答使用问题 |
@@ -234,7 +234,7 @@ BODY=${RESP%$'\n'*}
 
 ### 5.1 界面操作
 
-**用户在界面改**（拖图、改 YAML、点保存）：本技能只做两件事——把页面开到位（§3），并讲清「改动先存草稿，点发布才生成新版本」。
+**用户在界面改**（拖图、改 YAML、点保存）：本技能只做两件事——把页面开到位（§3），并讲清「点击保存后可填写版本说明，也可留空；确认保存后生成新版本」。
 
 ### 5.2 agent 代改
 
@@ -242,7 +242,7 @@ BODY=${RESP%$'\n'*}
 
 只改显示名、错别字等轻量修改也走同一入口；creator 会按 §2.1 第 2 步跳过建模检查。
 
-交接内容：`$ROOT`、已锁定的 `$BASE`、本体 `id` / `ontologyKey`、当前 `revision`、用户要改什么、本次是否发布（默认发布；用户本轮明确说「先不发布/不存」时不发布）、本次涉及的绑定，以及已打开的 `?ontology=` URL。告知 creator 直接使用 `$ROOT`、`node "$ROOT/tools/aol-validator/dist/bin.js"` 和 `$ROOT/skills/aol/scripts/aol-eq.mjs`，不要重新解析仓库根或搜索路径。编辑流程、草稿与发布选择、版本预检和回读都由 creator 执行。
+交接内容：`$ROOT`、已锁定的 `$BASE`、本体 `id` / `ontologyKey`、当前 `revision`、用户要改什么、本次实际改动的版本说明（由智能体根据差异填写；用户要求先不存时只展示改动）、本次涉及的绑定，以及已打开的 `?ontology=` URL。告知 creator 直接使用 `$ROOT`、`node "$ROOT/tools/aol-validator/dist/bin.js"` 和 `$ROOT/skills/aol/scripts/aol-eq.mjs`，不要重新解析仓库根或搜索路径。编辑流程、保存新版本、版本预检和回读都由 creator 执行。
 
 若读不到 `subskills/aol-creator/SKILL.md`，停下并说明缺少该文件；不要自行发明写回流程。
 
@@ -314,7 +314,7 @@ BODY=${RESP%$'\n'*}
 | --- | --- | --- |
 | 从零构建新本体、首次建档 | `subskills/aol-creator/SKILL.md` | §2.2 首次建档模式；编辑既有本体的唯一流程是 §2.1 编辑模式；平台写入 §7.7 |
 | 基于本体做多步分析、指标对比、标准分档、下钻归因 | `subskills/aol-analyzer/SKILL.md` | 推断模式见 `subskills/aol-analyzer/references/inference-mode.md`；文件模式见 `subskills/aol-analyzer/references/file-mode.md` |
-| 生成、审查、修复或保存数据绑定 | `subskills/aol-data-binding/SKILL.md` | 平台保存按 `subskills/aol-data-binding/references/binding-storage.md`，沿用本轮锁定的平台与对象，不自动发布 |
+| 生成、审查、修复或保存数据绑定 | `subskills/aol-data-binding/SKILL.md` | 平台保存按 `subskills/aol-data-binding/references/binding-storage.md`，沿用本轮锁定的平台与对象，保存绑定时生成带说明的新版本 |
 | 只查 AOL 语法、字段合法值、数据类型、约束、命名 | `subskills/agent-ontology-language/SKILL.md` | — |
 | 数据源只读探查、只读 SQL、获授权的写入 | `subskills/aol-db/SKILL.md` | 写入见其 §6 |
 | 按本体查实例、新增 / 修改 / 删除实例、分析后回写 | `subskills/aol-use/SKILL.md` | 写入流程见 `subskills/aol-use/references/database-writes.md` |

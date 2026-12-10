@@ -91,7 +91,7 @@ Prefer to do it yourself? Follow the instructions in [docs/DEVELOPMENT.md](docs/
 
 ### Try it: your first data analysis
 
-Ask a business question in an agent chat with the skills installed (for example, "which channel missed its target last month?"), or hand over your data. The entry skill asks where the data lives (a business system, Excel/CSV files, a data colleague, or no data yet). It computes a first pass, then lists the business definitions it guessed and asks you to confirm them. Once confirmed, it records those rules as a business logic map (ontology), publishes it, and opens the editor. It then walks you through creating, editing, and browsing pages with your own business scenario.
+Ask a business question in an agent chat with the skills installed (for example, "which channel missed its target last month?"), or hand over your data. The entry skill asks where the data lives (a business system, Excel/CSV files, a data colleague, or no data yet). It computes a first pass, then lists the business definitions it guessed and asks you to confirm them. Once confirmed, it records those rules as a business logic map (ontology), saves a version with a change description, and opens the editor. Subsequent queries use the latest saved version. It then walks you through creating, editing, and browsing pages with your own business scenario.
 
 No data yet? Say 【walk me through a case】 and choose 【E-commerce channel review】—the same flow runs on a practice dataset, so you can reproduce the "without an ontology / with an ontology" comparison in the case in your own chat.
 
@@ -102,7 +102,7 @@ For a hands-on session, start with the [case brief](examples/ecom-channel-review
 | Step | Demos and practice |
 | :--- | :--- |
 | **1. Install OntoRaison**<br>Send the [prompt above](#install) to your AI assistant, or [install manually](docs/DEVELOPMENT.md). | [<img src="Assets/demo-install.gif" alt="Installing OntoRaison and its agent skills using the README prompt" width="480" />](Assets/demo-install.gif) |
-| **2. Record the rules as a business logic map (ontology)**<br>Use `/aol` with your question and data location, check the first pass and confirm the business definitions, then save them as a business logic map (ontology). Not sure what an ontology is? [Read this section](#what-the-ontology-actually-solves). | [<img src="Assets/demo-ontology.gif" alt="Watch how to validate and publish a production-line ontology" width="480" />](Assets/demo-ontology.gif) |
+| **2. Record the rules as a business logic map (ontology)**<br>Use `/aol` with your question and data location, check the first pass and confirm the business definitions, then save them as a business logic map (ontology). Not sure what an ontology is? [Read this section](#what-the-ontology-actually-solves). | [<img src="Assets/demo-ontology.gif" alt="Watch how to validate and save a production-line ontology" width="480" />](Assets/demo-ontology.gif) |
 | **3. Connect a data source**<br>With a database, save the connection in **Data sources** and select **Test connection**. With only Excel/CSV files, hand the file to the agent directly. No database yet? [The case guide](#try-it-your-first-data-analysis) sets up a read-only practice library for you. | [<img src="Assets/demo-datasource.gif" alt="Watch how to add and test the demo data connection" width="480" />](Assets/demo-datasource.gif) |
 | **4. Analyze your data**<br>Ask `/aol` a business question. It analyzes by the business definitions recorded in your business logic map (ontology). | [**Try the e-commerce case →**](#try-it-your-first-data-analysis) |
 
@@ -122,7 +122,7 @@ Writing that table straight into the prompt does fix this one answer, but it can
 
 - **It only lasts for this one run.** A prompt is just an ad-hoc agreement for this conversation: change the model, change who asks, or start a fresh run tomorrow, and you have to restate it all. The answer isn't reproducible.
 - **It can't land on the right columns.** With definitions in prose, nothing ensures the agent maps them to the right table, column, timestamp, and filters. The ontology makes definitions **executable**—class→table, property→column, relationship→foreign key, metric→computation and dimensions, standard→banding rules—so which column a definition lands on is definite.
-- **It can't be validated or versioned.** A wrong prompt goes unnoticed; an ontology can be checked with `aol-validate`, published as a version, and reviewed, with every change visible.
+- **It can't be validated or versioned.** A wrong prompt goes unnoticed; an ontology can be checked with `aol-validate`, saved as a version, and reviewed, with every change visible.
 - **It can't be kept or reused.** A prompt is tied to one person's one conversation; an ontology is a team asset—in this case, all seven scenario questions share one ontology, new questions need no restating, and a new hire can read the whole business from it.
 
 That's the point of the whole OntoRaison workflow: definitions aren't a one-off prompt—they're a business asset to be pinned down, validated, and reused.

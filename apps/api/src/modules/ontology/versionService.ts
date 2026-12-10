@@ -6,6 +6,7 @@ import type { Storage, VersionMetaRecord, VersionRecord } from '../../storage/po
 
 export type OntologyVersionListItem = {
   versionNumber: number;
+  changeDescription?: string;
   source: OntologyVersionSource;
   createdAt: string;
 };
@@ -36,6 +37,7 @@ function requireStore(): Storage {
 function toListItem(doc: VersionMetaRecord): OntologyVersionListItem {
   return {
     versionNumber: doc.versionNumber,
+    changeDescription: doc.changeDescription,
     source: doc.source,
     createdAt: (doc.createdAt ?? new Date()).toISOString(),
   };
@@ -77,6 +79,12 @@ export async function getOntologyVersion(
   return found ? toDetail(found) : null;
 }
 
+export async function allocateVersionNumber(ontologyId: string): Promise<number> {
+  const store = requireStore();
+  const floor = await store.versions.maxVersionNumber(ontologyId);
+  return store.sequence.allocate(ontologyId, floor);
+}
+
 export async function recordOntologyVersion(input: {
   ontologyId: string;
   content: string;
@@ -85,18 +93,20 @@ export async function recordOntologyVersion(input: {
   actorId?: string;
   bindingSnapshot?: OntologyVersionDetail['bindingSnapshot'];
   publishedVersion?: string;
+  changeDescription?: string;
+  reservedVersionNumber?: number;
 }): Promise<OntologyVersionDetail> {
   const store = requireStore();
   const maxAttempts = 3;
   for (let attempt = 1; ; attempt += 1) {
-    const floor = await store.versions.maxVersionNumber(input.ontologyId);
-    const versionNumber = await store.sequence.allocate(input.ontologyId, floor);
+    const versionNumber = input.reservedVersionNumber ?? await allocateVersionNumber(input.ontologyId);
     try {
       const created = await store.versions.append({
         id: `ov_${randomBytes(8).toString('hex')}`,
         ontologyId: input.ontologyId,
         versionNumber,
         publishedVersion: input.publishedVersion,
+        changeDescription: input.changeDescription,
         content: input.content,
         products: input.products,
         source: input.source ?? 'manual',
@@ -106,7 +116,7 @@ export async function recordOntologyVersion(input: {
       return toDetail(created);
     } catch (error) {
       // (ontologyId, versionNumber) stays unique as a backstop if the counter ever lags.
-      if (!isUniqueViolation(error) || attempt >= maxAttempts) {
+      if (input.reservedVersionNumber != null || !isUniqueViolation(error) || attempt >= maxAttempts) {
         throw error;
       }
     }

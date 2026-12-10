@@ -25,7 +25,7 @@ export type OntologyRecord = {
   content: string;
   contentBytes: number;
   revision: number;
-  /** Version number agents should use. Null until the ontology is applied. */
+  /** Version pinned for instantiation. Agents read the latest saved snapshot. */
   appliedVersionNumber: number | null;
   stats: OntologyStats;
   source: OntologySource;
@@ -64,6 +64,7 @@ export type VersionRecord = {
   versionNumber: number;
   /** `ontology.version` at publish time; only publish writes it. */
   publishedVersion?: string;
+  changeDescription?: string;
   content: string;
   products: OntologyProductGroup[];
   source: OntologyVersionSource;
@@ -72,7 +73,7 @@ export type VersionRecord = {
   createdAt: Date;
 };
 
-export type VersionMetaRecord = Pick<VersionRecord, 'versionNumber' | 'source' | 'createdAt'>;
+export type VersionMetaRecord = Pick<VersionRecord, 'versionNumber' | 'source' | 'createdAt' | 'changeDescription'>;
 
 export type VersionInsert = Omit<VersionRecord, 'createdAt'> &
   Partial<Pick<VersionRecord, 'createdAt'>>;

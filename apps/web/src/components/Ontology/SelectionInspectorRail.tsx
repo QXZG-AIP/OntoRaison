@@ -16,7 +16,7 @@ type SelectionInspectorRailProps = {
   source: string;
   onChange: (source: string, nextTarget?: OntologyEntityTarget | null, binding?: string) => void;
   /** Persist an inspector edit; resolves false when the save did not go through. */
-  onPersistChange?: (source: string) => Promise<boolean>;
+  onPersistChange?: (source: string) => Promise<boolean | string | null>;
   /** Signals a just-created entity; the caller skips its next autosave debounce. */
   onDeferAutoSave?: () => void;
   onSelectTarget: (target: OntologyEntityTarget) => void;

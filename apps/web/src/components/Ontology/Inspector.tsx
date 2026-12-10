@@ -133,7 +133,7 @@ interface InspectorProps {
    * Persist the applied source before the save is reported as successful. When
    * omitted the edit only lands in the local draft and succeeds immediately.
    */
-  onPersistChange?: (source: string) => Promise<boolean>;
+  onPersistChange?: (source: string) => Promise<boolean | string | null>;
   /**
    * Called before a newly created child lands in the draft, so the caller can
    * skip the autosave debounce that creation would otherwise trigger.
@@ -1150,11 +1150,12 @@ export default function OntologyInspector({
     try {
       // Persist the exact canonical form the save gate stores, so the draft and the
       // persisted content cannot drift (the edit path gets this for free).
-      const canonicalSource = formatOntologyYaml(nextSource);
+      let canonicalSource = formatOntologyYaml(nextSource);
       // Persist before touching the draft: a schema-invalid entry is rejected by
       // the save gate, so surface the same issues inline and keep the form open.
       if (onPersistChange) {
         const persisted = await onPersistChange(canonicalSource);
+        if (persisted === null) return;
         if (!persisted) {
           const gate = evaluateOntologyGate(canonicalSource);
           setError(
@@ -1166,6 +1167,7 @@ export default function OntologyInspector({
           );
           return;
         }
+        if (typeof persisted === 'string') canonicalSource = persisted;
       }
       onDeferAutoSave?.();
       creatingTargetRef.current = null;

@@ -205,12 +205,13 @@ describe('loadRepoEnv', () => {
     }
   });
 
-  it('keeps an explicit gateway target instead of the local dev port', async () => {
+  it('keeps an explicit gateway target over repo settings and the local dev port', async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'aol-db-ports-gw-'));
     cleanup = () => rm(root, { recursive: true, force: true });
     await mkdir(path.join(root, 'apps'));
     await writeFile(path.join(root, 'package.json'), '{"name":"fixture"}');
     await writeFile(path.join(root, LOCAL_PORTS_FILE), '{"api":3089,"web":3092}\n');
+    await writeFile(path.join(root, '.env'), 'ONTOLOGY_API_BASE_URL=http://other/api\nAPI_GATEWAY_BASE_URL=http://other-gw\n');
     const nested = path.join(root, 'tools', 'aol-db');
     await mkdir(nested, { recursive: true });
 
@@ -220,6 +221,7 @@ describe('loadRepoEnv', () => {
       process.env.API_GATEWAY_BASE_URL = 'http://gw:8080';
       loadRepoEnv(nested);
       expect(process.env[KEY]).toBeUndefined();
+      expect(resolveConfig().baseUrl).toBe('http://gw:8080/ontology-platform/api');
     } finally {
       delete process.env.API_GATEWAY_BASE_URL;
       if (previous === undefined) delete process.env[KEY];

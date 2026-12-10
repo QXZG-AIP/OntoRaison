@@ -43,6 +43,8 @@ describe('validate HTTP routes', () => {
     expect(routes).not.toContain('POST /ontologies/validate');
     expect(routes).not.toContain('POST /ontologies/:id/bindings/validate');
     expect(routes).toContain('POST /ontologies');
+    expect(routes).toContain('POST /ontologies/:id/versions');
+    expect(routes).toContain('GET /ontologies/:id/versions/latest');
     expect(routes).toContain('POST /ontologies/:id/publish');
     expect(routes).toContain('PUT /ontologies/:id/draft');
     expect(routes).toContain('POST /ontologies/:id/bindings');

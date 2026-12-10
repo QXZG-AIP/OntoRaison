@@ -13,7 +13,7 @@ import {
   updateOntologyDocument,
   upsertOntologyFromMigration,
 } from './documentService.js';
-import { getHeadOntologyVersion } from './versionService.js';
+import { getHeadOntologyVersion, getOntologyVersion, listOntologyVersions } from './versionService.js';
 import { createEmptyOntologyYaml } from './validate.js';
 
 /**
@@ -218,12 +218,30 @@ function describeOntologyService(name: string, init: Initializer): void {
       expect(applied.revision).toBe(2);
     });
 
+    it('records every successful legacy update, including a same-semver edit with recordVersion false', async () => {
+      const created = await createOntologyDocument({ content });
+      const first = await saveOntologyWithBinding(created.id, {
+        expectedRevision: 1, binding: null, content, source: 'agent',
+      });
+      const updatedContent = content + '# edited through PUT\n';
+      const updated = await updateOntologyDocument(created.id, {
+        expectedRevision: first.ontology.revision, content: updatedContent, recordVersion: false,
+      });
+      expect(updated.revision).toBe(3);
+      await expect(updateOntologyDocument(created.id, {
+        content, expectedRevision: first.ontology.revision,
+      })).rejects.toMatchObject({ status: 409 });
+      const history = await listOntologyVersions(created.id);
+      expect(history.versions).toHaveLength(2);
+      expect(history.head).toMatchObject({ versionNumber: 2, source: 'manual', content: updatedContent });
+      expect((await getOntologyVersion(created.id, 1))?.content).toBe(content);
+    });
+
     it('publishing without a binding records a version with no snapshot', async () => {
       const created = await createOntologyDocument({ content });
       const result = await saveOntologyWithBinding(
         created.id,
         { content, expectedRevision: created.revision, binding: null },
-        true,
       );
 
       expect(result.binding).toBeNull();
@@ -249,23 +267,33 @@ function describeOntologyService(name: string, init: Initializer): void {
       await expect(saveOntologyWithBinding(
         created.id,
         { content, expectedRevision: created.revision, binding: { content: bindingContent } },
-        true,
       )).rejects.toMatchObject({ status: 400, code: 'INVALID_CONTENT' });
 
       expect(await getHeadOntologyVersion(created.id)).toBeNull();
     });
 
-    it('saving a draft never records a version', async () => {
+    it.each([undefined, null, '', '   '])('saves an agent version with no description (%j)', async (changeDescription) => {
       const created = await createOntologyDocument({ content });
-      const result = await saveOntologyWithBinding(
-        created.id,
-        { content, expectedRevision: created.revision, binding: null },
-        false,
-      );
+      const { version } = await saveOntologyWithBinding(created.id, {
+        content, binding: null, expectedRevision: created.revision, source: 'agent', changeDescription,
+      });
+      expect(version.changeDescription).toBeUndefined();
+      expect(await getHeadOntologyVersion(created.id)).toMatchObject({ versionNumber: 1, source: 'agent' });
+    });
 
-      expect(result.version).toBeUndefined();
-      expect(result.binding).toBeNull();
-      expect(await getHeadOntologyVersion(created.id)).toBeNull();
+    it('returns the supplied version description in history after a later save', async () => {
+      const created = await createOntologyDocument({ content });
+      const input = { content, binding: null, expectedRevision: created.revision, source: 'agent' as const };
+      const result = await saveOntologyWithBinding(created.id, { ...input, changeDescription: '  Add order metrics  ' });
+      expect(result.version.changeDescription).toBe('Add order metrics');
+      expect((await listOntologyVersions(created.id)).versions[0].changeDescription).toBe('Add order metrics');
+
+      const manual = await saveOntologyWithBinding(created.id, {
+        content: content.replace('1.0.0', '1.0.1'), binding: null, expectedRevision: result.ontology.revision,
+      });
+      expect(manual.version.versionNumber).toBe(2);
+      expect((await getHeadOntologyVersion(created.id))?.versionNumber).toBe(2);
+      expect((await getOntologyVersion(created.id, 1))?.changeDescription).toBe('Add order metrics');
     });
 
     it('keeps an explicit author and clears a description', async () => {

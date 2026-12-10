@@ -20,6 +20,7 @@ const ontologyVersionSchema: Schema<IOntologyVersion> = new Schema<IOntologyVers
     id: { type: String, required: true, unique: true, index: true },
     ontologyId: { type: String, required: true, index: true },
     versionNumber: { type: Number, required: true, min: 1 },
+    changeDescription: { type: String, immutable: true },
     publishedVersion: { type: String, immutable: true },
     content: { type: String, required: true },
     products: { type: [versionProductSchema], default: [] },

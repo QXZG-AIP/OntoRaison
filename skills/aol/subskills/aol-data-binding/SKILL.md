@@ -213,7 +213,7 @@ relationshipBindings:
 - 文件名 = `<ontology>.<env>.aol.binding.yaml`，与本体同目录
 - 数据源名用业务域名（如 `erp`、`hr`），不要带点
 
-**服务端保存与已有绑定修改**：按 `references/binding-storage.md` 读取父本体及 binding 全文，确认修改并校验后，使用 binding 自身的 revision 保存和读回核对。此流程也适用于独立发起的 binding 任务，不要求重走本体创建；不因生成或校验通过自动发布、实例化。
+**服务端保存与已有绑定修改**：按 `references/binding-storage.md` 读取父本体及 binding 全文，确认修改并校验后，使用本体及 binding 各自的 revision 保存带说明的新版本并读回核对。此流程也适用于独立发起的 binding 任务，不要求重走本体创建；不因生成或校验通过自动发布、实例化。
 
 ---
 
