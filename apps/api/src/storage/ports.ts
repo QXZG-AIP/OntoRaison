@@ -73,7 +73,10 @@ export type VersionRecord = {
   createdAt: Date;
 };
 
-export type VersionMetaRecord = Pick<VersionRecord, 'versionNumber' | 'source' | 'createdAt' | 'changeDescription'>;
+export type VersionMetaRecord = Pick<VersionRecord, 'versionNumber' | 'source' | 'createdAt' | 'changeDescription' | 'publishedVersion'> & {
+  /** Only needed for snapshots that did not record the YAML version separately. */
+  content?: string;
+};
 
 export type VersionInsert = Omit<VersionRecord, 'createdAt'> &
   Partial<Pick<VersionRecord, 'createdAt'>>;

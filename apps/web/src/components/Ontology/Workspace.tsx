@@ -543,7 +543,7 @@ export default function OntologyWorkspace({
   const seenHeadVersionRef = useRef<number | null>(null);
   /** A remote apply is waiting for the refreshed version list to show a new version. */
   const remoteVersionPendingRef = useRef(false);
-  /** Newest version seen on the server, including a conflict remote snapshot. */
+  /** Version to advance past after keeping local edits in a save conflict. */
   const remoteVersionFloorRef = useRef<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -616,10 +616,10 @@ export default function OntologyWorkspace({
   const [bindingPromptId, setBindingPromptId] = useState<string | null>(null);
 
   const model = useMemo(() => parseOntology(draft), [draft]);
-  const bindingsQuery = useGetOntologyBindingsQuery(
-    selectedId,
-    (historyVersion == null ? model.metadata.version : parseOntology(workingDraftRef.current).metadata.version) || '',
-  );
+  const workingContent = historyVersion == null ? draft : workingDraftRef.current;
+  const workingProducts = historyVersion == null ? products : workingProductsRef.current;
+  const workingYamlVersion = historyVersion == null ? model.metadata.version : parseOntology(workingDraftRef.current).metadata.version;
+  const bindingsQuery = useGetOntologyBindingsQuery(selectedId, workingYamlVersion || '');
   const bindingDirty = bindingEditor != null && bindingEditor.draft !== bindingEditor.saved;
   const bindingParseError = bindingEditor ? parseBinding(bindingEditor.draft).error : null;
   // Coalesce rapid edits. The deferred draft carries the ontology it belongs to,
@@ -649,14 +649,9 @@ export default function OntologyWorkspace({
   );
   const dirty = editable && historyVersion == null && (draft !== savedContent || productsDirty);
   const versionHead = versionsQuery.data?.head ?? null;
-  const versionDirty =
-    editable &&
-    historyVersion == null &&
-    !yamlError &&
-    (versionHead == null
-      ? draft.trim().length > 0
-      : draft !== versionHead.content ||
-        !productsEqual(products, versionHead.products));
+  const versionDirty = versionHead == null
+    ? workingContent.trim().length > 0
+    : workingContent !== versionHead.content || !productsEqual(workingProducts, versionHead.products);
   savedRevisionRef.current = savedRevision;
   savedContentRef.current = savedContent;
   savedProductsRef.current = savedProducts;
@@ -687,7 +682,7 @@ export default function OntologyWorkspace({
     loadedVersionRef.current = `${ontology.id}:${ontology.revision}`;
     const loadedVersion = parseOntology(ontology.content).metadata.version;
     committedYamlVersionRef.current = loadedVersion;
-    remoteVersionFloorRef.current = loadedVersion;
+    remoteVersionFloorRef.current = null;
     const nextProducts = Array.isArray(ontology.products) ? ontology.products : [];
     draftRef.current = ontology.content;
     productsRef.current = nextProducts;
@@ -923,6 +918,7 @@ export default function OntologyWorkspace({
           : null;
 
       setDraft(cached.content);
+      committedYamlVersionRef.current = parseOntology(cached.savedContent).metadata.version;
       setContentOntologyId(selectedId);
       setSavedContent(cached.savedContent);
       setSavedRevision(cached.savedRevision);
@@ -1006,7 +1002,7 @@ export default function OntologyWorkspace({
    * is never reported as an agent's.
    */
   useEffect(() => {
-    const headVersion = versionsQuery.data?.head?.versionNumber ?? null;
+    const headVersion = versionHead?.versionNumber ?? null;
     const previous = seenHeadVersionRef.current;
     seenHeadVersionRef.current = headVersion;
     if (headVersion == null || !remoteVersionPendingRef.current) {
@@ -1016,10 +1012,12 @@ export default function OntologyWorkspace({
       remoteVersionPendingRef.current = false;
       showToast({
         status: 'success',
-        message: localize('com_ui_ontology_remote_published', { version: headVersion }),
+        message: localize('com_ui_ontology_remote_published', {
+          version: versionHead?.yamlVersion || localize('com_ui_ontology_version_unspecified'),
+        }),
       });
     }
-  }, [localize, showToast, versionsQuery.data?.head?.versionNumber]);
+  }, [localize, showToast, versionHead]);
 
   useEffect(() => {
     if (historyVersion != null || !selectedId || detailQuery.data?.ontology.id !== selectedId || draft.length === 0) {
@@ -1336,10 +1334,6 @@ export default function OntologyWorkspace({
   const activeBindingModel = useMemo(
     () => activeBindingContent.trim() ? parseBinding(activeBindingContent) : null,
     [activeBindingContent],
-  );
-  const pendingBindingCleanup = useMemo(
-    () => activeBindingModel ? orphanedOntologyBindings(activeBindingModel, model) : null,
-    [activeBindingModel, model],
   );
 
   const changeDraft = useCallback((nextSource: string, removeBindings = false, nextBinding?: string) => {
@@ -2050,6 +2044,8 @@ export default function OntologyWorkspace({
     : null;
   const snapshotContent = versionHead?.bindingSnapshot?.content;
   const bindingChangedSincePublish = useMemo(() => {
+    if (bindingDirty) return activeBindingContent !== (snapshotContent ?? '');
+    if (publishBindingContent === snapshotContent) return false;
     if (!publishBindingContent || !snapshotContent) {
       return Boolean(publishBindingContent || snapshotContent);
     }
@@ -2061,12 +2057,12 @@ export default function OntologyWorkspace({
     } catch {
       return true;
     }
-  }, [publishBindingContent, snapshotContent]);
+  }, [activeBindingContent, bindingDirty, publishBindingContent, snapshotContent]);
   const comparedToHead = versionsQuery.data != null && bindingsQuery.data != null;
-  const hasUnsavedChanges = contentReady && historyVersion == null && (
-    dirty || bindingDirty || hasPendingForm ||
-    (comparedToHead && (versionDirty || bindingChangedSincePublish || pendingBindingCleanup != null))
+  const workingCopyHasChanges = contentReady && (
+    hasPendingForm || (comparedToHead ? versionDirty || bindingChangedSincePublish : dirty || bindingDirty)
   );
+  const hasUnsavedChanges = historyVersion == null && workingCopyHasChanges;
   const canSavePair =
     contentReady && historyVersion == null && comparedToHead && !bindingParseError && !yamlError &&
     !updateMutation.isLoading && !publishMutation.isLoading &&
@@ -2157,10 +2153,12 @@ export default function OntologyWorkspace({
       const publishedVersion = versionHead
         ? parseOntology(versionHead.content).metadata.version
         : '';
-      const nextVersion = nextPublishVersion(currentVersion, committedVersion, [
-        publishedVersion,
-        remoteVersionFloorRef.current,
-        activeBindingModel?.metadata.boundOntologyVersion,
+      const savedLabels = (versionsQuery.data?.versions ?? []).map((item) => item.yamlVersion);
+      const explicitNewVersion = currentVersion !== committedVersion &&
+        currentVersion !== publishedVersion && !savedLabels.includes(currentVersion);
+      const useEnteredVersion = !remoteVersionFloorRef.current && (!versionHead || explicitNewVersion);
+      const nextVersion = useEnteredVersion ? currentVersion : nextPublishVersion(currentVersion, committedVersion, [
+        ...savedLabels, publishedVersion, remoteVersionFloorRef.current, activeBindingModel?.metadata.boundOntologyVersion,
       ]);
       const content = nextVersion !== currentVersion
         ? setOntologyVersion(sourceToSave, nextVersion)
@@ -2208,7 +2206,7 @@ export default function OntologyWorkspace({
       if (result.version) {
         const savedVersion = parseOntology(result.ontology.content).metadata.version;
         committedYamlVersionRef.current = savedVersion;
-        remoteVersionFloorRef.current = savedVersion;
+        remoteVersionFloorRef.current = null;
         remoteVersionPendingRef.current = false;
       }
       if (draftRef.current === sourceToSave) {
@@ -2223,7 +2221,7 @@ export default function OntologyWorkspace({
       showToast({
         status: 'success',
         message: result.version
-          ? localize('com_ui_ontology_version_saved', { version: result.version.versionNumber })
+          ? localize('com_ui_ontology_version_saved', { version: result.version.yamlVersion || finalVersion })
           : localize('com_ui_ontology_saved'),
       });
       return true;
@@ -2278,6 +2276,7 @@ export default function OntologyWorkspace({
     askForDescription,
     clearDescription,
     versionHead,
+    versionsQuery.data?.versions,
     currentDraftSnapshot,
     draft,
     localize,
@@ -2659,7 +2658,7 @@ export default function OntologyWorkspace({
       setBindingPromptId(ontologyId);
       return;
     }
-    if (versionDirty || bindingDirty || bindingChangedSincePublish) {
+    if (versionDirty || bindingChangedSincePublish) {
       showToast({ status: 'error', message: localize('com_ui_ontology_apply_save_first') });
       return;
     }
@@ -2678,7 +2677,7 @@ export default function OntologyWorkspace({
           showToast({
             status: 'success',
             message: localize('com_ui_ontology_apply_ok', {
-              version: applied.ontology.appliedVersionNumber ?? '',
+              version: applied.ontology.version,
             }),
           });
           void startInstantiate(applied.ontology.id).then((outcome) => {
@@ -2699,7 +2698,6 @@ export default function OntologyWorkspace({
   }, [
     applyMutation,
     bindingChangedSincePublish,
-    bindingDirty,
     versionDirty,
     versionHead,
     draft,
@@ -4073,12 +4071,10 @@ export default function OntologyWorkspace({
     };
   }, [addPanelOpen]);
 
-  const currentVersionLabel =
-    !versionHead || hasUnsavedChanges
-      ? localize('com_ui_ontology_version_current')
-      : localize('com_ui_ontology_version_current_saved', {
-          version: versionHead.versionNumber,
-        });
+  const currentVersionLabel = contentReady && versionHead?.yamlVersion && !workingCopyHasChanges
+    ? localize('com_ui_ontology_version_current_saved', { version: versionHead.yamlVersion })
+    : localize('com_ui_ontology_version_current');
+  const selectedVersionLabel = model.metadata.version || localize('com_ui_ontology_version_unspecified');
   // View layers are filtered slices of the same master model, so the selection
   // inspector is available wherever the editable canvas is.
   const inspectorOpen = Boolean(
@@ -4710,6 +4706,7 @@ export default function OntologyWorkspace({
                 versions={versionsQuery.data?.versions ?? []}
                 activeVersion={versionHead?.versionNumber ?? null}
                 currentLabel={currentVersionLabel}
+                selectedLabel={selectedVersionLabel}
                 selectedVersion={historyVersion}
                 disabled={!selectedId}
                 onOpen={() => void versionsQuery.refetch()}
@@ -4961,7 +4958,7 @@ export default function OntologyWorkspace({
         >
           {showOntologyWorkspace && viewingHistory ? (
             <div className="absolute inset-x-0 top-0 z-10 flex min-h-10 items-center justify-between gap-2 border-b border-border-light bg-surface-secondary px-3 text-sm text-text-secondary">
-              <span>{localize('com_ui_ontology_version_viewing', { version: historyVersion })}</span>
+              <span>{localize('com_ui_ontology_version_viewing', { version: selectedVersionLabel })}</span>
               <div className="flex shrink-0 gap-2">
                 <button
                   type="button"

@@ -32,10 +32,11 @@ function VersionNote({ text }: { text: string }) {
   );
 }
 
-export default function VersionHistory({ versions, activeVersion, currentLabel, selectedVersion, disabled, onOpen, onSelect }: {
+export default function VersionHistory({ versions, activeVersion, currentLabel, selectedLabel, selectedVersion, disabled, onOpen, onSelect }: {
   versions: TOntologyVersionListItem[];
   activeVersion: number | null;
   currentLabel: string;
+  selectedLabel: string;
   selectedVersion: number | null;
   disabled: boolean;
   onOpen: () => void;
@@ -58,7 +59,7 @@ export default function VersionHistory({ versions, activeVersion, currentLabel, 
     }}>
       <Popover.Trigger disabled={disabled} aria-label={localize('com_ui_ontology_version_history')} aria-describedby={labelId}
         className="flex h-10 w-32 shrink-0 items-center justify-between gap-2 rounded-lg border border-border-light bg-surface-primary px-3 text-sm text-text-primary focus-visible:outline-primary disabled:opacity-50 lg:w-44">
-        <span id={labelId} className="truncate">{selectedVersion == null ? currentLabel : `r${selectedVersion}`}</span>
+        <span id={labelId} className="truncate">{selectedVersion == null ? currentLabel : selectedLabel}</span>
         <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
       </Popover.Trigger>
       <Popover.Portal container={container}>
@@ -77,7 +78,7 @@ export default function VersionHistory({ versions, activeVersion, currentLabel, 
                   <li key={version.versionNumber} className="border-t border-border-light">
                     <button type="button" className={rowClass} onClick={() => select(String(version.versionNumber))}
                       aria-current={version.versionNumber === selectedVersion || undefined}>
-                      <span className="font-semibold">r{version.versionNumber}</span>
+                      <span className="break-all font-semibold">{version.yamlVersion || localize('com_ui_ontology_version_unspecified')}</span>
                       {version.versionNumber === activeVersion && (
                         <span className="shrink-0 rounded-full bg-morandi-sage-100 px-2 py-0.5 text-xs font-medium text-morandi-sage-700 dark:bg-morandi-sage-700 dark:text-morandi-sage-50">
                           {localize('com_ui_ontology_version_active')}

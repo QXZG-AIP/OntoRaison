@@ -185,6 +185,7 @@ function mockApi(options?: {
   ontologyContent?: string;
   detailRevision?: () => number;
   headContent?: () => string;
+  headBinding?: string;
   products?: TestProduct[];
   versions?: Array<{
     versionNumber: number;
@@ -223,11 +224,15 @@ function mockApi(options?: {
       return { data: { bindings: bindingList } };
     }
     if (path === `/ontologies/${id}/versions`) {
-      const versions = [...(options?.versions ?? [])];
+      const versions = (options?.versions ?? []).map((item) => ({
+        ...item, yamlVersion: parseOntology(item.content ?? content).metadata.version,
+      }));
       const latest = versions[0];
       return { data: { versions, head: latest || options?.headContent ? {
         content: options?.headContent?.() ?? latest?.content ?? content,
-        products, versionNumber: latest?.versionNumber ?? 1, bindingSnapshot: null,
+        yamlVersion: parseOntology(options?.headContent?.() ?? latest?.content ?? content).metadata.version,
+        products, versionNumber: latest?.versionNumber ?? 1,
+        bindingSnapshot: options?.headBinding ? { bindingKey: 'test.binding', content: options.headBinding } : null,
       } : null } };
     }
     const versionMatch = path.match(new RegExp(`^/ontologies/${id}/versions/(\\d+)$`));
@@ -239,6 +244,7 @@ function mockApi(options?: {
           data: {
             version: {
               versionNumber: item.versionNumber,
+              yamlVersion: parseOntology(item.content ?? content).metadata.version,
               source: item.source,
               createdAt: item.createdAt,
               content: item.content ?? content,
@@ -266,6 +272,68 @@ afterEach(() => {
 });
 
 describe('Workspace draft persistence', () => {
+  it('keeps an unchanged saved version clean even when its binding contains an obsolete mapping', async () => {
+    const binding = 'binding: test.binding\nboundOntology: test\nboundOntologyVersion: 1.0.0\nclassBindings: { Removed: { source: db.tables.removed } }\n';
+    mockApi({ headContent: () => content, headBinding: binding, binding: { id: 'b1', revision: 1, content: binding } });
+    renderWorkspace();
+    const versionLabel = await screen.findByRole('button', { name: en.com_ui_ontology_version_history });
+    await waitFor(() => expect(versionLabel).toHaveTextContent('Current · 1.0.0'));
+    expect(screen.getByRole('button', { name: en.com_ui_save })).toBeDisabled();
+    expect(screen.queryByText(en.com_ui_ontology_unsaved)).not.toBeInTheDocument();
+  });
+
+  it('clears the pending state when the editor matches the active snapshot again', async () => {
+    const baseline = content + '# imported separately\n';
+    mockApi({ ontologyContent: baseline, headContent: () => content });
+    renderWorkspace();
+    await screen.findByRole('button', { name: 'mock-graph-edit' });
+    const trigger = screen.getByRole('button', { name: en.com_ui_ontology_version_history });
+    const save = screen.getByRole('button', { name: en.com_ui_save });
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(trigger).toHaveTextContent(en.com_ui_ontology_version_current);
+    fireEvent.click(screen.getByRole('button', { name: en.com_ui_collapse }));
+    fireEvent.click(screen.getByRole('tab', { name: en.com_ui_ontology_tab_ontology }));
+    fireEvent.change(await screen.findByLabelText('yaml'), { target: { value: content } });
+    expect(trigger).toHaveTextContent('Current · 1.0.0');
+    expect(save).toBeDisabled();
+    expect(screen.queryByText(en.com_ui_ontology_unsaved)).not.toBeInTheDocument();
+  });
+
+  it('keeps the YAML version on the first save', async () => {
+    const initial = content.replace('1.0.0', '3.4.5');
+    mockApi({ ontologyContent: initial });
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: {
+      ontology: { ...detail, content: initial, version: '3.4.5', revision: 2 },
+      version: { versionNumber: 1, yamlVersion: '3.4.5' }, binding: null,
+    } });
+    renderWorkspace();
+    await screen.findByRole('button', { name: 'mock-graph-edit' });
+    expect(screen.getByRole('button', { name: en.com_ui_ontology_version_history })).toHaveTextContent(en.com_ui_ontology_version_current);
+    await clickPublish();
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    const body = post.mock.calls[0][1] as { content: string };
+    expect(parseOntology(body.content).metadata.version).toBe('3.4.5');
+  });
+
+  it('marks a typed YAML version as an edit until it is saved', async () => {
+    mockApi({ headContent: () => content });
+    const edited = content.replace('1.0.0', '0.9.0-preview.1');
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: {
+      ontology: { ...detail, content: edited, version: '0.9.0-preview.1', revision: 2 },
+      version: { versionNumber: 2, yamlVersion: '0.9.0-preview.1' }, binding: null,
+    } });
+    renderWorkspace();
+    await screen.findByRole('button', { name: 'mock-graph-edit' });
+    fireEvent.click(screen.getByRole('button', { name: en.com_ui_collapse }));
+    fireEvent.click(screen.getByRole('tab', { name: en.com_ui_ontology_tab_ontology }));
+    fireEvent.change(await screen.findByLabelText('yaml'), { target: { value: edited } });
+    expect(screen.getByRole('button', { name: en.com_ui_ontology_version_history })).toHaveTextContent(en.com_ui_ontology_version_current);
+    await clickPublish();
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    const body = post.mock.calls[0][1] as { content: string };
+    expect(parseOntology(body.content).metadata.version).toBe('0.9.0-preview.1');
+  });
+
   it('uses one visible Save, retains sidebar edits on close, and writes one version after confirmation', async () => {
     let head = content;
     mockApi({ headContent: () => head });
@@ -277,12 +345,18 @@ describe('Workspace draft persistence', () => {
     renderWorkspace();
     fireEvent.click(await screen.findByRole('button', { name: 'inspect-class' }));
     const save = screen.getByRole('button', { name: en.com_ui_save });
+    const versionLabel = screen.getByRole('button', { name: en.com_ui_ontology_version_history });
+    const currentSaved = en.com_ui_ontology_version_current_saved.replace('{{version}}', '1.0.0');
     expect(save).toBeDisabled();
+    expect(versionLabel).toHaveTextContent(currentSaved);
     const field = screen.getByLabelText(en.com_ui_ontology_display_name);
     fireEvent.change(field, { target: { value: 'Equipment' } });
+    expect(versionLabel).toHaveTextContent(en.com_ui_ontology_version_current);
     expect(within(save.parentElement!).getByRole('status')).toHaveTextContent(en.com_ui_ontology_unsaved);
     fireEvent.change(field, { target: { value: 'Thing' } });
     expect(save).toBeDisabled();
+    expect(versionLabel).toHaveTextContent(currentSaved);
+    expect(within(save.parentElement!).getByRole('status')).toHaveTextContent(en.com_ui_ontology_saved_state);
     fireEvent.change(field, { target: { value: 'Equipment' } });
     fireEvent.click(screen.getByRole('button', { name: en.com_ui_close }));
     expect(screen.queryByLabelText(en.com_ui_ontology_display_name)).toBeNull();
@@ -296,6 +370,7 @@ describe('Workspace draft persistence', () => {
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     expect(parseOntology(head).classes[0].displayName).toBe('Equipment');
     await waitFor(() => expect(save).toBeDisabled());
+    expect(versionLabel).toHaveTextContent(parseOntology(head).metadata.version);
     expect(within(save.parentElement!).getByRole('status')).toHaveTextContent(en.com_ui_ontology_saved_state);
   });
 
@@ -406,7 +481,7 @@ describe('Workspace draft persistence', () => {
     const note = 'First line\nSecond line\nThird line\nFourth line';
     mockApi({
       versions: [
-        { versionNumber: 2, source: 'manual', createdAt: new Date().toISOString(), changeDescription: note },
+        { versionNumber: 2, source: 'manual', createdAt: new Date().toISOString(), changeDescription: note, content: content.replace('1.0.0', '2.7.0-beta.1') },
       ],
     });
     renderWorkspace();
@@ -420,12 +495,12 @@ describe('Workspace draft persistence', () => {
     expect(expand).toHaveAttribute('aria-expanded', 'true');
     expect(document.getElementById(expand.getAttribute('aria-controls')!)?.textContent).toBe(note);
     expect(trigger).not.toHaveTextContent('First line');
-    fireEvent.click(history.getByRole('button', { name: /^r2/ }));
+    fireEvent.click(history.getByRole('button', { name: /^2\.7\.0-beta\.1/ }));
 
     const viewing = await screen.findByText(
-      en.com_ui_ontology_version_viewing.replace('{{version}}', '2'),
+      en.com_ui_ontology_version_viewing.replace('{{version}}', '2.7.0-beta.1'),
     );
-    expect(trigger).toHaveTextContent(/^r2$/);
+    expect(trigger).toHaveTextContent(/^2\.7\.0-beta\.1$/);
     const banner = viewing.closest('div');
     expect(banner?.className).toContain('absolute');
     expect(banner?.className).toContain('top-0');
@@ -438,8 +513,8 @@ describe('Workspace draft persistence', () => {
   it('marks the latest saved version while editing and while viewing an older version', async () => {
     const createdAt = new Date().toISOString();
     const versions = [
-      { versionNumber: 2, source: 'manual' as const, createdAt },
-      { versionNumber: 1, source: 'manual' as const, createdAt },
+      { versionNumber: 2, source: 'manual' as const, createdAt, content: content.replace('1.0.0', '1.4.0') },
+      { versionNumber: 1, source: 'manual' as const, createdAt, content },
     ];
     mockApi({ versions });
     renderWorkspace();
@@ -450,18 +525,21 @@ describe('Workspace draft persistence', () => {
       return within(await screen.findByRole('dialog', { name: en.com_ui_ontology_version_history }));
     };
     const editing = await openHistory();
+    expect(editing.getByRole('button', { name: en.com_ui_ontology_version_current, exact: true })).toHaveAttribute('aria-current', 'true');
     expect(editing.getByText(en.com_ui_ontology_version_active).closest('button'))
-      .toBe(editing.getByRole('button', { name: /^r2/ }));
-    expect(editing.getByRole('button', { name: /^r2/ })).toHaveTextContent(en.com_ui_ontology_version_source_manual);
-    fireEvent.click(editing.getByRole('button', { name: /^r1/ }));
-    await waitFor(() => expect(trigger).toHaveTextContent(/^r1$/));
+      .toBe(editing.getByRole('button', { name: /^1\.4\.0/ }));
+    expect(editing.getByRole('button', { name: /^1\.4\.0/ })).toHaveTextContent(en.com_ui_ontology_version_source_manual);
+    fireEvent.click(editing.getByRole('button', { name: /^1\.0\.0/ }));
+    await waitFor(() => expect(trigger).toHaveTextContent(/^1\.0\.0$/));
 
     // A new version can be saved elsewhere while the historical view stays open.
-    versions.unshift({ versionNumber: 3, source: 'manual', createdAt });
+    versions.unshift({ versionNumber: 3, source: 'manual', createdAt, content: content.replace('1.0.0', '1.4.0') });
     const reviewing = await openHistory();
-    const latest = await reviewing.findByRole('button', { name: /^r3/ });
+    expect(reviewing.getByRole('button', { name: en.com_ui_ontology_version_current, exact: true })).not.toHaveAttribute('aria-current');
+    await waitFor(() => expect(reviewing.getAllByRole('button', { name: /^1\.4\.0/ })).toHaveLength(2));
+    const latest = reviewing.getAllByRole('button', { name: /^1\.4\.0/ })[0];
     expect(reviewing.getByText(en.com_ui_ontology_version_active).closest('button')).toBe(latest);
-    expect(reviewing.getByRole('button', { name: /^r1/ })).toHaveAttribute('aria-current', 'true');
+    expect(reviewing.getByRole('button', { name: /^1\.0\.0/ })).toHaveAttribute('aria-current', 'true');
   });
 
   it('reopens the conflict dialog on publish 409 and retries once with the fresh revision', async () => {

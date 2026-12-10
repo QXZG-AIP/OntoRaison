@@ -8,15 +8,19 @@ import type {
 } from '../ports.js';
 import { asMongoUnique, toVersionMeta, toVersionRecord, type RawDoc } from './records.js';
 
-const META_FIELDS = { versionNumber: 1, source: 1, createdAt: 1, changeDescription: 1 };
+const META_FIELDS = {
+  versionNumber: 1, source: 1, createdAt: 1, changeDescription: 1, publishedVersion: 1,
+  content: { $cond: [{ $ifNull: ['$publishedVersion', false] }, '$$REMOVE', '$content'] },
+};
 
 export function createVersionRepo(model: Model<IOntologyVersion>): VersionRepo {
   return {
     async listMeta(ontologyId: string): Promise<VersionMetaRecord[]> {
-      const docs = await model
-        .find({ ontologyId }, META_FIELDS)
-        .sort({ versionNumber: -1 })
-        .lean<RawDoc[]>();
+      const docs = await model.aggregate<RawDoc>([
+        { $match: { ontologyId } },
+        { $sort: { versionNumber: -1 } },
+        { $project: META_FIELDS },
+      ]);
       const out: VersionMetaRecord[] = [];
       for (const doc of docs) {
         const meta = toVersionMeta(doc);
