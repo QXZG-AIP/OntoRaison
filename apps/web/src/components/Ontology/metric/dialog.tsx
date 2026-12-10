@@ -1,3 +1,4 @@
+import { usePendingForm } from '../pendingForms';
 import { useEffect, useRef, useState } from 'react';
 import { OGDialog, OGDialogTemplate } from '@librechat/client';
 import type { OntologyMetric, OntologyMetricReferenceField, OntologyModel } from '../model';
@@ -150,6 +151,8 @@ export function MetricDialog({
     }
   }, [open, metricName, isNew]);
 
+  usePendingForm(Boolean(open && draft && metric && JSON.stringify(draft) !== JSON.stringify(toDraft(metric, isNew))));
+
   if (!metric || !draft) {
     return null;
   }
@@ -258,7 +261,7 @@ export function MetricDialog({
             }
             onSave({ ...draft, name: draft.name.trim() });
           },
-          selectText: localize('com_ui_save'),
+          selectText: localize('com_ui_confirm'),
         }}
       />
     </OGDialog>

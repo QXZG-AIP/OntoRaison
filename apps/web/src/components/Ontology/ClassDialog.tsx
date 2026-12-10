@@ -1,3 +1,4 @@
+import { usePendingForm } from './pendingForms';
 import { useEffect, useId, useRef, useState } from 'react';
 import EntitySelect from './EntitySelect';
 import type { ReactNode } from 'react';
@@ -226,6 +227,8 @@ export default function ClassDialog({
   const [selectedColumns, setSelectedColumns] = useState<Set<string>>(new Set());
   const [importPending, setImportPending] = useState(false);
   const [fieldsOpen, setFieldsOpen] = useState(false);
+  usePendingForm(open && (importPending || JSON.stringify(draft) !== JSON.stringify(EMPTY_DRAFT)));
+
   const fieldsId = useId();
   const rowCounter = useRef(0);
   const schemaRequest = useRef(0);
@@ -933,7 +936,7 @@ export default function ClassDialog({
         }
         selection={{
           selectHandler: submit,
-          selectText: localize('com_ui_save'),
+          selectText: localize('com_ui_confirm'),
         }}
       />
     </OGDialog>

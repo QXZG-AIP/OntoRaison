@@ -1,8 +1,5 @@
-/**
- * Detects whether the inspector's basic-information form still differs from the
- * selected entity. The inspector Save button applies the form to the local YAML
- * draft, so there is nothing to apply while the form already matches.
- */
+/** An unfinished inspector form that the toolbar must include before saving. */
+export type PendingInspectorEdit = { apply: (() => string | null) | null };
 
 export type InspectorSelectionKind =
   | 'ontology'

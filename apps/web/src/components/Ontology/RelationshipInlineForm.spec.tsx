@@ -73,7 +73,7 @@ classes:
     fireEvent.change(screen.getByRole('combobox', { name: 'com_ui_ontology_cardinality' }), {
       target: { value: 'many-to-one' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_ontology_canvas_add' }));
 
     expect(onChange).toHaveBeenCalledTimes(1);
     const [nextSource, nextTarget] = onChange.mock.calls[0];
@@ -101,7 +101,7 @@ classes:
   it('requires an internal name before saving', () => {
     const onChange = renderProduct();
 
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_ontology_canvas_add' }));
 
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('com_ui_ontology_name_required');

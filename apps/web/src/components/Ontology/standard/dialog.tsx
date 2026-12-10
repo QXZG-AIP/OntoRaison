@@ -1,3 +1,4 @@
+import { usePendingForm } from '../pendingForms';
 import { useState } from 'react';
 import { OGDialog, OGDialogTemplate } from '@librechat/client';
 import type { OntologyStandard } from '../model';
@@ -119,6 +120,8 @@ export function StandardDialog({
     setFormError('');
   }
 
+  usePendingForm(Boolean(open && draft && standard && JSON.stringify(draft) !== JSON.stringify(toDraft(standard, isNew))));
+
   if (!standard || !draft) {
     return null;
   }
@@ -201,7 +204,7 @@ export function StandardDialog({
             }
             onSave({ ...draft, name: draft.name.trim() });
           },
-          selectText: localize('com_ui_save'),
+          selectText: localize('com_ui_confirm'),
         }}
       />
     </OGDialog>

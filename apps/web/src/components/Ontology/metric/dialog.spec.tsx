@@ -41,7 +41,7 @@ describe('MetricDialog aliases', () => {
     const input = screen.getByRole('textbox', { name: 'Aliases' });
     fireEvent.change(input, { target: { value: 'Head count' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'headcount', aliases: ['HC', 'Head count'] }),
@@ -61,7 +61,7 @@ describe('MetricDialog aliases', () => {
     });
     fireEvent.change(input, { target: { value: 'NM' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'newMetric', aliases: ['NM'] }),

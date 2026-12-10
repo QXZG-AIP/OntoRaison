@@ -7,6 +7,7 @@ import en from '~/locales/en/translation.json';
 import { api } from '~/api/client';
 import { QueryKeys } from '~/shims/data-provider';
 import { parseOntology } from '../model';
+import type { GraphSelection } from '../Inspector';
 import { parseBinding } from '../binding/model';
 import Workspace from '../Workspace';
 import { readDraft } from '../draftStore';
@@ -20,11 +21,16 @@ const graphSources = vi.hoisted(() => [] as string[]);
 
 vi.mock('../Graph', () => ({
   __esModule: true,
-  default: ({ onChange, source }: { onChange: (next: string) => void; source: string }) => {
+  default: ({ onChange, onSelectionChange, source }: {
+    onChange: (next: string) => void; onSelectionChange: (selection: GraphSelection) => void; source: string;
+  }) => {
     graphSources.push(source);
     return (
       <>
         <div data-testid="graph-source">{source}</div>
+        <button type="button" onClick={() => onSelectionChange({ kind: 'class', value: parseOntology(source).classes[0] })}>
+          inspect-class
+        </button>
         <button type="button" onClick={() => onChange(`${source}# local\n`)}>
           mock-graph-edit
         </button>
@@ -178,6 +184,7 @@ function mockApi(options?: {
   bindings?: Array<{ id: string; revision: number; content: string }>;
   ontologyContent?: string;
   detailRevision?: () => number;
+  headContent?: () => string;
   products?: TestProduct[];
   versions?: Array<{
     versionNumber: number;
@@ -216,7 +223,9 @@ function mockApi(options?: {
       return { data: { bindings: bindingList } };
     }
     if (path === `/ontologies/${id}/versions`) {
-      return { data: { versions: options?.versions ?? [], head: null } };
+      return { data: { versions: options?.versions ?? [], head: options?.headContent ? {
+        content: options.headContent(), products, versionNumber: 1, bindingSnapshot: null,
+      } : null } };
     }
     const versionMatch = path.match(new RegExp(`^/ontologies/${id}/versions/(\\d+)$`));
     if (versionMatch) {
@@ -254,6 +263,57 @@ afterEach(() => {
 });
 
 describe('Workspace draft persistence', () => {
+  it('uses one visible Save, retains sidebar edits on close, and writes one version after confirmation', async () => {
+    let head = content;
+    mockApi({ headContent: () => head });
+    const post = vi.spyOn(api, 'post').mockImplementation(async (_path, data) => {
+      head = (data as { content: string }).content;
+      return { data: { ontology: { ...detail, content: head, revision: 2 },
+        version: { versionNumber: 2, content: head, products: [], bindingSnapshot: null }, binding: null } };
+    });
+    renderWorkspace();
+    fireEvent.click(await screen.findByRole('button', { name: 'inspect-class' }));
+    const save = screen.getByRole('button', { name: en.com_ui_save });
+    expect(save).toBeDisabled();
+    const field = screen.getByLabelText(en.com_ui_ontology_display_name);
+    fireEvent.change(field, { target: { value: 'Equipment' } });
+    expect(within(save.parentElement!).getByRole('status')).toHaveTextContent(en.com_ui_ontology_unsaved);
+    fireEvent.change(field, { target: { value: 'Thing' } });
+    expect(save).toBeDisabled();
+    fireEvent.change(field, { target: { value: 'Equipment' } });
+    fireEvent.click(screen.getByRole('button', { name: en.com_ui_close }));
+    expect(screen.queryByLabelText(en.com_ui_ontology_display_name)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'inspect-class' }));
+    expect(screen.getByLabelText(en.com_ui_ontology_display_name)).toHaveValue('Equipment');
+    const dialog = await openSaveDialog();
+    fireEvent.click(dialog.getByRole('button', { name: en.com_ui_cancel }));
+    expect(save).toBeEnabled();
+    expect(post).not.toHaveBeenCalled();
+    await clickPublish();
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(parseOntology(head).classes[0].displayName).toBe('Equipment');
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(within(save.parentElement!).getByRole('status')).toHaveTextContent(en.com_ui_ontology_saved_state);
+  });
+
+  it('includes the unfinished sidebar form when saving directly from the toolbar', async () => {
+    mockApi({ headContent: () => content });
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { ontology: detail, binding: null } });
+    renderWorkspace();
+    fireEvent.click(await screen.findByRole('button', { name: 'inspect-class' }));
+    fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_property_section }));
+    fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_class_add_property }));
+    const field = screen.getByPlaceholderText(en.com_ui_ontology_internal_name);
+    const save = screen.getByRole('button', { name: en.com_ui_save });
+    fireEvent.change(field, { target: { value: '42' } });
+    expect(save).toBeDisabled();
+    expect(within(save.parentElement!).getByRole('status')).toHaveTextContent(en.com_ui_ontology_unsaved);
+    fireEvent.change(field, { target: { value: 'sku' } });
+    await clickPublish();
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(post.mock.calls[0][1]).toMatchObject({ content: expect.stringContaining('sku:') });
+  });
+
   it('writes a local draft and never writes the server after the old autosave delay', async () => {
     mockApi();
     const put = vi.spyOn(api, 'put');
@@ -389,8 +449,9 @@ describe('Workspace draft persistence', () => {
     renderWorkspace();
     await screen.findByRole('button', { name: 'mock-graph-edit' });
     await clickPublish('Keep this note');
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_conflict_use_cache }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveAccessibleDescription(en.com_ui_ontology_conflict_retry_hint);
+    fireEvent.click(within(dialog).getByRole('button', { name: en.com_ui_ontology_conflict_overwrite_save }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
     expect(post.mock.calls[1][1]).toMatchObject({ expectedRevision: 2, changeDescription: 'Keep this note' });
   });
@@ -422,11 +483,13 @@ describe('Workspace draft persistence', () => {
       .spyOn(api, 'post')
       .mockResolvedValue({ data: { ontology: { ...detail, revision: 3 } } });
     renderWorkspace();
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_conflict_use_cache }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveAccessibleDescription(en.com_ui_ontology_conflict_hint);
+    fireEvent.click(within(dialog).getByRole('button', { name: en.com_ui_ontology_conflict_use_cache }));
     await waitFor(() =>
       expect(screen.getByTestId('graph-source').textContent).toContain('# cached'),
     );
+    expect(post).not.toHaveBeenCalled();
     await clickPublish();
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     expect(post.mock.calls[0][1]).toMatchObject({ expectedRevision: 2 });
@@ -471,7 +534,9 @@ describe('Workspace draft persistence', () => {
     await waitFor(() =>
       expect(localStorage.getItem(`ontology_draft:v1:${id}`)).toContain('ontology: ['),
     );
-    expect(screen.getByRole('button', { name: en.com_ui_ontology_publish })).toBeDisabled();
+    const save = screen.getByRole('button', { name: en.com_ui_save });
+    expect(save).toBeDisabled();
+    expect(within(save.parentElement!).getByRole('status')).toHaveTextContent(en.com_ui_ontology_unsaved);
     expect(post).not.toHaveBeenCalled();
   });
 
@@ -689,12 +754,13 @@ describe('Workspace draft persistence', () => {
     const editor = await screen.findByLabelText('yaml');
     expect(editor).toHaveValue(bindingLocal);
     const save = await screen.findByRole('button', { name: en.com_ui_save });
+    expect(within(save.parentElement!).getByRole('status')).toHaveTextContent(en.com_ui_ontology_unsaved);
     expect(save).toBeEnabled();
     fireEvent.click(save);
     fireEvent.click(await screen.findByRole('button', { name: en.com_ui_ontology_confirm_save }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_conflict_use_cache }));
+    fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_conflict_overwrite_save }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
     expect(post.mock.calls[1][1]).toMatchObject({ binding: { expectedRevision: 2 } });
   });

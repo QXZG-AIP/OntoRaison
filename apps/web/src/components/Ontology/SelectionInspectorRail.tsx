@@ -1,3 +1,4 @@
+import type { PendingInspectorEdit } from './inspectorChanges';
 import type { ReactNode } from 'react';
 import { useLocalize } from '~/hooks';
 import OntologyInspector from './Inspector';
@@ -15,10 +16,7 @@ type SelectionInspectorRailProps = {
   model: OntologyModel;
   source: string;
   onChange: (source: string, nextTarget?: OntologyEntityTarget | null, binding?: string) => void;
-  /** Persist an inspector edit; resolves false when the save did not go through. */
-  onPersistChange?: (source: string) => Promise<boolean | string | null>;
-  /** Signals a just-created entity; the caller skips its next autosave debounce. */
-  onDeferAutoSave?: () => void;
+  onPendingEdit?: (edit: PendingInspectorEdit | null) => void;
   onSelectTarget: (target: OntologyEntityTarget) => void;
   onClose: () => void;
   /** Optional strip above the inspector (status, actions, etc.) */
@@ -29,12 +27,10 @@ type SelectionInspectorRailProps = {
   historicalBindingContent?: string | null;
   bindingReadOnly?: boolean;
   bindingSaving?: boolean;
-  bindingCanSave?: boolean;
   bindingDirty?: boolean;
   relationshipCreationDisabled?: boolean;
   readOnly?: boolean;
   onBindingContentChange?: (content: string) => void;
-  onBindingSave?: () => void;
   onBindingCancel?: () => void;
   diagnostics?: DiagnosticsIndex | null;
 };
@@ -45,8 +41,7 @@ export default function SelectionInspectorRail({
   model,
   source,
   onChange,
-  onPersistChange,
-  onDeferAutoSave,
+  onPendingEdit,
   onSelectTarget,
   onClose,
   header,
@@ -55,12 +50,10 @@ export default function SelectionInspectorRail({
   historicalBindingContent,
   bindingReadOnly = false,
   bindingSaving = false,
-  bindingCanSave = false,
   bindingDirty = false,
   relationshipCreationDisabled = false,
   readOnly = false,
   onBindingContentChange,
-  onBindingSave,
   onBindingCancel,
   diagnostics = null,
 }: SelectionInspectorRailProps) {
@@ -102,8 +95,7 @@ export default function SelectionInspectorRail({
             model={model}
             source={source}
             onChange={onChange}
-            onPersistChange={onPersistChange}
-            onDeferAutoSave={onDeferAutoSave}
+            onPendingEdit={onPendingEdit}
             onSelectTarget={onSelectTarget}
             onClose={onClose}
             ontologyId={ontologyId}
@@ -111,12 +103,10 @@ export default function SelectionInspectorRail({
             historicalBindingContent={historicalBindingContent}
             bindingReadOnly={bindingReadOnly}
             bindingSaving={bindingSaving}
-            bindingCanSave={bindingCanSave}
             bindingDirty={bindingDirty}
             relationshipCreationDisabled={relationshipCreationDisabled}
             readOnly={readOnly}
             onBindingContentChange={onBindingContentChange}
-            onBindingSave={onBindingSave}
             onBindingCancel={onBindingCancel}
             diagnostics={diagnostics}
           />
