@@ -33,6 +33,8 @@ describe('OntologyView', () => {
     vi.spyOn(api, 'get').mockImplementation(async (path) => {
       if (path === '/ontologies') return { data: { ontologies: [] } };
       if (path === '/datasources') return { data: { datasources: [] } };
+      if (/^\/ontologies\/[^/]+\/confirmations$/.test(path))
+        return { data: { confirmations: [], summary: { total: 0, confirmed: 0, pending: 0, byAnchor: [] } } };
       throw new Error(`Unexpected request to ${path}`);
     });
   });

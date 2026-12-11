@@ -36,6 +36,14 @@ export const DDL: readonly string[] = [
     connection TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'untested', last_checked_at TEXT,
     tenant_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   'CREATE UNIQUE INDEX IF NOT EXISTS ux_datasources_name ON datasources(name)',
+  `CREATE TABLE IF NOT EXISTS ontology_confirmations(
+    id TEXT PRIMARY KEY, ontology_id TEXT NOT NULL, unit_id TEXT NOT NULL,
+    anchor TEXT NOT NULL, statement TEXT NOT NULL, impact TEXT NOT NULL DEFAULT '',
+    fingerprint TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'inferred', worth TEXT NOT NULL,
+    user_quote TEXT, confirmed_at TEXT, source_session TEXT, revision INTEGER NOT NULL DEFAULT 0,
+    orphaned_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  'CREATE UNIQUE INDEX IF NOT EXISTS ux_confirmations_ontology_unit ON ontology_confirmations(ontology_id, unit_id)',
+  'CREATE INDEX IF NOT EXISTS ix_confirmations_ontology ON ontology_confirmations(ontology_id)',
 ];
 
 /**

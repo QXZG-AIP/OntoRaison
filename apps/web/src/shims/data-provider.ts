@@ -10,6 +10,7 @@ export const QueryKeys = {
   ontology: 'ontology',
   ontologyVersions: 'ontologyVersions',
   ontologyBindings: 'ontologyBindings',
+  ontologyConfirmations: 'ontologyConfirmations',
   datasources: 'datasources',
 } as const;
 
@@ -20,4 +21,5 @@ export const MutationKeys = {
   applyOntology: 'applyOntology',
   createOntologyBinding: 'createOntologyBinding',
   updateOntologyBinding: 'updateOntologyBinding',
+  toggleCaliberConfirmation: 'toggleCaliberConfirmation',
 } as const;

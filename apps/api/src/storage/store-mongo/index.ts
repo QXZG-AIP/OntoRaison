@@ -5,10 +5,12 @@ import ontologySchema from './schemas/ontology.js';
 import ontologyVersionSchema from './schemas/version.js';
 import ontologyBindingSchema from './schemas/binding.js';
 import datasourceSchema from './schemas/datasource.js';
+import confirmationSchema from './schemas/confirmation.js';
 import { createOntologyRepo } from './ontologyRepo.js';
 import { createVersionRepo } from './versionRepo.js';
 import { createBindingRepo } from './bindingRepo.js';
 import { createDatasourceRepo } from './datasourceRepo.js';
+import { createConfirmationRepo } from './confirmationRepo.js';
 
 export type MongoConfig = {
   uri: string;
@@ -88,10 +90,12 @@ export async function createMongoStore(config: MongoConfig): Promise<Storage> {
   ensureModel('OntologyVersion', ontologyVersionSchema);
   ensureModel('OntologyBinding', ontologyBindingSchema);
   ensureModel('Datasource', datasourceSchema);
+  ensureModel('CaliberConfirmation', confirmationSchema);
   const ontologies = mongoose.models.Ontology;
   const versions = mongoose.models.OntologyVersion;
   const bindings = mongoose.models.OntologyBinding;
   const datasources = mongoose.models.Datasource;
+  const confirmations = mongoose.models.CaliberConfirmation;
   // autoIndex builds indexes in the background, so a write issued right after
   // connect could land before a unique index exists and be accepted. Await
   // creation so uniqueness is enforced from the first statement, like SQLite.
@@ -100,6 +104,7 @@ export async function createMongoStore(config: MongoConfig): Promise<Storage> {
     createIndexesQuietly('ontology_versions', versions),
     createIndexesQuietly('ontology_bindings', bindings),
     createIndexesQuietly('datasources', datasources),
+    createIndexesQuietly('ontology_confirmations', confirmations),
   ]);
 
   return {
@@ -109,6 +114,7 @@ export async function createMongoStore(config: MongoConfig): Promise<Storage> {
     sequence: createSequence(mongoose.connection),
     bindings: createBindingRepo(bindings),
     datasources: createDatasourceRepo(datasources),
+    confirmations: createConfirmationRepo(confirmations),
     close: async (): Promise<void> => {
       await mongoose.disconnect();
     },

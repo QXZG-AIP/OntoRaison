@@ -4,6 +4,8 @@ import type {
   TCreateOntologyVariables,
   TOntologyBinding,
   TOntologyBindingListResponse,
+  TOntologyConfirmation,
+  TOntologyConfirmationListResponse,
   TOntologyListResponse,
   TOntologyResponse,
   TOntologyVersionListResponse,
@@ -43,6 +45,51 @@ export function useGetOntologyQuery(
     {
       enabled: enabled && !!id,
       refetchOnWindowFocus: false,
+    },
+  );
+}
+
+/** 本体口径核对（确认）记录；只读消费后端已生成的确认状态。 */
+export function useGetOntologyConfirmationsQuery(
+  id: string | null,
+  enabled = true,
+): QueryObserverResult<TOntologyConfirmationListResponse> {
+  return useQuery<TOntologyConfirmationListResponse>(
+    [QueryKeys.ontologyConfirmations, id],
+    async () =>
+      (await api.get<TOntologyConfirmationListResponse>(`/ontologies/${id}/confirmations`)).data,
+    {
+      enabled: enabled && !!id,
+      refetchOnWindowFocus: false,
+    },
+  );
+}
+
+/**
+ * 手动切换某条口径的核验状态：已核验→撤销，待核验→确认。成功后刷新该本体的
+ * 确认列表，画布与详情面板的进度随之更新。
+ */
+export function useToggleCaliberConfirmationMutation(): UseMutationResult<
+  TOntologyConfirmation,
+  Error,
+  { ontologyId: string; unitId: string; confirmed: boolean }
+> {
+  const queryClient = useQueryClient();
+  return useMutation(
+    [MutationKeys.toggleCaliberConfirmation],
+    async ({ ontologyId, unitId, confirmed }) =>
+      (
+        await api.post<{ confirmation: TOntologyConfirmation }>(
+          `/ontologies/${ontologyId}/confirmations/${unitId}/${confirmed ? 'confirm' : 'unconfirm'}`,
+        )
+      ).data.confirmation,
+    {
+      onSuccess: (_result, variables) => {
+        void queryClient.invalidateQueries([
+          QueryKeys.ontologyConfirmations,
+          variables.ontologyId,
+        ]);
+      },
     },
   );
 }

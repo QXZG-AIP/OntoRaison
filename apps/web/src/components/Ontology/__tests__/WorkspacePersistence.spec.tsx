@@ -258,6 +258,9 @@ function mockApi(options?: {
     if (path === '/datasources') {
       return { data: { datasources: [] } };
     }
+    if (/^\/ontologies\/[^/]+\/confirmations$/.test(path)) {
+      return { data: { confirmations: [], summary: { total: 0, confirmed: 0, pending: 0, byAnchor: [] } } };
+    }
     throw new Error(`Unexpected request to ${path}`);
   });
 }
@@ -435,7 +438,7 @@ describe('Workspace draft persistence', () => {
     renderWorkspace();
     await screen.findByRole('button', { name: 'mock-graph-edit' });
     expect(
-      screen.getByRole('button', { name: en.com_ui_ontology_layer_metrics }),
+      screen.getByRole('button', { name: en.com_ui_ontology_layer_metrics_hide }),
     ).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -525,7 +528,7 @@ describe('Workspace draft persistence', () => {
       return within(await screen.findByRole('dialog', { name: en.com_ui_ontology_version_history }));
     };
     const editing = await openHistory();
-    expect(editing.getByRole('button', { name: en.com_ui_ontology_version_current, exact: true })).toHaveAttribute('aria-current', 'true');
+    expect(editing.getByRole('button', { name: en.com_ui_ontology_version_current })).toHaveAttribute('aria-current', 'true');
     expect(editing.getByText(en.com_ui_ontology_version_active).closest('button'))
       .toBe(editing.getByRole('button', { name: /^1\.4\.0/ }));
     expect(editing.getByRole('button', { name: /^1\.4\.0/ })).toHaveTextContent(en.com_ui_ontology_version_source_manual);
@@ -535,7 +538,7 @@ describe('Workspace draft persistence', () => {
     // A new version can be saved elsewhere while the historical view stays open.
     versions.unshift({ versionNumber: 3, source: 'manual', createdAt, content: content.replace('1.0.0', '1.4.0') });
     const reviewing = await openHistory();
-    expect(reviewing.getByRole('button', { name: en.com_ui_ontology_version_current, exact: true })).not.toHaveAttribute('aria-current');
+    expect(reviewing.getByRole('button', { name: en.com_ui_ontology_version_current })).not.toHaveAttribute('aria-current');
     await waitFor(() => expect(reviewing.getAllByRole('button', { name: /^1\.4\.0/ })).toHaveLength(2));
     const latest = reviewing.getAllByRole('button', { name: /^1\.4\.0/ })[0];
     expect(reviewing.getByText(en.com_ui_ontology_version_active).closest('button')).toBe(latest);

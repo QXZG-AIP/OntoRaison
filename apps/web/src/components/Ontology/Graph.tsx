@@ -3,7 +3,7 @@ import { Maximize2, X } from 'lucide-react';
 import { Graph } from '@antv/x6';
 import '@antv/x6/es/index.css';
 import type { Cell, Node as GraphNode } from '@antv/x6';
-import type { TOntologyProduct } from 'librechat-data-provider';
+import type { TOntologyConfirmation, TOntologyConfirmationSummary, TOntologyProduct } from 'librechat-data-provider';
 import type { GraphSelection } from './Inspector';
 import type {
   OntologyClass,
@@ -26,6 +26,19 @@ import { localizeOntologyIssue } from './issues';
 import type { DiagnosticsIndex } from './diagnostics';
 import { diagHaloAttrs, diagnosticStroke } from './diagnostics/style';
 import type { IssueSeverity } from './diagnostics';
+import {
+  buildConfirmationIndex,
+  classAggregateRefs,
+  confirmationBadgeVisual,
+  CONFIRMATION_BADGE_HALO_GAP,
+  CONFIRMATION_BADGE_RADIUS,
+  CONFIRMATION_BADGE_STROKE_WIDTH,
+  CONFIRMATION_BADGE_TRACK_COLOR,
+  CONFIRMATION_CONFIRMED_COLOR,
+  metricAggregateRefs,
+  relationshipRefsByModel,
+  type TAnchorProgress,
+} from './confirmations';
 import { layoutOntologyGraph, placeBeside } from './layout';
 import {
   BOX_TITLE_HEIGHT,
@@ -103,6 +116,11 @@ interface OntologyGraphProps {
   metricLayer?: false | 'related' | 'all';
   /** Structured validation markers (halo / badges); null when inactive. */
   diagnostics?: DiagnosticsIndex | null;
+  /** 口径核对明细与汇总，用于在类/指标/标准节点右下角画汇总角标。 */
+  confirmations?: TOntologyConfirmation[] | null;
+  confirmationSummary?: TOntologyConfirmationSummary | null;
+  /** 是否显示核验情况（角标与详情标题比例）；默认显示。 */
+  showConfirmations?: boolean;
   /** Blocks graph mutations (legacy documents stay read-only until migrated). */
   readOnly?: boolean;
   /** Double-click on a metric capsule. */
@@ -384,6 +402,109 @@ function classNodeAttrs(
       fill: EXTERNAL_TEXT,
       pointerEvents: 'none',
     },
+  };
+}
+
+/** 进度环标记类名：X6 不把 selector 写进 DOM，悬停命中改按类名定位。 */
+const CONFIRMATION_BADGE_CLASS = 'onto-confirmation-badge';
+
+/**
+ * 画布节点右下角的核验进度角标：一圈按已核比例填充的环形进度（0% 空环、
+ * 部分绿弧、100% 整圈），外加白色分隔环从节点底色上分离；无口径时不画。
+ * 圆心落在节点图标的右下边界上，随形状（圆/圆角矩形）定位。
+ */
+function confirmationBadge(
+  progress: TAnchorProgress | null,
+  cx: number,
+  cy: number,
+) {
+  const radius = CONFIRMATION_BADGE_RADIUS;
+  const visual = confirmationBadgeVisual(progress, cx, cy, radius);
+  if (!visual) {
+    return null;
+  }
+  const strokeWidth = CONFIRMATION_BADGE_STROKE_WIDTH;
+  const haloRadius = radius + strokeWidth / 2 + CONFIRMATION_BADGE_HALO_GAP;
+  const progressAttrs = visual.full
+    ? { cx, cy, r: radius, fill: 'none', stroke: CONFIRMATION_CONFIRMED_COLOR, strokeWidth }
+    : visual.arcPath
+      ? {
+          d: visual.arcPath,
+          fill: 'none',
+          stroke: CONFIRMATION_CONFIRMED_COLOR,
+          strokeWidth,
+          strokeLinecap: 'round' as const,
+        }
+      : null;
+  return {
+    markup: [
+      { tagName: 'circle', selector: 'confHalo', className: CONFIRMATION_BADGE_CLASS },
+      { tagName: 'circle', selector: 'confTrack', className: CONFIRMATION_BADGE_CLASS },
+      ...(progressAttrs
+        ? [
+            {
+              tagName: visual.full ? 'circle' : 'path',
+              selector: 'confProgress',
+              className: CONFIRMATION_BADGE_CLASS,
+            },
+          ]
+        : []),
+      ...(visual.checkPath
+        ? [{ tagName: 'path', selector: 'confCheck', className: CONFIRMATION_BADGE_CLASS }]
+        : []),
+    ],
+    attrs: {
+      // 白色底盘同时充当悬停命中区（覆盖整个角标，含空心的环内）。
+      confHalo: {
+        cx,
+        cy,
+        r: haloRadius,
+        fill: '#ffffff',
+        stroke: 'none',
+        pointerEvents: 'all' as const,
+      },
+      confTrack: {
+        cx,
+        cy,
+        r: radius,
+        fill: 'none',
+        stroke: CONFIRMATION_BADGE_TRACK_COLOR,
+        strokeWidth,
+        strokeLinecap: 'round' as const,
+        pointerEvents: 'none' as const,
+      },
+      ...(progressAttrs ? { confProgress: { ...progressAttrs, pointerEvents: 'none' as const } } : {}),
+      ...(visual.checkPath
+        ? {
+            confCheck: {
+              d: visual.checkPath,
+              fill: 'none',
+              stroke: CONFIRMATION_CONFIRMED_COLOR,
+              strokeWidth: radius * 0.34,
+              strokeLinecap: 'round' as const,
+              strokeLinejoin: 'round' as const,
+              pointerEvents: 'none' as const,
+            },
+          }
+        : {}),
+    },
+  };
+}
+
+/** 进度环角标中心：圆取圆周 45°（右下）点，圆角矩形取右下圆角的 45° 边界点。 */
+function confirmationBadgeAnchor(
+  shape: 'circle' | 'roundRect',
+  width: number,
+  height: number,
+  cornerRadius = 0,
+): { cx: number; cy: number } {
+  const inset = shape === 'circle' ? width / 2 : cornerRadius;
+  const radius = shape === 'circle' ? width / 2 : cornerRadius;
+  const baseX = shape === 'circle' ? inset : width - inset;
+  const baseY = shape === 'circle' ? inset : height - inset;
+  return {
+    cx: baseX + radius * Math.SQRT1_2,
+    cy: baseY + radius * Math.SQRT1_2,
   };
 }
 
@@ -1023,6 +1144,9 @@ export default function OntologyGraph({
   blackBox = false,
   metricLayer = false,
   diagnostics: diagnosticsIndex = null,
+  confirmations = null,
+  confirmationSummary = null,
+  showConfirmations = true,
   readOnly = false,
   onMetricOpen,
   onStandardOpen,
@@ -1062,6 +1186,15 @@ export default function OntologyGraph({
   const viewBoxDraggingRef = useRef(false);
   const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const model = useMemo(() => suppliedModel ?? parseOntology(source), [source, suppliedModel]);
+  const confirmationIndex = useMemo(
+    () => buildConfirmationIndex(confirmations, confirmationSummary),
+    [confirmations, confirmationSummary],
+  );
+  /** 类/指标节点汇总时并入的「名下关系/标准说明」锚点，和侧栏实体行的分母口径一致。 */
+  const classRelationshipRefs = useMemo(() => classAggregateRefs(model), [model]);
+  const metricStandardRefs = useMemo(() => metricAggregateRefs(model), [model]);
+  /** 关系 id → anchor.ref 候选，供关系选中时算进度。 */
+  const relationshipRefs = useMemo(() => relationshipRefsByModel(model), [model]);
   const declaredDimensions = useMemo(() => declaredDimensionReferences(model), [model]);
   const declaredDimensionsRef = useRef(declaredDimensions);
   declaredDimensionsRef.current = declaredDimensions;
@@ -1293,6 +1426,106 @@ export default function OntologyGraph({
     [persistPositions],
   );
   const [selection, setSelection] = useState<GraphSelection | null>(null);
+  /** 悬停进度环角标时的浮动提示（容器内相对坐标 + 完成比例）。 */
+  const [badgeTip, setBadgeTip] = useState<{
+    x: number;
+    y: number;
+    confirmed: number;
+    total: number;
+  } | null>(null);
+  /** 当前选中项的完成比例，展示在详情面板标题旁。 */
+  const selectionConfirmation = useMemo<TAnchorProgress | null>(() => {
+    if (!selection || !showConfirmations) {
+      return null;
+    }
+    switch (selection.kind) {
+      case 'class':
+        return confirmationIndex.progressFor(
+          'class',
+          selection.value.name,
+          classRelationshipRefs.get(selection.value.name),
+        );
+      case 'metric':
+        return confirmationIndex.progressFor(
+          'metric',
+          selection.value.name,
+          metricStandardRefs.get(selection.value.name),
+        );
+      case 'standard':
+        return confirmationIndex.progressFor('standard', selection.value.name);
+      case 'property':
+      case 'function':
+        return confirmationIndex.progressForItem(
+          'class',
+          selection.value.owner,
+          selection.value.name,
+        );
+      case 'relationship': {
+        for (const ref of relationshipRefs.get(selection.value.id) ?? []) {
+          const progress = confirmationIndex.progressFor('relationship', ref);
+          if (progress) {
+            return progress;
+          }
+        }
+        return null;
+      }
+      default:
+        return null;
+    }
+  }, [
+    selection,
+    confirmationIndex,
+    classRelationshipRefs,
+    metricStandardRefs,
+    relationshipRefs,
+    showConfirmations,
+  ]);
+  /** 悬停到进度环角标（confTrack）时浮出完成比例；移出即消失。 */
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+    const clear = () => setBadgeTip((current) => (current ? null : current));
+    const handleMove = (event: MouseEvent) => {
+      const track = (event.target as Element | null)?.closest?.(
+        `.${CONFIRMATION_BADGE_CLASS}`,
+      );
+      if (!track) {
+        clear();
+        return;
+      }
+      const cellId = track.closest('[data-cell-id]')?.getAttribute('data-cell-id') ?? '';
+      const progress = badgeTipIndexRef.current.get(cellId);
+      if (!progress || progress.total <= 0) {
+        clear();
+        return;
+      }
+      const badgeRect = track.getBoundingClientRect();
+      const containerRect = container.getBoundingClientRect();
+      const next = {
+        x: badgeRect.left - containerRect.left + badgeRect.width / 2,
+        y: badgeRect.top - containerRect.top,
+        confirmed: progress.confirmed,
+        total: progress.total,
+      };
+      setBadgeTip((current) =>
+        current &&
+        current.x === next.x &&
+        current.y === next.y &&
+        current.confirmed === next.confirmed &&
+        current.total === next.total
+          ? current
+          : next,
+      );
+    };
+    container.addEventListener('mousemove', handleMove);
+    container.addEventListener('mouseleave', clear);
+    return () => {
+      container.removeEventListener('mousemove', handleMove);
+      container.removeEventListener('mouseleave', clear);
+    };
+  }, []);
   const [reuseNames, setReuseNames] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [relationshipSource, setRelationshipSource] = useState<string | null>(null);
@@ -1320,6 +1553,8 @@ export default function OntologyGraph({
   const reuseCallbackRef = useRef(onReuseSelectionChange);
   const sourceRef = useRef(source);
   const hoveredNodeIdRef = useRef<string | null>(null);
+  /** 节点 id → 进度环完成比例；悬停角标时据此浮出提示。 */
+  const badgeTipIndexRef = useRef(new Map<string, TAnchorProgress>());
   const readOnlyRef = useRef(readOnly);
   const metricOpenRef = useRef(onMetricOpen);
   const standardOpenRef = useRef(onStandardOpen);
@@ -1762,6 +1997,8 @@ export default function OntologyGraph({
       adjacency: buildAdjacency(visualGraph.links),
     };
     hoveredNodeIdRef.current = null;
+    /** 节点 id → 进度环对应的完成比例，供悬停浮动提示读取。 */
+    const badgeTips = new Map<string, TAnchorProgress>();
 
     for (const node of visualGraph.nodes) {
       const position = positions.get(node.id) ?? { x: 72, y: 72 };
@@ -1773,6 +2010,14 @@ export default function OntologyGraph({
       selectionByCellId.set(node.id, { kind: 'class', value: item });
       const defaultFill = item.external ? EXTERNAL_FILL : CLASS_FILL;
       const classSeverity = diagnosticsIndex?.severityForClass(item.name) ?? null;
+      const classProgress = showConfirmations
+        ? confirmationIndex.progressFor('class', item.name, classRelationshipRefs.get(item.name))
+        : null;
+      const classAnchor = confirmationBadgeAnchor('circle', NODE_SIZE, NODE_SIZE);
+      const badge = confirmationBadge(classProgress, classAnchor.cx, classAnchor.cy);
+      if (classProgress) {
+        badgeTips.set(node.id, classProgress);
+      }
       graph.addNode({
         id: node.id,
         zIndex: 2,
@@ -1786,9 +2031,13 @@ export default function OntologyGraph({
           { tagName: 'rect', selector: 'body' },
           { tagName: 'text', selector: 'title' },
           { tagName: 'text', selector: 'referenceStatus' },
+          ...(badge?.markup ?? []),
         ],
-        attrs: classNodeAttrs(item, reuseMode, node.viewCount ?? 0, classSeverity,
-          localize('com_ui_ontology_reference_placeholder')),
+        attrs: {
+          ...classNodeAttrs(item, reuseMode, node.viewCount ?? 0, classSeverity,
+            localize('com_ui_ontology_reference_placeholder')),
+          ...(badge?.attrs ?? {}),
+        },
         ports: {
           groups: {
             boundary: {
@@ -1827,6 +2076,19 @@ export default function OntologyGraph({
         const position = positions.get(metricNodeId(metric.name)) ?? { x: 72, y: 72 };
         selectionByCellId.set(metricNodeId(metric.name), { kind: 'metric', value: metric });
         const metricSeverity = diagnosticsIndex?.severityForMetric(metric.name) ?? null;
+        const metricProgress = showConfirmations
+          ? confirmationIndex.progressFor('metric', metric.name, metricStandardRefs.get(metric.name))
+          : null;
+        const metricAnchor = confirmationBadgeAnchor(
+          'roundRect',
+          METRIC_NODE_WIDTH,
+          METRIC_NODE_HEIGHT,
+          METRIC_NODE_HEIGHT / 2,
+        );
+        const badge = confirmationBadge(metricProgress, metricAnchor.cx, metricAnchor.cy);
+        if (metricProgress) {
+          badgeTips.set(metricNodeId(metric.name), metricProgress);
+        }
         graph.addNode({
           id: metricNodeId(metric.name),
           zIndex: 3,
@@ -1838,6 +2100,7 @@ export default function OntologyGraph({
             { tagName: 'rect', selector: 'diagHalo' },
             { tagName: 'rect', selector: 'body' },
             { tagName: 'text', selector: 'title' },
+            ...(badge?.markup ?? []),
           ],
           attrs: {
             diagHalo: diagHaloAttrs(metricSeverity, METRIC_NODE_WIDTH, METRIC_NODE_HEIGHT, true),
@@ -1863,6 +2126,7 @@ export default function OntologyGraph({
               textWrap: { width: METRIC_NODE_WIDTH - 28, height: 20, ellipsis: true },
               cursor: 'pointer',
             },
+            ...(badge?.attrs ?? {}),
           },
         });
         const dimGroups = new Map<string, string[]>();
@@ -1920,6 +2184,19 @@ export default function OntologyGraph({
         const position = positions.get(standardNodeId(standard.name)) ?? { x: 72, y: 200 };
         selectionByCellId.set(standardNodeId(standard.name), { kind: 'standard', value: standard });
         const standardSeverity = diagnosticsIndex?.severityForStandard(standard.name) ?? null;
+        const standardProgress = showConfirmations
+          ? confirmationIndex.progressFor('standard', standard.name)
+          : null;
+        const standardAnchor = confirmationBadgeAnchor(
+          'roundRect',
+          METRIC_NODE_WIDTH,
+          METRIC_NODE_HEIGHT,
+          6,
+        );
+        const badge = confirmationBadge(standardProgress, standardAnchor.cx, standardAnchor.cy);
+        if (standardProgress) {
+          badgeTips.set(standardNodeId(standard.name), standardProgress);
+        }
         graph.addNode({
           id: standardNodeId(standard.name),
           zIndex: 3,
@@ -1935,6 +2212,7 @@ export default function OntologyGraph({
             { tagName: 'rect', selector: 'diagHalo' },
             { tagName: 'rect', selector: 'body' },
             { tagName: 'text', selector: 'title' },
+            ...(badge?.markup ?? []),
           ],
           attrs: {
             diagHalo: diagHaloAttrs(standardSeverity, METRIC_NODE_WIDTH, METRIC_NODE_HEIGHT, false),
@@ -1960,6 +2238,7 @@ export default function OntologyGraph({
               textWrap: { width: METRIC_NODE_WIDTH - 28, height: 20, ellipsis: true },
               cursor: 'pointer',
             },
+            ...(badge?.attrs ?? {}),
           },
         });
         const owners = layerMetrics.filter((metric) => metric.judgedBy.includes(standard.name));
@@ -2243,6 +2522,8 @@ export default function OntologyGraph({
     });
     }
 
+    badgeTipIndexRef.current = badgeTips;
+
     const frame = requestAnimationFrame(() => {
       const preserveRequested = preserveViewportRef?.current === true;
       // A delete clears the selection first, so another rebuild can run with the
@@ -2317,10 +2598,13 @@ export default function OntologyGraph({
     applySelection,
     applyViewDecorations,
     blackBox,
+    classRelationshipRefs,
+    confirmationIndex,
     diagnosticsIndex,
     fitGraph,
     localize,
     metricLayerRebuildKey,
+    metricStandardRefs,
     model,
     moveDraggedViewBox,
     onChange,
@@ -2331,6 +2615,7 @@ export default function OntologyGraph({
     refreshViewBoxes,
     reuseMode,
     schedulePersistPositions,
+    showConfirmations,
     source,
     viewGroups,
     visualGraph,
@@ -2534,6 +2819,18 @@ export default function OntologyGraph({
           aria-label={localize('com_ui_ontology_graph')}
           onContextMenu={(event) => event.preventDefault()}
         />
+        {badgeTip && (
+          <div
+            role="tooltip"
+            className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-border-light bg-surface-primary px-2 py-1 text-xs font-medium text-text-primary shadow-md"
+            style={{ left: badgeTip.x, top: badgeTip.y - 4 }}
+          >
+            {localize('com_ui_ontology_confirmation_progress', {
+              confirmed: badgeTip.confirmed,
+              total: badgeTip.total,
+            })}
+          </div>
+        )}
         {canvasMenu && (
           <div
             ref={canvasMenuRef}
@@ -2621,6 +2918,7 @@ export default function OntologyGraph({
         {renderInspector && selection && !reuseMode && (
           <OntologyInspector
             selection={selection}
+            confirmationProgress={selectionConfirmation}
             relationshipCreationDisabled={readOnly}
             readOnly={readOnly}
             model={model}

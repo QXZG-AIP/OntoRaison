@@ -107,6 +107,8 @@ function mockApi(existing = true) {
     if (path === `/ontologies/${id}/bindings`) return { data: { bindings: [] } };
     if (path === `/ontologies/${id}/versions`) return { data: { versions: [], head: null } };
     if (path === '/datasources') return { data: { datasources: [] } };
+    if (/^\/ontologies\/[^/]+\/confirmations$/.test(path))
+      return { data: { confirmations: [], summary: { total: 0, confirmed: 0, pending: 0, byAnchor: [] } } };
     throw new Error(`Unexpected request to ${path}`);
   });
 }
