@@ -7,5 +7,6 @@ version: 1.0.0
 classes:
   <ClassName>:
     # aliases: [别名1, 别名2]   # 可选：同义词/简称，仅检索与呈现，不可作引用名（仅类与指标可用）
+    # labels: [域名]              # 可选：分类标签（业务域归类），仅分组与过滤（类/关系/指标/标准可用）
     properties:
       name: { type: string, required: true }

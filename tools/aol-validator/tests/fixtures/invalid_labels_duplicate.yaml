@@ -1,0 +1,7 @@
+ontology: qxzg.label-bad-dup
+version: 1.0.0
+classes:
+  Product:
+    labels: [商品, 商品]
+    properties:
+      productCode: { type: string, required: true }

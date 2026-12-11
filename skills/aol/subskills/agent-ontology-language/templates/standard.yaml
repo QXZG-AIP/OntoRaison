@@ -17,6 +17,7 @@ classes:                            # 可选：类定义
     # instantiable: false          # 可选：概念类不物化（默认 true，无需显式）
     displayName: <类显示名>         # 可选：显示名（缺省回退用类名）
     # aliases: [别名1, 别名2]       # 可选：同义词/简称，仅检索与呈现，不可作引用名（仅类与指标可用）
+    # labels: [域名]                # 可选：分类标签（业务域归类），仅分组与过滤（类/关系/指标/标准可用）
     description: <类描述>           # 可选：文字描述（任意长度）
     properties:                     # 可选：属性约束
       # 数据属性（type 必填，只能是数据类型关键字）：
@@ -37,6 +38,7 @@ relationships:                      # 可选：关系（类间关系）
     to: <类名>                      # 必填：目标类（单值 refString；跨模块用 Prefix:Term）
     cardinality: many-to-many      # 可选：one-to-one | one-to-many | many-to-one | many-to-many
     displayName: <关系显示名>       # 可选
+    # labels: [域名]                # 可选：分类标签（业务域归类），仅分组与过滤
     description: <关系描述>         # 可选
     properties:                     # 可选：边属性
       # <propName>: { type: <类型> }
@@ -45,6 +47,7 @@ metrics:                            # 可选：分析指标（本体顶层；与
   <metricName>:                     # 指标名（推荐名词，如 throughput）
     displayName: <指标显示名>        # 必填：人类可读显示名（非空）
     # aliases: [别名1, 别名2]       # 可选：同义词/简称，仅检索与呈现，不可作引用名（仅类与指标可用）
+    # labels: [域名]                # 可选：分类标签（业务域归类），仅分组与过滤（类/关系/指标/标准可用）
     description: <指标描述>          # 必填：这个量是什么
     facts: [<事实类名>]              # 必填：从哪些业务过程计算（至少 1 个类）
     dimensions: [<类名>, <类名>.<属性名>]  # 可选：封闭维度列表（date/datetime 属性自动支持年/季/月/周/日[/小时]）
@@ -62,6 +65,7 @@ standards:                          # 可选：评判标准注册表（本体顶
   <standardName>:                   # 标准名（推荐名词，如 gradeLevel）；一份定义可被多个指标 judgedBy 引用
     displayName: <标准显示名>        # 必填：人类可读显示名（非空）
     description: <标准描述>          # 必填：这套标准在判什么
+    # labels: [域名]                # 可选：分类标签（业务域归类），仅分组与过滤
     definition: |                   # 必填：Markdown 评判规则（语言层不解析阈值）
       # 评判规则
       ## 适用范围                   # 这套口径适用于哪些指标 / 哪个层级

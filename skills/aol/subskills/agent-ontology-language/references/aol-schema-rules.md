@@ -92,15 +92,17 @@
     "description": { "type": "string" },
     "displayName": { "type": "string", "minLength": 1 },
     "aliases": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "labels": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
     "properties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/propertyConstraint" }, "propertyNames": { "$ref": "#/$defs/termName" } },
     "functions": { "type": "object", "additionalProperties": { "$ref": "#/$defs/functionDef" }, "propertyNames": { "$ref": "#/$defs/termName" } }
   }
 }
 ```
 
-- `additionalProperties: false`：类定义中不允许额外字段（共 6 个允许字段：`instantiable`、`description`、`displayName`、`aliases`、`properties`、`functions`）
+- `additionalProperties: false`：类定义中不允许额外字段（共 7 个允许字段：`instantiable`、`description`、`displayName`、`aliases`、`labels`、`properties`、`functions`）
 - `displayName` 为可选显示名，任意 UTF-8（如中文），禁止空串
 - `aliases` 为可选术语别名列表（同义词 / 简称），仅供检索命中与呈现，不可作引用名；语义见主文档 §2.3
+- `labels` 为可选分类标签列表（业务域归类等），仅供分组与精确过滤，不可作引用名、不进全文索引；语义见主文档 §2.5
 - `description` 字段为可选的描述信息，语义见主文档 §2.1
 - `properties` 的值约束见下文 `propertyConstraint`
 - `functions` 的键名（函数名）也必须匹配 `termName` 模式；值约束见下文 `functionDef`
@@ -143,7 +145,7 @@
 
 ```json
 {
-  "description": "指标定义：displayName + description + guidance（Markdown 计算指南）+ facts（事实类），可选 dimensions（封闭维度）/ derivedFrom（基础指标）/ judgedBy（评判标准引用）/ aliases（术语别名，仅检索与呈现）",
+  "description": "指标定义：displayName + description + guidance（Markdown 计算指南）+ facts（事实类），可选 dimensions（封闭维度）/ derivedFrom（基础指标）/ judgedBy（评判标准引用）/ aliases（术语别名，仅检索与呈现）/ labels（分类标签，仅分组与过滤）",
   "type": "object",
   "additionalProperties": false,
   "required": ["displayName", "description", "guidance", "facts"],
@@ -172,12 +174,13 @@
       "uniqueItems": true,
       "items": { "$ref": "#/$defs/refString" }
     },
-    "aliases": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+    "aliases": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "labels": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
   }
 }
 ```
 
-- `required: [displayName, description, guidance, facts]`；`facts` 至少 1 项；可选列表 dimensions / derivedFrom / judgedBy / aliases 均 `uniqueItems`；`aliases` 另带 `minItems: 1`（空数组不合法）与 item `minLength: 1`、无 pattern
+- `required: [displayName, description, guidance, facts]`；`facts` 至少 1 项；可选列表 dimensions / derivedFrom / judgedBy / aliases / labels 均 `uniqueItems`；`aliases` 与 `labels` 另带 `minItems: 1`（空数组不合法）与 item `minLength: 1`、无 pattern
 - `facts` / `derivedFrom` / `judgedBy` 用 `refString`；`dimensions` 用 `dimensionRef`（可接 `.property`）
 - `aliases` 项为普通字符串（非 `refString`）：别名不是术语名，不可出现在任何引用位置
 - 指标名与类名 / 关系名 / 标准名不得相同（R10）；引用存在性与派生环见 R53–R55，`judgedBy` 引用存在性见 R58；复合指标维度 / 事实覆盖见 R56 / R57
@@ -195,12 +198,13 @@
   "properties": {
     "displayName": { "type": "string", "minLength": 1 },
     "description": { "type": "string" },
-    "definition": { "type": "string" }
+    "definition": { "type": "string" },
+    "labels": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
   }
 }
 ```
 
-- `additionalProperties: false`：只允许 `displayName` / `description` / `definition`，且**三个均必填**
+- `additionalProperties: false`：只允许 `displayName` / `description` / `definition`（三个均必填）+ 可选 `labels`
 - `definition` 为多行 Markdown 评判规则；schema 不拆分、不校验章节结构，也不解析阈值
 - `standards` 是本体顶层字段（`additionalProperties: standardDef`、`propertyNames: termName`）；类定义、关系定义、function 定义与 metric 定义写它会被各自的 `additionalProperties: false` 拒绝
 
@@ -218,6 +222,7 @@
     "cardinality": { "$ref": "#/$defs/cardinality" },
     "description": { "type": "string" },
     "displayName": { "type": "string", "minLength": 1 },
+    "labels": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
     "properties": {
       "type": "object",
       "additionalProperties": { "$ref": "#/$defs/propertyConstraint" },
@@ -227,7 +232,7 @@
 }
 ```
 
-- `additionalProperties: false`：只有上述 6 个字段（含 `displayName`）
+- `additionalProperties: false`：只有上述 7 个字段（含 `displayName` / `labels`）
 - `from` 和 `to` 为**必填单值** `refString`（§3），不可出现在类内 `propertyConstraint` 中
 - `properties` 为关系边属性 schema（`hasEdgeProperty`），每个键一个 `propertyConstraint`
 - `cardinality` / `description` / `displayName` 可选
@@ -313,11 +318,11 @@
 | 定义 | additionalProperties | 说明 |
 |---|---|---|
 | 顶层 | `false` | 只有 10 个允许的顶层字段（含 `aolVersion` / `displayName` / `metrics` / `standards`） |
-| classDef | `false` | 只有 6 个允许的类字段（含 `displayName` / `aliases`） |
+| classDef | `false` | 只有 7 个允许的类字段（含 `displayName` / `aliases` / `labels`） |
 | functionDef | `false` | 只有 displayName/description/definition（均必填） |
-| metricDef | `false` | displayName / description / guidance / facts（必填）+ 可选 dimensions / derivedFrom / judgedBy / aliases |
-| standardDef | `false` | 只有 displayName/description/definition（均必填） |
-| relationshipDef | `false` | 只有 6 个允许的关系字段（含 `displayName`） |
+| metricDef | `false` | displayName / description / guidance / facts（必填）+ 可选 dimensions / derivedFrom / judgedBy / aliases / labels |
+| standardDef | `false` | displayName/description/definition（均必填）+ 可选 labels |
+| relationshipDef | `false` | 只有 7 个允许的关系字段（含 `displayName` / `labels`） |
 | propertyConstraint | `false` | 只有 type + 数据约束字段 + description |
 
 ## 11. 边界情况
@@ -331,3 +336,4 @@
 7. **default 值类型**：`default: true`（JSON Schema 布尔值 `true`）表示接受任意类型，不是布尔约束
 8. **跨模块引用**：关系的 `from` / `to`，以及指标的 `facts` / `derivedFrom` / `dimensions` / `judgedBy`，支持 `Prefix:Term` 限定形式（`dimensions` 还可接 `.property`）；`Prefix` 由 `imports[i].alias`（缺省时以 `imports[i].module` 值）提供。`propertyConstraint.type` 只接受 datatype 枚举，不接受类名或限定引用。
 9. **`aliases: []` 不合法；别名不可作引用名**：类 / 指标的可选 `aliases` 写了至少 1 项（`minItems: 1`）、不重复（`uniqueItems`）、每项非空（`minLength: 1`）；别名仅服务检索与呈现，任何引用位置（`facts` / `dimensions` / `derivedFrom` / `judgedBy` / `from` / `to`）写别名即未定义术语，照旧报错
+10. **`labels: []` 不合法；标签不可作引用名**：类 / 关系 / 指标 / 标准的可选 `labels` 写了至少 1 项（`minItems: 1`）、不重复（`uniqueItems`）、每项非空（`minLength: 1`）；标签仅服务分组与精确过滤，任何引用位置写标签值即未定义术语，照旧报错；不进全文索引

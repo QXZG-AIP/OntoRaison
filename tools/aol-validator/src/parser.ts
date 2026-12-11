@@ -240,6 +240,7 @@ function parseClasses(
       description: dictOpt<string>(raw, 'description'),
       displayName: dictOpt<string>(raw, 'displayName'),
       aliases: dictList(raw, 'aliases'),
+      labels: dictList(raw, 'labels'),
       properties: parsePropertyConstraints(
         isRecord(propertiesRaw) ? propertiesRaw : {},
         filePath,
@@ -283,6 +284,7 @@ function parseRelationships(
       cardinality: dictGet(raw, 'cardinality', 'many-to-many') as string,
       description: dictOpt<string>(raw, 'description'),
       displayName: dictOpt<string>(raw, 'displayName'),
+      labels: dictList(raw, 'labels'),
       properties: parsePropertyConstraints(
         isRecord(propertiesRaw) ? propertiesRaw : {},
         filePath,
@@ -391,6 +393,7 @@ function parseStandards(
       displayName: dictStr(raw, 'displayName'),
       description: dictStr(raw, 'description'),
       definition: dictStr(raw, 'definition'),
+      labels: dictList(raw, 'labels'),
       location: loc,
     };
   }
@@ -419,6 +422,7 @@ function parseMetrics(
       derivedFrom: dictList(raw, 'derivedFrom'),
       judgedBy: dictList(raw, 'judgedBy'),
       aliases: dictList(raw, 'aliases'),
+      labels: dictList(raw, 'labels'),
       location: loc,
     };
   }
