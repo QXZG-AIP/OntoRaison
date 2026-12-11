@@ -1,11 +1,14 @@
 import type { PendingInspectorEdit } from './inspectorChanges';
 import type { ReactNode } from 'react';
+import { useMemo } from 'react';
 import { useLocalize } from '~/hooks';
-import OntologyInspector from './Inspector';
+import OntologyInspector, { selectionConfirmationProgress } from './Inspector';
 import type { GraphSelection } from './Inspector';
 import type { OntologyModel } from './model';
 import type { OntologyEntityTarget } from './Graph';
 import type { DiagnosticsIndex } from './diagnostics';
+import { buildConfirmationIndex } from './confirmations';
+import type { TOntologyConfirmation, TOntologyConfirmationSummary } from '@ontology/shared';
 import { PanelResizer, defaultInspectorWidth, useResizableWidth } from './PanelResizer';
 
 const INSPECTOR_MIN_WIDTH = 256;
@@ -33,6 +36,12 @@ type SelectionInspectorRailProps = {
   onBindingContentChange?: (content: string) => void;
   onBindingCancel?: () => void;
   diagnostics?: DiagnosticsIndex | null;
+  /** 口径确认记录；用于标题进度与字段旁核验控件。 */
+  confirmations?: TOntologyConfirmation[] | null;
+  confirmationSummary?: TOntologyConfirmationSummary | null;
+  showConfirmations?: boolean;
+  /** 手动切换核验状态：待核验→确认，已核验→撤销。 */
+  onToggleConfirmation?: (unitIds: string[], nextConfirmed: boolean) => void;
 };
 
 /** Right-hand selection panel shared by Master / Product / Workspace. */
@@ -56,6 +65,10 @@ export default function SelectionInspectorRail({
   onBindingContentChange,
   onBindingCancel,
   diagnostics = null,
+  confirmations = null,
+  confirmationSummary = null,
+  showConfirmations = true,
+  onToggleConfirmation,
 }: SelectionInspectorRailProps) {
   const localize = useLocalize();
   const { width, resizing, startResize, handleKeyDown } = useResizableWidth({
@@ -65,6 +78,17 @@ export default function SelectionInspectorRail({
     handleEdge: 'left',
     storageKey: 'ontology_inspector_width',
   });
+  const confirmationIndex = useMemo(
+    () => buildConfirmationIndex(confirmations, confirmationSummary),
+    [confirmations, confirmationSummary],
+  );
+  const confirmationProgress = useMemo(
+    () =>
+      selection && showConfirmations
+        ? selectionConfirmationProgress(selection, confirmationIndex, model)
+        : null,
+    [selection, showConfirmations, confirmationIndex, model],
+  );
 
   if (!selection || model.error) {
     return null;
@@ -109,6 +133,10 @@ export default function SelectionInspectorRail({
             onBindingContentChange={onBindingContentChange}
             onBindingCancel={onBindingCancel}
             diagnostics={diagnostics}
+            confirmationProgress={confirmationProgress}
+            confirmationIndex={confirmationIndex}
+            showConfirmations={showConfirmations}
+            onToggleConfirmation={onToggleConfirmation}
           />
         </div>
       </aside>

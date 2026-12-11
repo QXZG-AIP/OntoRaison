@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import EntitySelect from './EntitySelect';
 import AliasInput from './AliasInput';
-import { ChevronLeft, Plus, Trash2, X } from 'lucide-react';
+import { ChevronLeft, CircleCheck, CircleHelp, Plus, Trash2, X } from 'lucide-react';
 import { useToastContext } from '@librechat/client';
 import { ONTOLOGY_PRIMITIVE_TYPES } from 'librechat-data-provider';
 import { hasUnsavedInspectorChanges, type InspectorFormValues, type PendingInspectorEdit } from './inspectorChanges';
@@ -13,6 +13,20 @@ import {
   localizeOntologyMutationError,
 } from './issues';
 import type { DiagnosticsIndex, IssueSeverity, LocatedIssue } from './diagnostics';
+import {
+  confirmationBadgeVisual,
+  CONFIRMATION_BADGE_TRACK_COLOR,
+  CONFIRMATION_CONFIRMED_COLOR,
+  CONFIRMATION_PENDING_COLOR,
+  classAggregateRefs,
+  metricAggregateRefs,
+  relationshipRefsByModel,
+  type ConfirmationIndex,
+  type TAnchorProgress,
+  type TConfirmationSlot,
+  type TConfirmationState,
+} from './confirmations';
+import type { TCaliberAnchor, TCaliberAnchorKind, TOntologyConfirmation } from '@ontology/shared';
 import { isInlineClassTabIssue } from './diagnostics';
 import { DIAGNOSTIC_ERROR_STROKE, DIAGNOSTIC_WARNING_STROKE } from './diagnostics/style';
 import type { OntologyEntityTarget } from './graphTypes';
@@ -148,6 +162,14 @@ interface InspectorProps {
   onBindingCancel?: () => void;
   /** Structured validation markers for tabs and list rows. */
   diagnostics?: DiagnosticsIndex | null;
+  /** 当前选中项的确认完成比例，展示在标题旁。 */
+  confirmationProgress?: TAnchorProgress | null;
+  /** 确认索引；用于把核验控件贴到对应字段旁。 */
+  confirmationIndex?: ConfirmationIndex | null;
+  /** 是否展示核验控件（沿用画布上的「显示核验情况」开关）。 */
+  showConfirmations?: boolean;
+  /** 手动切换核验状态：待核验→确认，已核验→撤销。 */
+  onToggleConfirmation?: (unitIds: string[], nextConfirmed: boolean) => void;
 }
 
 function severityDotColor(severity: IssueSeverity | null | undefined): string | null {
@@ -172,6 +194,444 @@ function SeverityDot({ severity }: { severity: IssueSeverity | null | undefined 
       aria-hidden="true"
     />
   );
+}
+
+/** 标题旁的核验进度环（空环=0%、绿弧按比例、整圈=100%），悬停提示完成比例。 */
+function TitleConfirmationRing({
+  progress,
+  onJump,
+}: {
+  progress: TAnchorProgress | null | undefined;
+  /** 有待核项时点击跳转到其中一个未核验内容位置。 */
+  onJump?: () => void;
+}) {
+  const localize = useLocalize();
+  const size = 14;
+  const center = size / 2;
+  const strokeWidth = 2;
+  const radius = center - strokeWidth / 2;
+  const visual = confirmationBadgeVisual(progress, center, center, radius);
+  if (!visual) {
+    return null;
+  }
+  const label = localize('com_ui_ontology_confirmation_progress', {
+    confirmed: progress!.confirmed,
+    total: progress!.total,
+  });
+  const body = (
+    <>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <circle
+          cx={center}
+          cy={center}
+          r={radius}
+          fill="none"
+          stroke={CONFIRMATION_BADGE_TRACK_COLOR}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+        />
+        {visual.full ? (
+          <circle
+            cx={center}
+            cy={center}
+            r={radius}
+            fill="none"
+            stroke={CONFIRMATION_CONFIRMED_COLOR}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+          />
+        ) : visual.arcPath ? (
+          <path
+            d={visual.arcPath}
+            fill="none"
+            stroke={CONFIRMATION_CONFIRMED_COLOR}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+          />
+        ) : null}
+        {visual.checkPath ? (
+          <path
+            d={visual.checkPath}
+            fill="none"
+            stroke={CONFIRMATION_CONFIRMED_COLOR}
+            strokeWidth={strokeWidth * 0.85}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ) : null}
+      </svg>
+      {`${progress!.confirmed}/${progress!.total}`}
+    </>
+  );
+  const baseClass = 'inline-flex shrink-0 items-center gap-1 text-xs font-normal text-text-secondary';
+  if (onJump && progress!.pending > 0) {
+    const jumpLabel = localize('com_ui_ontology_confirmation_jump_pending');
+    return (
+      <button
+        type="button"
+        onClick={onJump}
+        data-testid="confirmation-ring-jump"
+        className={`${baseClass} cursor-pointer rounded-md px-1 hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
+        aria-label={label}
+        title={jumpLabel}
+      >
+        {body}
+      </button>
+    );
+  }
+  return (
+    <span className={baseClass} role="img" aria-label={label} title={label}>
+      {body}
+    </span>
+  );
+}
+
+/**
+ * 口径核验状态图标：已确认 → 对勾圆，存疑 → 问号圆；悬浮显示状态说明，只读展示。
+ */
+function ConfirmationStatusIcon({ confirmed, testId }: { confirmed: boolean; testId: string }) {
+  const localize = useLocalize();
+  const color = confirmed ? CONFIRMATION_CONFIRMED_COLOR : CONFIRMATION_PENDING_COLOR;
+  const label = localize(
+    confirmed
+      ? 'com_ui_ontology_confirmation_status_confirmed'
+      : 'com_ui_ontology_confirmation_status_pending',
+  );
+  return (
+    <HintTip text={label}>
+      <span
+        role="img"
+        aria-label={label}
+        data-testid={testId}
+        className="inline-flex size-[18px] items-center justify-center rounded-full"
+        style={{ color, backgroundColor: `${color}1f` }}
+      >
+        {confirmed ? <CircleCheck className="size-3.5" /> : <CircleHelp className="size-3.5" />}
+      </span>
+    </HintTip>
+  );
+}
+
+/**
+ * 贴在「含义说明」字段旁的核验按钮：按钮上的图标表示当前口径状态（? 未确认 / ✓ 已确认），
+ * 点击一次在两态间手动切换；悬浮说明只讲当前状态。
+ */
+function ConfirmationToggle({
+  units,
+  disabled = false,
+  onToggle,
+}: {
+  units: TOntologyConfirmation[];
+  disabled?: boolean;
+  onToggle: (unitIds: string[], nextConfirmed: boolean) => void;
+}) {
+  const localize = useLocalize();
+  if (units.length === 0) {
+    return null;
+  }
+  const allConfirmed = units.every((unit) => unit.status === 'confirmed');
+  const ids = units.map((unit) => unit.unitId);
+  const color = allConfirmed ? CONFIRMATION_CONFIRMED_COLOR : CONFIRMATION_PENDING_COLOR;
+  const statusLabel = localize(
+    allConfirmed
+      ? 'com_ui_ontology_confirmation_status_confirmed'
+      : 'com_ui_ontology_confirmation_status_pending',
+  );
+  return (
+    <span className="ml-auto inline-flex shrink-0 items-center">
+      <HintTip text={statusLabel}>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={allConfirmed}
+          aria-label={statusLabel}
+          data-testid="confirmation-toggle"
+          onClick={() => onToggle(ids, !allConfirmed)}
+          className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md border border-border-light transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-60"
+          style={{ color, backgroundColor: `${color}1f` }}
+        >
+          {allConfirmed ? <CircleCheck className="size-3.5" /> : <CircleHelp className="size-3.5" />}
+        </button>
+      </HintTip>
+    </span>
+  );
+}
+
+/** 只读的口径核验状态标记，供列表行显示「是否核验」。 */
+function ConfirmationMark({ state }: { state: TConfirmationState | null }) {
+  if (!state) {
+    return null;
+  }
+  const confirmed = state === 'confirmed';
+  return (
+    <ConfirmationStatusIcon
+      confirmed={confirmed}
+      testId={confirmed ? 'confirmation-mark-confirmed' : 'confirmation-mark-pending'}
+    />
+  );
+}
+
+/**
+ * 对象自身含义说明（无 field 锚点）在面板里落哪个槽位：标准落在「定义」，其余落在
+ * 「描述」。`confirmationAnchorFor`（槽位 → 锚点）与 `selfAnchorSlot`（锚点 → 槽位）
+ * 共用这一条规则，避免两处各写一遍导致不一致。
+ */
+function selfDescriptionSlot(kind: string): TConfirmationSlot {
+  return kind === 'standard' ? 'definition' : 'description';
+}
+
+/**
+ * 选中项某个字段上的口径锚点（槽位 → 锚点）：
+ * - `description` 对象/条目自身的含义说明（标准没有描述口径，返回 null）；
+ * - `definition` 方法定义（带 field=definition）与标准定义（沿用无 field 的历史锚点）；
+ * - `guidance` / `dimensions` 指标的计算方法与约束 / 维度（带对应 field）。
+ */
+function confirmationAnchorFor(
+  selection: GraphSelection,
+  model: OntologyModel,
+  index: ConfirmationIndex,
+  slot: TConfirmationSlot,
+): TCaliberAnchor | null {
+  if (slot === 'guidance') {
+    return selection.kind === 'metric'
+      ? { kind: 'metric', ref: selection.value.name, field: 'guidance' }
+      : null;
+  }
+  if (slot === 'dimensions') {
+    return selection.kind === 'metric'
+      ? { kind: 'metric', ref: selection.value.name, field: 'dimensions' }
+      : null;
+  }
+  if (slot === 'definition' && selection.kind === 'function') {
+    return {
+      kind: 'class',
+      ref: selection.value.owner,
+      item: selection.value.name,
+      itemKind: 'function',
+      field: 'definition',
+    };
+  }
+  // 走到这里只剩「对象自身的含义说明」：描述或标准的定义，两槽共用同一条选择规则。
+  if (selfDescriptionSlot(selection.kind) !== slot) {
+    return null;
+  }
+  switch (selection.kind) {
+    case 'class':
+      return { kind: 'class', ref: selection.value.name };
+    case 'metric':
+      return { kind: 'metric', ref: selection.value.name };
+    case 'standard':
+      return { kind: 'standard', ref: selection.value.name };
+    case 'property':
+    case 'function':
+      return { kind: 'class', ref: selection.value.owner, item: selection.value.name };
+    case 'relationship': {
+      const refs = relationshipRefsByModel(model).get(selection.value.id) ?? [];
+      const ref = refs.find((candidate) => index.unitsFor('relationship', candidate).length > 0);
+      return { kind: 'relationship', ref: ref ?? selection.value.name };
+    }
+    default:
+      return null;
+  }
+}
+
+/** 选中项的核验进度：类/指标把名下关系/标准的说明一并计入，与画布角标口径一致。 */
+export function selectionConfirmationProgress(
+  selection: GraphSelection,
+  index: ConfirmationIndex,
+  model: OntologyModel,
+): TAnchorProgress | null {
+  switch (selection.kind) {
+    case 'class':
+      return index.progressFor(
+        'class',
+        selection.value.name,
+        classAggregateRefs(model).get(selection.value.name),
+      );
+    case 'metric':
+      return index.progressFor(
+        'metric',
+        selection.value.name,
+        metricAggregateRefs(model).get(selection.value.name),
+      );
+    case 'standard':
+      return index.progressFor('standard', selection.value.name);
+    case 'property':
+    case 'function':
+      return index.progressForItem('class', selection.value.owner, selection.value.name);
+    case 'relationship': {
+      for (const ref of relationshipRefsByModel(model).get(selection.value.id) ?? []) {
+        const progress = index.progressFor('relationship', ref);
+        if (progress) {
+          return progress;
+        }
+      }
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** 当前选中项的未核单元（与进度圈同口径），按稳定顺序，供点击进度圈依次跳转。 */
+export function selectionPendingUnits(
+  selection: GraphSelection,
+  index: ConfirmationIndex,
+  model: OntologyModel,
+): TOntologyConfirmation[] {
+  switch (selection.kind) {
+    case 'class':
+      return index.pendingUnits('class', selection.value.name, {
+        extraRefs: classAggregateRefs(model).get(selection.value.name),
+      });
+    case 'metric':
+      return index.pendingUnits('metric', selection.value.name, {
+        extraRefs: metricAggregateRefs(model).get(selection.value.name),
+      });
+    case 'standard':
+      return index.pendingUnits('standard', selection.value.name);
+    case 'property':
+    case 'function':
+      return index.pendingUnits('class', selection.value.owner, { item: selection.value.name });
+    case 'relationship': {
+      const seen = new Set<string>();
+      const out: TOntologyConfirmation[] = [];
+      for (const ref of relationshipRefsByModel(model).get(selection.value.id) ?? []) {
+        for (const unit of index.pendingUnits('relationship', ref)) {
+          if (!seen.has(unit.id)) {
+            seen.add(unit.id);
+            out.push(unit);
+          }
+        }
+      }
+      return out;
+    }
+    default:
+      return [];
+  }
+}
+
+/** 点击进度圈后要跳去的位置：本面板内的字段，或某个子对象的详情面板。 */
+export type TConfirmationJump =
+  | { kind: 'field'; field: TConfirmationSlot }
+  | { kind: 'select'; target: OntologyEntityTarget };
+
+/** 选中项的稳定标识，用于在同一次停留内轮转待核项。 */
+function selectionScopeKey(selection: GraphSelection): string {
+  switch (selection.kind) {
+    case 'class':
+      return `class:${selection.value.name}`;
+    case 'metric':
+      return `metric:${selection.value.name}`;
+    case 'standard':
+      return `standard:${selection.value.name}`;
+    case 'property':
+      return `property:${selection.value.owner}:${selection.value.name}`;
+    case 'function':
+      return `function:${selection.value.owner}:${selection.value.name}`;
+    case 'relationship':
+      return `relationship:${selection.value.id}`;
+    default:
+      return 'ontology';
+  }
+}
+
+/** 实体目标的稳定标识，与 selectionScopeKey 同构，供跳转到子对象后维持高亮。 */
+function targetScopeKey(target: OntologyEntityTarget): string {
+  switch (target.kind) {
+    case 'class':
+      return `class:${target.name}`;
+    case 'metric':
+      return `metric:${target.name}`;
+    case 'standard':
+      return `standard:${target.name}`;
+    case 'property':
+      return `property:${target.owner}:${target.name}`;
+    case 'function':
+      return `function:${target.owner}:${target.name}`;
+    case 'relationship':
+      return `relationship:${target.id}`;
+    default:
+      return 'ontology';
+  }
+}
+
+/** 某口径锚点是否就是当前选中项自身的「含义说明」。 */
+function isSelectionSelfAnchor(
+  selection: GraphSelection,
+  anchor: TCaliberAnchor,
+  model: OntologyModel,
+): boolean {
+  const item = anchor.item?.trim() || null;
+  switch (selection.kind) {
+    case 'class':
+      return anchor.kind === 'class' && anchor.ref === selection.value.name && item == null;
+    case 'metric':
+      return anchor.kind === 'metric' && anchor.ref === selection.value.name && item == null;
+    case 'standard':
+      return anchor.kind === 'standard' && anchor.ref === selection.value.name && item == null;
+    case 'property':
+    case 'function':
+      return (
+        anchor.kind === 'class' &&
+        anchor.ref === selection.value.owner &&
+        item === selection.value.name
+      );
+    case 'relationship':
+      return (
+        anchor.kind === 'relationship' &&
+        item == null &&
+        (relationshipRefsByModel(model).get(selection.value.id) ?? []).includes(anchor.ref)
+      );
+    default:
+      return false;
+  }
+}
+
+/** 自身锚点落在面板内的哪个字段：带 field 的按下沉字段，其余按自身含义说明的槽位规则。 */
+function selfAnchorSlot(selection: GraphSelection, anchor: TCaliberAnchor): TConfirmationSlot {
+  if (anchor.field === 'definition' || anchor.field === 'guidance' || anchor.field === 'dimensions') {
+    return anchor.field;
+  }
+  return selfDescriptionSlot(selection.kind);
+}
+
+/** 把一条未核单元解析成跳转目标：自身说明 → 面板内字段；子对象 → 选中该对象。 */
+export function resolveConfirmationJump(
+  selection: GraphSelection,
+  model: OntologyModel,
+  unit: TOntologyConfirmation,
+): TConfirmationJump | null {
+  const anchor = unit.anchor;
+  if (isSelectionSelfAnchor(selection, anchor, model)) {
+    return { kind: 'field', field: selfAnchorSlot(selection, anchor) };
+  }
+  const item = anchor.item?.trim() || null;
+  if (anchor.kind === 'class' && item) {
+    const isFunction =
+      anchor.itemKind === 'function' ||
+      model.functions.some((fn) => fn.owner === anchor.ref && fn.name === item);
+    if (!isFunction) {
+      return { kind: 'select', target: { kind: 'property', owner: anchor.ref, name: item } };
+    }
+    // 方法自己的定义字段在方法详情里，直接落在方法上、由目标面板自己决定高亮字段。
+    return { kind: 'select', target: { kind: 'function', owner: anchor.ref, name: item } };
+  }
+  if (anchor.kind === 'relationship') {
+    for (const [id, refs] of relationshipRefsByModel(model)) {
+      if (refs.includes(anchor.ref)) {
+        return { kind: 'select', target: { kind: 'relationship', id } };
+      }
+    }
+    return null;
+  }
+  if (anchor.kind === 'standard') {
+    return { kind: 'select', target: { kind: 'standard', name: anchor.ref } };
+  }
+  if (anchor.kind === 'metric') {
+    return { kind: 'select', target: { kind: 'metric', name: anchor.ref } };
+  }
+  return null;
 }
 
 function InlineIssueList({
@@ -332,6 +792,8 @@ function Field({
   identifier = false,
   moduleName = false,
   required = false,
+  confirmationSlot,
+  highlightField,
 }: {
   label: string;
   value: string;
@@ -344,26 +806,47 @@ function Field({
   /** Ontology ids follow the looser module-name rule (dots allowed). */
   moduleName?: boolean;
   required?: boolean;
+  /** 贴在标签旁的核验控件（口径确认状态 + 手动切换）。 */
+  confirmationSlot?: ReactNode;
+  /** 进度圈点击定位时高亮的字段（供滚动定位与视觉提示）。 */
+  highlightField?: TConfirmationSlot;
 }) {
   const localize = useLocalize();
   const issueId = useId();
+  const fieldId = useId();
   const identifierRule = moduleName ? isValidOntologyModuleName : isValidOntologyIdentifier;
   const invalid = identifier && value.trim().length > 0 && !identifierRule(value);
   const borderClass = invalid ? ' border-border-destructive focus:border-border-destructive' : '';
   const className = `w-full rounded-lg border border-border-light bg-presentation px-3 text-sm text-text-primary outline-none focus:border-primary focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-60 ${mono ? 'font-mono' : ''}${borderClass}`;
   return (
-    <label className="block space-y-1.5 text-xs font-medium text-text-secondary">
-      <span className="flex items-center gap-1">
-        {label}
-        {required && (
-          <span className="text-text-destructive" aria-hidden="true">
-            *
-          </span>
-        )}
+    <div
+      className="block space-y-1.5 text-xs font-medium text-text-secondary"
+      data-confirmation-highlight={highlightField}
+      style={
+        highlightField
+          ? {
+              outline: `2px solid ${CONFIRMATION_PENDING_COLOR}`,
+              outlineOffset: '2px',
+              borderRadius: '0.5rem',
+            }
+          : undefined
+      }
+    >
+      <div className="flex items-center gap-1">
+        <label htmlFor={fieldId} className="inline-flex items-center gap-1">
+          {label}
+          {required && (
+            <span className="text-text-destructive" aria-hidden="true">
+              *
+            </span>
+          )}
+        </label>
         {hint && <HintTip text={hint} />}
-      </span>
+        {confirmationSlot}
+      </div>
       {multiline ? (
         <textarea
+          id={fieldId}
           value={value}
           placeholder={label}
           onChange={(event) => onChange(event.target.value)}
@@ -376,6 +859,7 @@ function Field({
         />
       ) : (
         <input
+          id={fieldId}
           value={value}
           placeholder={label}
           onChange={(event) => onChange(event.target.value)}
@@ -391,7 +875,7 @@ function Field({
           {localize(moduleName ? 'com_ui_ontology_module_name_invalid' : 'com_ui_ontology_identifier_invalid')}
         </span>
       )}
-    </label>
+    </div>
   );
 }
 
@@ -415,6 +899,10 @@ export default function OntologyInspector({
   onBindingContentChange,
   onBindingCancel,
   diagnostics = null,
+  confirmationProgress = null,
+  confirmationIndex = null,
+  showConfirmations = true,
+  onToggleConfirmation,
 }: InspectorProps) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
@@ -441,6 +929,16 @@ export default function OntologyInspector({
   const [deleteDescription, setDeleteDescription] = useState<ReactNode>('');
   const deleteConfirmRef = useRef<(() => void) | null>(null);
   const [newChild, setNewChild] = useState<ChildKind | null>(null);
+  /** 进度圈点击后要高亮/滚动的字段，连同其作用域，作用域变化时自动失效。 */
+  const [confirmationJump, setConfirmationJump] = useState<{
+    field: TConfirmationSlot;
+    scope: string;
+  } | null>(null);
+  /** 同一次停留内的待核项轮转位置。 */
+  const confirmationJumpCycleRef = useRef(0);
+  const confirmationJumpScopeRef = useRef<string | null>(null);
+  const confirmationJumpScrollRef = useRef(false);
+  const confirmationJumpContainerRef = useRef<HTMLDivElement>(null);
   const returnClassTabRef = useRef<ClassTab | null>(null);
   const lastClassNameRef = useRef<string | null>(null);
   const lastMetricNameRef = useRef<string | null>(null);
@@ -457,6 +955,99 @@ export default function OntologyInspector({
     const current = datatype.trim() && !known.has(datatype) ? datatype : '';
     return { primitives, classes, current };
   }, [datatype, model.classes]);
+
+  /** 核验控件是否可用：开关打开、有索引、能写回时才渲染。 */
+  const confirmationsVisible = Boolean(showConfirmations && confirmationIndex && onToggleConfirmation);
+
+  /**
+   * 选中项某个字段上的口径控件：既显示核验状态，也可点一下手动切换。
+   * 没有锚点、或该字段没有「值得核」单元时不渲染。
+   */
+  const renderConfirmationSlot = (slot: TConfirmationSlot): ReactNode => {
+    if (!confirmationsVisible || !confirmationIndex || !onToggleConfirmation) {
+      return null;
+    }
+    const anchor = confirmationAnchorFor(selection, model, confirmationIndex, slot);
+    if (!anchor) {
+      return null;
+    }
+    const units = confirmationIndex.unitsFor(anchor.kind, anchor.ref, anchor.item, anchor.field);
+    if (units.length === 0) {
+      return null;
+    }
+    return (
+      <ConfirmationToggle
+        units={units}
+        disabled={readOnly}
+        onToggle={(unitIds, nextConfirmed) => onToggleConfirmation(unitIds, nextConfirmed)}
+      />
+    );
+  };
+
+  /** 当前仍需高亮的字段：作用域与选中项一致时才生效，切换对象后自动失效。 */
+  const activeConfirmationJumpField =
+    confirmationJump && confirmationJump.scope === selectionScopeKey(selection)
+      ? confirmationJump.field
+      : undefined;
+
+  /** 点击标题进度圈：定位到当前选中项的下一个未核验内容位置，走完回到第一个。 */
+  const jumpToPendingConfirmation = useCallback(() => {
+    if (!confirmationIndex) {
+      return;
+    }
+    const scope = selectionScopeKey(selection);
+    if (confirmationJumpScopeRef.current !== scope) {
+      confirmationJumpScopeRef.current = scope;
+      confirmationJumpCycleRef.current = 0;
+    }
+    const pending = selectionPendingUnits(selection, confirmationIndex, model);
+    if (pending.length === 0) {
+      return;
+    }
+    const unit = pending[confirmationJumpCycleRef.current % pending.length];
+    confirmationJumpCycleRef.current = (confirmationJumpCycleRef.current + 1) % pending.length;
+    const jump = resolveConfirmationJump(selection, model, unit);
+    if (!jump) {
+      return;
+    }
+    if (jump.kind === 'select') {
+      // 落到子对象后要核的字段：优先用单元自己的下沉字段（如方法定义），
+      // 否则按自身含义说明的槽位规则（标准的含义说明即其定义、其余为描述）。
+      const field: TConfirmationSlot =
+        unit.anchor.field ?? selfDescriptionSlot(jump.target.kind);
+      setConfirmationJump({ field, scope: targetScopeKey(jump.target) });
+      confirmationJumpScrollRef.current = true;
+      onSelectTarget(jump.target);
+      return;
+    }
+    if (selection.kind === 'class') {
+      setClassTab('basic');
+    } else if (selection.kind === 'metric') {
+      // 指标维度在独立页签里，其余下沉字段（计算方法 & 约束）落在基本表单。
+      setMetricTab(jump.field === 'dimensions' ? 'dimensions' : 'metric');
+    } else if (selection.kind === 'standard') {
+      setStandardTab('standard');
+    }
+    setConfirmationJump({ field: jump.field, scope });
+    confirmationJumpScrollRef.current = true;
+  }, [confirmationIndex, model, onSelectTarget, selection]);
+
+  useEffect(() => {
+    if (!confirmationJumpScrollRef.current) {
+      return;
+    }
+    confirmationJumpScrollRef.current = false;
+    if (!confirmationJump || confirmationJump.scope !== selectionScopeKey(selection)) {
+      return;
+    }
+    const container = confirmationJumpContainerRef.current;
+    const target = container?.querySelector<HTMLElement>(
+      `[data-confirmation-highlight="${confirmationJump.field}"]`,
+    );
+    if (target && typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ block: 'center' });
+    }
+  }, [confirmationJump, selection]);
 
   /** Loads the selected entity's fields into the form; also discards a staged child. */
   const loadFormFromSelection = useCallback((target: GraphSelection) => {
@@ -940,6 +1531,12 @@ export default function OntologyInspector({
                 : TITLE_KEYS[selection.kind],
           )}
         </h3>
+        {!newRelationshipOpen && !newChild && (
+          <TitleConfirmationRing
+            progress={confirmationProgress}
+            onJump={showConfirmations && confirmationIndex ? jumpToPendingConfirmation : undefined}
+          />
+        )}
         <button
           type="button"
           onClick={onClose}
@@ -951,6 +1548,7 @@ export default function OntologyInspector({
       </div>
 
       <div
+        ref={confirmationJumpContainerRef}
         className={`min-h-0 flex-1 space-y-4 overflow-y-auto p-3${readOnly ? ' opacity-60' : ''}`}
         aria-readonly={readOnly || undefined}
       >
@@ -1380,6 +1978,10 @@ export default function OntologyInspector({
                       : undefined
                 }
                 disabled={!canEdit}
+                confirmationSlot={renderConfirmationSlot('description')}
+                highlightField={
+                  activeConfirmationJumpField === 'description' ? 'description' : undefined
+                }
               />
             ) : (
               <Field
@@ -1389,6 +1991,10 @@ export default function OntologyInspector({
                 onChange={(value) => editField('description', value)}
                 multiline
                 disabled={!canEdit}
+                confirmationSlot={renderConfirmationSlot('description')}
+                highlightField={
+                  activeConfirmationJumpField === 'description' ? 'description' : undefined
+                }
               />
             )}
             {functionItem && (
@@ -1399,6 +2005,10 @@ export default function OntologyInspector({
                 model={model}
                 exclude={{ kind: 'function', name: functionItem.name }}
                 disabled={!canEdit}
+                confirmationSlot={renderConfirmationSlot('definition')}
+                highlightField={
+                  activeConfirmationJumpField === 'definition' ? 'definition' : undefined
+                }
               />
             )}
             {standard && (
@@ -1408,6 +2018,10 @@ export default function OntologyInspector({
                 onChange={(value) => editField('definition', value)}
                 multiline
                 disabled={!canEdit}
+                confirmationSlot={renderConfirmationSlot('definition')}
+                highlightField={
+                  activeConfirmationJumpField === 'definition' ? 'definition' : undefined
+                }
               />
             )}
             {metric && (
@@ -1419,6 +2033,10 @@ export default function OntologyInspector({
                   model={model}
                   exclude={{ kind: 'metric', name: metric.name }}
                   disabled={!canEdit}
+                  confirmationSlot={renderConfirmationSlot('guidance')}
+                  highlightField={
+                    activeConfirmationJumpField === 'guidance' ? 'guidance' : undefined
+                  }
                 />
                 <MetricReferenceEditor
                   metric={metric}
@@ -1482,12 +2100,27 @@ export default function OntologyInspector({
         )}
 
         {!creating && metric && metricTab !== 'metric' && (
-          <div className="space-y-3">
+          <div
+            className="space-y-3"
+            data-confirmation-highlight={
+              activeConfirmationJumpField === 'dimensions' ? 'dimensions' : undefined
+            }
+            style={
+              activeConfirmationJumpField === 'dimensions'
+                ? {
+                    outline: `2px solid ${CONFIRMATION_PENDING_COLOR}`,
+                    outlineOffset: '2px',
+                    borderRadius: '0.5rem',
+                  }
+                : undefined
+            }
+          >
             <MetricReferenceEditor
               metric={metric}
               model={model}
               disabled={!canEdit}
               fields={[metricTab]}
+              fieldSlots={{ dimensions: renderConfirmationSlot('dimensions') }}
               onChange={applyMetricReferences}
               onSelectClass={(className) => onSelectTarget({ kind: 'class', name: className })}
               onSelectMetric={(metricName) => onSelectTarget({ kind: 'metric', name: metricName })}
@@ -1538,6 +2171,10 @@ export default function OntologyInspector({
                 diagnostics?.severityForProperty(item.owner, item.name) ?? null;
               const propertyIssues =
                 diagnostics?.issuesForProperty(item.owner, item.name) ?? [];
+              const propertyConfirmation =
+                showConfirmations && confirmationIndex
+                  ? confirmationIndex.stateForItem('class', item.owner, item.name)
+                  : null;
               const borderColor = severityDotColor(propertySeverity);
               return (
               <div
@@ -1557,6 +2194,7 @@ export default function OntologyInspector({
                       {item.name}
                     </span>
                     <span className="shrink-0 text-xs text-text-tertiary">{item.datatype}</span>
+                    <ConfirmationMark state={propertyConfirmation} />
                     <SeverityDot severity={propertySeverity} />
                   </button>
                   {canEdit && (

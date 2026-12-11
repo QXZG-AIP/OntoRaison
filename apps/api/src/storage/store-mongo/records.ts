@@ -1,4 +1,9 @@
 import {
+  CALIBER_ANCHOR_FIELDS,
+  CALIBER_ANCHOR_KINDS,
+  CALIBER_ITEM_KINDS,
+  CALIBER_STATUSES,
+  CALIBER_TIERS,
   DATASOURCE_DB_TYPES,
   DATASOURCE_STATUSES,
   ONTOLOGY_SOURCES,
@@ -12,10 +17,18 @@ import type {
   OntologySource,
   OntologyStats,
   OntologyVersionSource,
+  TCaliberAnchor,
+  TCaliberAnchorField,
+  TCaliberAnchorKind,
+  TCaliberItemKind,
+  TCaliberStatus,
+  TCaliberTier,
+  TCaliberWorth,
 } from '@ontology/shared';
 import { UniqueViolationError, isUniqueViolation } from '../errors.js';
 import type {
   BindingRecord,
+  ConfirmationRecord,
   DatasourceRecord,
   OntologyListRecord,
   OntologyRecord,
@@ -121,6 +134,13 @@ function requireEnum<T extends string>(value: unknown, allowed: readonly T[], fi
     return value as T;
   }
   throw new Error(`Stored ${field} "${String(value)}" is not one of ${allowed.join(', ')}.`);
+}
+
+/** 可空枚举：缺失或非法一律回落到 undefined，由调用方决定默认。 */
+function optionalEnum<T extends string>(value: unknown, allowed: readonly T[]): T | undefined {
+  return typeof value === 'string' && allowed.some((item) => item === value)
+    ? (value as T)
+    : undefined;
 }
 
 function toStats(value: unknown): OntologyStats {
@@ -301,5 +321,62 @@ export function toDatasourceRecord(doc: unknown): DatasourceRecord | null {
     connection: toConnection(raw.connection),
     status: requireEnum<DatasourceStatus>(raw.status ?? 'untested', DATASOURCE_STATUSES, 'status'),
     lastCheckedAt: toNullableDate(raw.lastCheckedAt),
+  };
+}
+
+/** 锚点缺省成合法值，避免一条坏记录把整个列表读崩。 */
+function toAnchor(value: unknown): TCaliberAnchor {
+  const raw = asRaw(value);
+  if (!raw) {
+    return { kind: 'class', ref: '' };
+  }
+  const item = optionalString(raw, 'item');
+  const itemKind = optionalEnum<TCaliberItemKind>(raw.itemKind, CALIBER_ITEM_KINDS);
+  return {
+    kind: requireEnum<TCaliberAnchorKind>(raw.kind ?? 'class', CALIBER_ANCHOR_KINDS, 'anchor.kind'),
+    ref: optionalString(raw, 'ref') ?? '',
+    item: item ?? null,
+    itemKind: item ? (itemKind ?? null) : null,
+    field: optionalEnum<TCaliberAnchorField>(raw.field, CALIBER_ANCHOR_FIELDS) ?? null,
+  };
+}
+
+/** 三因子缺省 0.5、tier 缺省 medium，同样是为了不因坏数据读崩。 */
+function toWorth(value: unknown): TCaliberWorth {
+  const raw = asRaw(value);
+  const factor = (key: string): number => {
+    const item = raw?.[key];
+    return typeof item === 'number' && Number.isFinite(item) ? item : 0.5;
+  };
+  return {
+    uncertainty: factor('uncertainty'),
+    impactVisibility: factor('impactVisibility'),
+    reuse: factor('reuse'),
+    tier: requireEnum<TCaliberTier>(raw?.tier ?? 'medium', CALIBER_TIERS, 'worth.tier'),
+  };
+}
+
+export function toConfirmationRecord(doc: unknown): ConfirmationRecord | null {
+  const raw = asRaw(doc);
+  if (!raw) {
+    return null;
+  }
+  return {
+    id: String(raw.id),
+    ontologyId: String(raw.ontologyId),
+    unitId: String(raw.unitId),
+    anchor: toAnchor(raw.anchor),
+    statement: String(raw.statement ?? ''),
+    impact: String(raw.impact ?? ''),
+    fingerprint: String(raw.fingerprint ?? ''),
+    status: requireEnum<TCaliberStatus>(raw.status ?? 'inferred', CALIBER_STATUSES, 'status'),
+    worth: toWorth(raw.worth),
+    userQuote: optionalString(raw, 'userQuote'),
+    confirmedAt: toNullableDate(raw.confirmedAt),
+    sourceSession: optionalString(raw, 'sourceSession'),
+    revision: Number(raw.revision) || 0,
+    orphanedAt: toNullableDate(raw.orphanedAt),
+    createdAt: toDate(raw.createdAt),
+    updatedAt: toDate(raw.updatedAt),
   };
 }

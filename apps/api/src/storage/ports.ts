@@ -6,6 +6,9 @@ import type {
   OntologySource,
   OntologyStats,
   OntologyVersionSource,
+  TCaliberAnchor,
+  TCaliberStatus,
+  TCaliberWorth,
 } from '@ontology/shared';
 
 /** Which storage implementation is active. `sqlite` is the open-source default. */
@@ -198,6 +201,44 @@ export type DatasourceRepo = {
   remove(id: string): Promise<boolean>;
 };
 
+export type ConfirmationRecord = {
+  id: string; // `${ontologyId}:${unitId}`
+  ontologyId: string;
+  unitId: string; // 稳定锚点 id
+  anchor: TCaliberAnchor;
+  statement: string;
+  impact: string;
+  fingerprint: string; // 内容指纹
+  status: TCaliberStatus;
+  worth: TCaliberWorth;
+  userQuote?: string;
+  confirmedAt: Date | null;
+  sourceSession?: string | null;
+  revision: number;
+  orphanedAt: Date | null; // 非空=已进入历史/孤儿池
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type ConfirmationPatch = Partial<
+  Omit<ConfirmationRecord, 'id' | 'ontologyId' | 'unitId' | 'createdAt'>
+>;
+
+export type ConfirmationInsert = Omit<ConfirmationRecord, 'createdAt' | 'updatedAt'> &
+  Partial<Pick<ConfirmationRecord, 'createdAt' | 'updatedAt'>>;
+
+export type ConfirmationRepo = {
+  /** 某本体下记录，默认只返回活跃（非孤儿）行，按 unitId 升序。 */
+  listByOntology(ontologyId: string, includeOrphaned?: boolean): Promise<ConfirmationRecord[]>;
+  findById(id: string): Promise<ConfirmationRecord | null>;
+  /** 按 (ontologyId, unitId) 定位，含孤儿行。 */
+  findByUnit(ontologyId: string, unitId: string): Promise<ConfirmationRecord | null>;
+  insert(record: ConfirmationInsert): Promise<ConfirmationRecord>;
+  update(id: string, patch: ConfirmationPatch): Promise<ConfirmationRecord | null>;
+  /** 把该本体下活跃、且 unitId 不在 keepUnitIds 中的记录标记为孤儿；返回受影响条数。 */
+  orphanMissing(ontologyId: string, keepUnitIds: string[], orphanedAt: Date): Promise<number>;
+};
+
 export type Storage = {
   readonly driver: StorageDriver;
   ontologies: OntologyRepo;
@@ -205,5 +246,6 @@ export type Storage = {
   sequence: Sequence;
   bindings: BindingRepo;
   datasources: DatasourceRepo;
+  confirmations: ConfirmationRepo;
   close(): Promise<void>;
 };

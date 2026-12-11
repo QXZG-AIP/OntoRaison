@@ -26,6 +26,7 @@ import {
   FileQuestion,
   Github,
   Globe,
+  ListChecks,
   Maximize2,
   Minus,
   Network,
@@ -57,6 +58,7 @@ import {
   useDeleteOntologyMutation,
   useGetOntologiesQuery,
   useGetOntologyBindingsQuery,
+  useGetOntologyConfirmationsQuery,
   useGetOntologyQuery,
   useGetOntologyVersionsQuery,
   useInstantiateRun,
@@ -64,6 +66,7 @@ import {
   useUpdateOntologyBindingMutation,
   useUpdateOntologyMutation,
   useSaveOntologyVersionMutation,
+  useToggleCaliberConfirmationMutation,
 } from '~/data-provider';
 import { useLocalize } from '~/hooks';
 import { api } from '~/api/client';
@@ -444,6 +447,8 @@ export default function OntologyWorkspace({
   const [savedProducts, setSavedProducts] = useState<TOntologyProduct[]>([]);
   const [graphLayer, setGraphLayer] = useState<OntologyGraphLayer>('full');
   const [metricLayer, setMetricLayer] = useState<false | 'related' | 'all'>('related');
+  /** 是否在画布/详情显示口径核验情况（角标与比例），默认显示。 */
+  const [showConfirmations, setShowConfirmations] = useState(true);
   /** Overview only: collapse every view box into a single entity. */
   const [blackBox, setBlackBox] = useState(false);
   const [addPanelOpen, setAddPanelOpen] = useState(false);
@@ -603,6 +608,9 @@ export default function OntologyWorkspace({
   const restoredForRef = useRef<string | null>(null);
   const detailQuery = useGetOntologyQuery(selectedId);
   const versionsQuery = useGetOntologyVersionsQuery(selectedId);
+  // 口径核对（确认）记录；只读呈现，保存/发布流程不改写它。
+  const confirmationsQuery = useGetOntologyConfirmationsQuery(selectedId);
+  const toggleConfirmationMutation = useToggleCaliberConfirmationMutation();
   const updateMutation = useUpdateOntologyMutation();
   const publishMutation = useSaveOntologyVersionMutation();
   const publishingRef = useRef(false);
@@ -3687,6 +3695,19 @@ export default function OntologyWorkspace({
     setActiveEntity(null);
   }, []);
 
+  /** 手动切换若干条口径的核验状态：待核验→确认，已核验→撤销。 */
+  const handleToggleConfirmation = useCallback(
+    (unitIds: string[], nextConfirmed: boolean) => {
+      if (!selectedId) {
+        return;
+      }
+      for (const unitId of unitIds) {
+        toggleConfirmationMutation.mutate({ ontologyId: selectedId, unitId, confirmed: nextConfirmed });
+      }
+    },
+    [selectedId, toggleConfirmationMutation],
+  );
+
   const needsMigration = needsMetricMigration(model);
   const viewingHistory = historyVersion != null;
 
@@ -4607,12 +4628,47 @@ export default function OntologyWorkspace({
                       'peer',
                       metricLayer !== false && 'bg-surface-secondary text-text-primary',
                     )}
-                    aria-label={localize('com_ui_ontology_layer_metrics')}
+                    aria-label={localize(
+                      metricLayer !== false
+                        ? 'com_ui_ontology_layer_metrics_hide'
+                        : 'com_ui_ontology_layer_metrics_show',
+                    )}
                   >
                     <Eye className="size-4" aria-hidden="true" />
                   </button>
                   <span aria-hidden="true" className={cn(TOOLBAR_ACTION_TOOLTIP, 'left-0')}>
-                    {localize('com_ui_ontology_layer_metrics')}
+                    {localize(
+                      metricLayer !== false
+                        ? 'com_ui_ontology_layer_metrics_hide'
+                        : 'com_ui_ontology_layer_metrics_show',
+                    )}
+                  </span>
+                </div>
+                <div className="group relative shrink-0">
+                  <button
+                    type="button"
+                    aria-pressed={showConfirmations}
+                    onClick={() => setShowConfirmations((current) => !current)}
+                    disabled={graphDisabled}
+                    className={cn(
+                      ICON_BUTTON,
+                      'peer',
+                      showConfirmations && 'bg-surface-secondary text-text-primary',
+                    )}
+                    aria-label={localize(
+                      showConfirmations
+                        ? 'com_ui_ontology_confirmation_toggle_hide'
+                        : 'com_ui_ontology_confirmation_toggle_show',
+                    )}
+                  >
+                    <ListChecks className="size-4" aria-hidden="true" />
+                  </button>
+                  <span aria-hidden="true" className={cn(TOOLBAR_ACTION_TOOLTIP, 'left-0')}>
+                    {localize(
+                      showConfirmations
+                        ? 'com_ui_ontology_confirmation_toggle_hide'
+                        : 'com_ui_ontology_confirmation_toggle_show',
+                    )}
                   </span>
                 </div>
                 <div ref={addToggleRef} className="group relative shrink-0">
@@ -5265,6 +5321,9 @@ export default function OntologyWorkspace({
                   metricLayer={canvasToolsEnabled ? metricLayer : false}
                   blackBox={blackBox}
                   diagnostics={diagnosticsSession.index}
+                  confirmations={confirmationsQuery.data?.confirmations ?? null}
+                  confirmationSummary={confirmationsQuery.data?.summary ?? null}
+                  showConfirmations={showConfirmations}
                   readOnly={needsMigration || viewingHistory || !canvasToolsEnabled}
                   onMetricOpen={openMetricDialog}
                   onStandardOpen={openStandardDialog}
@@ -5340,6 +5399,10 @@ export default function OntologyWorkspace({
           onBindingContentChange={updateBindingDraft}
           onBindingCancel={cancelBindingDraft}
           diagnostics={diagnosticsSession.index}
+          confirmations={confirmationsQuery.data?.confirmations ?? null}
+          confirmationSummary={confirmationsQuery.data?.summary ?? null}
+          showConfirmations={showConfirmations}
+          onToggleConfirmation={handleToggleConfirmation}
         />
         </div>
         ) : null}

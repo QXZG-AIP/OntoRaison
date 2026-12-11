@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@librechat/client';
 import OntologyInspector from './Inspector';
 import type { GraphSelection } from './Inspector';
+import { buildConfirmationIndex } from './confirmations';
+import type { TOntologyConfirmation } from '@ontology/shared';
 import { parseOntology, validateOntology } from './model';
 import type { PendingInspectorEdit } from './inspectorChanges';
 
@@ -30,6 +32,21 @@ classes:
 
 const model = parseOntology(source);
 const productSelection: GraphSelection = { kind: 'class', value: model.classes[0] };
+
+const propertySource = `ontology: factory
+version: "1"
+displayName: Factory
+classes:
+  Product:
+    displayName: Product
+    description: A product
+    properties:
+      sku:
+        datatype: string
+        description: 商品的 SKU
+`;
+const propertyModel = parseOntology(propertySource);
+const propertySelection: GraphSelection = { kind: 'class', value: propertyModel.classes[0] };
 
 type RenderOptions = {
   onPendingEdit?: (edit: PendingInspectorEdit | null) => void;
@@ -302,3 +319,281 @@ standards:
     expect(onChange.mock.calls[0][0]).toContain('响应时间不高于 4 小时');
   });
 });
+
+const WORTH = { uncertainty: 0.5, impactVisibility: 0.5, reuse: 0.5, tier: 'high' as const };
+
+function confirmationUnit(
+  status: TOntologyConfirmation['status'],
+  anchor: TOntologyConfirmation['anchor'] = { kind: 'class', ref: 'Product' },
+): TOntologyConfirmation {
+  const { ref } = anchor;
+  const suffix = anchor.item ? `:${anchor.item}` : '';
+  return {
+    id: `unit:${anchor.kind}:${ref}${suffix}:${status}`,
+    ontologyId: 'ontology-1',
+    unitId: `${anchor.kind}:${ref}${suffix}`,
+    statement: `${ref} 的含义`,
+    impact: '',
+    fingerprint: `${anchor.kind}:${ref}${suffix}`,
+    anchor,
+    status,
+    confirmedAt: status === 'confirmed' ? '2026-12-01T00:00:00.000Z' : null,
+    orphanedAt: null,
+    worth: WORTH,
+    revision: 1,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+  } as TOntologyConfirmation;
+}
+
+describe('OntologyInspector caliber confirmation control', () => {
+  function renderWithConfirmation(
+    status: TOntologyConfirmation['status'],
+    onToggleConfirmation = vi.fn(),
+  ) {
+    const unit = confirmationUnit(status);
+    render(
+      <ToastProvider>
+        <OntologyInspector
+          selection={productSelection}
+          model={model}
+          source={source}
+          onChange={vi.fn()}
+          onSelectTarget={vi.fn()}
+          onClose={vi.fn()}
+          confirmationIndex={buildConfirmationIndex([unit], null)}
+          showConfirmations
+          onToggleConfirmation={onToggleConfirmation}
+        />
+      </ToastProvider>,
+    );
+    return onToggleConfirmation;
+  }
+
+  it('shows the pending caliber on a toggle button', () => {
+    const onToggle = renderWithConfirmation('inferred');
+    const toggle = screen.getByTestId('confirmation-toggle');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveAttribute('aria-label', 'com_ui_ontology_confirmation_status_pending');
+
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledWith(['class:Product'], true);
+  });
+
+  it('shows the confirmed caliber on a toggle button', () => {
+    const onToggle = renderWithConfirmation('confirmed');
+    const toggle = screen.getByTestId('confirmation-toggle');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveAttribute('aria-label', 'com_ui_ontology_confirmation_status_confirmed');
+
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledWith(['class:Product'], false);
+  });
+
+  function renderWithJump(
+    units: TOntologyConfirmation[],
+    selection: GraphSelection = productSelection,
+    modelOverride = model,
+    sourceOverride = source,
+  ) {
+    const onSelectTarget = vi.fn();
+    const confirmed = units.filter((unit) => unit.status === 'confirmed').length;
+    render(
+      <ToastProvider>
+        <OntologyInspector
+          selection={selection}
+          model={modelOverride}
+          source={sourceOverride}
+          onChange={vi.fn()}
+          onSelectTarget={onSelectTarget}
+          onClose={vi.fn()}
+          confirmationProgress={{
+            total: units.length,
+            confirmed,
+            pending: units.length - confirmed,
+          }}
+          confirmationIndex={buildConfirmationIndex(units, null)}
+          showConfirmations
+          onToggleConfirmation={vi.fn()}
+        />
+      </ToastProvider>,
+    );
+    return onSelectTarget;
+  }
+
+  it('highlights the pending description field when the progress ring is clicked', () => {
+    renderWithJump([confirmationUnit('inferred')]);
+    expect(document.querySelector('[data-confirmation-highlight="description"]')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('confirmation-ring-jump'));
+    expect(document.querySelector('[data-confirmation-highlight="description"]')).not.toBeNull();
+  });
+
+  it('enters the pending child object detail when the ring is clicked', () => {
+    const onSelectTarget = renderWithJump(
+      [
+        confirmationUnit('inferred', {
+          kind: 'class',
+          ref: 'Product',
+          item: 'sku',
+          itemKind: 'property',
+        }),
+      ],
+      propertySelection,
+      propertyModel,
+      propertySource,
+    );
+
+    fireEvent.click(screen.getByTestId('confirmation-ring-jump'));
+    expect(onSelectTarget).toHaveBeenCalledWith({ kind: 'property', owner: 'Product', name: 'sku' });
+  });
+
+  it('shows the verification mark on property rows when confirmations are shown', () => {
+    renderWithJump(
+      [
+        confirmationUnit('inferred', {
+          kind: 'class',
+          ref: 'Product',
+          item: 'sku',
+          itemKind: 'property',
+        }),
+      ],
+      propertySelection,
+      propertyModel,
+      propertySource,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_ontology_property_section' }));
+    expect(screen.getByTestId('confirmation-mark-pending')).toBeInTheDocument();
+  });
+
+  const expandedSource = `ontology: factory
+version: "1"
+displayName: Factory
+classes:
+  Line:
+    displayName: 生产线
+    description: 生产线
+    functions:
+      run:
+        displayName: 执行
+        description: 执行说明
+        definition: 执行定义
+metrics:
+  efficiency:
+    displayName: 效率
+    description: 产出除以计划产出
+    guidance: 产出除以计划产出
+    dimensions: [Line]
+`;
+  const expandedModel = parseOntology(expandedSource);
+  const metricSelection: GraphSelection = {
+    kind: 'metric',
+    value: expandedModel.metrics.find((item) => item.name === 'efficiency')!,
+  };
+  const functionSelection: GraphSelection = {
+    kind: 'function',
+    value: expandedModel.functions.find((item) => item.name === 'run')!,
+  };
+
+  function renderWithFieldConfirmation(
+    selection: GraphSelection,
+    unit: TOntologyConfirmation,
+    onToggleConfirmation = vi.fn(),
+  ) {
+    render(
+      <ToastProvider>
+        <OntologyInspector
+          selection={selection}
+          model={expandedModel}
+          source={expandedSource}
+          onChange={vi.fn()}
+          onSelectTarget={vi.fn()}
+          onClose={vi.fn()}
+          confirmationIndex={buildConfirmationIndex([unit], null)}
+          showConfirmations
+          onToggleConfirmation={onToggleConfirmation}
+        />
+      </ToastProvider>,
+    );
+    return onToggleConfirmation;
+  }
+
+  it('toggles the metric guidance caliber from the field beside it', () => {
+    const onToggle = renderWithFieldConfirmation(
+      metricSelection,
+      confirmationUnit('inferred', { kind: 'metric', ref: 'efficiency', field: 'guidance' }),
+    );
+
+    const toggle = screen.getByTestId('confirmation-toggle');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledWith(['metric:efficiency'], true);
+  });
+
+  it('toggles the metric dimensions caliber on the dimensions tab', () => {
+    const onToggle = renderWithFieldConfirmation(
+      metricSelection,
+      confirmationUnit('inferred', { kind: 'metric', ref: 'efficiency', field: 'dimensions' }),
+    );
+
+    expect(screen.queryByTestId('confirmation-toggle')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_ontology_metric_dimensions' }));
+
+    const toggle = screen.getByTestId('confirmation-toggle');
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledWith(['metric:efficiency'], true);
+  });
+
+  it('toggles the function definition caliber from the field beside it', () => {
+    const onToggle = renderWithFieldConfirmation(
+      functionSelection,
+      confirmationUnit('inferred', {
+        kind: 'class',
+        ref: 'Line',
+        item: 'run',
+        itemKind: 'function',
+        field: 'definition',
+      }),
+    );
+
+    const toggle = screen.getByTestId('confirmation-toggle');
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledWith(['class:Line:run'], true);
+  });
+
+  it('jumps to and highlights the metric dimensions field when the ring is clicked', () => {
+    renderWithJump(
+      [confirmationUnit('inferred', { kind: 'metric', ref: 'efficiency', field: 'dimensions' })],
+      metricSelection,
+      expandedModel,
+      expandedSource,
+    );
+    expect(document.querySelector('[data-confirmation-highlight="dimensions"]')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('confirmation-ring-jump'));
+    expect(document.querySelector('[data-confirmation-highlight="dimensions"]')).not.toBeNull();
+  });
+
+  it('highlights the function definition field when the ring is clicked', () => {
+    renderWithJump(
+      [
+        confirmationUnit('inferred', {
+          kind: 'class',
+          ref: 'Line',
+          item: 'run',
+          itemKind: 'function',
+          field: 'definition',
+        }),
+      ],
+      functionSelection,
+      expandedModel,
+      expandedSource,
+    );
+    expect(document.querySelector('[data-confirmation-highlight="definition"]')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('confirmation-ring-jump'));
+    expect(document.querySelector('[data-confirmation-highlight="definition"]')).not.toBeNull();
+  });
+});
+

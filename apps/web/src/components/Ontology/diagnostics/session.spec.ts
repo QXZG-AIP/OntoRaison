@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
+type MockDiagnosticsResult = {
+  issues: { severity: string; targetKind: string; targetName: string; classTab: string; message: string }[];
+  index: Record<string, unknown>;
+  model: { metrics: unknown[]; classes: unknown[]; relationships: unknown[] };
+};
+
 vi.mock('./run', () => ({
-  runOntologyDiagnostics: vi.fn((content: string) => {
+  runOntologyDiagnostics: vi.fn((content: string): MockDiagnosticsResult => {
     const bad = content.includes('MissingClass');
     if (!bad) {
       return {

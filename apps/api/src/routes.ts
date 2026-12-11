@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { createOntologyDocumentHandlers } from './modules/ontology/documentHandlers.js';
 import { createDatasourceHandlers } from './modules/datasource/handlers.js';
 import { createBindingHandlers } from './modules/binding/handlers.js';
+import { createConfirmationHandlers } from './modules/confirmation/handlers.js';
 import {
   exchangeHandler,
   loginHandler,
@@ -17,6 +18,7 @@ export function createApiRouter(): Router {
   const ontology = createOntologyDocumentHandlers();
   const datasources = createDatasourceHandlers();
   const bindings = createBindingHandlers();
+  const confirmations = createConfirmationHandlers();
 
   router.get('/health', (_req, res) => {
     res.status(200).json({ ok: true, service: 'ontology-platform' });
@@ -77,6 +79,11 @@ export function createApiRouter(): Router {
   ontologyRouter.post('/:id/bindings', bindings.create);
   ontologyRouter.put('/:id/bindings/:bindingId', bindings.update);
   ontologyRouter.delete('/:id/bindings/:bindingId', bindings.remove);
+  ontologyRouter.get('/:id/confirmations', confirmations.list);
+  ontologyRouter.put('/:id/confirmations', confirmations.sync);
+  ontologyRouter.post('/:id/confirmations/:unitId/confirm', confirmations.confirm);
+  ontologyRouter.post('/:id/confirmations/:unitId/unconfirm', confirmations.unconfirm);
+  ontologyRouter.delete('/:id/confirmations/:unitId', confirmations.remove);
   router.use('/ontologies', ontologyRouter);
 
   const datasourceRouter = Router();
