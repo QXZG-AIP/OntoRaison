@@ -33,6 +33,7 @@ import {
   CONFIRMATION_BADGE_HALO_GAP,
   CONFIRMATION_BADGE_RADIUS,
   CONFIRMATION_BADGE_STROKE_WIDTH,
+  CONFIRMATION_BADGE_TEXT_COLOR,
   CONFIRMATION_BADGE_TRACK_COLOR,
   CONFIRMATION_CONFIRMED_COLOR,
   metricAggregateRefs,
@@ -417,6 +418,8 @@ function confirmationBadge(
   progress: TAnchorProgress | null,
   cx: number,
   cy: number,
+  width: number,
+  height: number,
 ) {
   const radius = CONFIRMATION_BADGE_RADIUS;
   const visual = confirmationBadgeVisual(progress, cx, cy, radius);
@@ -452,6 +455,8 @@ function confirmationBadge(
       ...(visual.checkPath
         ? [{ tagName: 'path', selector: 'confCheck', className: CONFIRMATION_BADGE_CLASS }]
         : []),
+      // 数字不是命中目标，故不带命中标识类（CONFIRMATION_BADGE_CLASS 仅供悬停命中定位）。
+      ...(visual.label ? [{ tagName: 'text', selector: 'confLabel' }] : []),
     ],
     attrs: {
       // 白色底盘同时充当悬停命中区（覆盖整个角标，含空心的环内）。
@@ -487,8 +492,34 @@ function confirmationBadge(
             },
           }
         : {}),
+      // 环心数字：X6 里文本定位只认 refX/refY（与 title/referenceStatus 一致），
+      // 用百分比把文字锚到角标圆心；位数多时缩小字号避免溢出，满环用对勾故为 null。
+      ...(visual.label
+        ? {
+            confLabel: {
+              refX: `${(cx / width) * 100}%`,
+              refY: `${(cy / height) * 100}%`,
+              text: visual.label,
+              textAnchor: 'middle' as const,
+              textVerticalAnchor: 'middle' as const,
+              fontSize: confirmationLabelFontSize(visual.label.length, radius, strokeWidth),
+              fontWeight: 600,
+              fill: CONFIRMATION_BADGE_TEXT_COLOR,
+              pointerEvents: 'none' as const,
+            },
+          }
+        : {}),
     },
   };
+}
+
+/**
+ * 环心数字字号：按位数收缩，保证「已核/应核」落在环内净空（内径 ≈ 2×(r−描边/2)）内。
+ * 0.56 为数字/斜杠的平均字宽系数（相对字号），0.92 为留出的安全边距。
+ */
+function confirmationLabelFontSize(length: number, radius: number, strokeWidth: number): number {
+  const innerDiameter = (radius - strokeWidth / 2) * 2;
+  return Math.min(7, Math.max(4, (innerDiameter * 0.92) / (length * 0.56)));
 }
 
 /** 进度环角标中心：圆取圆周 45°（右下）点，圆角矩形取右下圆角的 45° 边界点。 */
@@ -2014,7 +2045,7 @@ export default function OntologyGraph({
         ? confirmationIndex.progressFor('class', item.name, classRelationshipRefs.get(item.name))
         : null;
       const classAnchor = confirmationBadgeAnchor('circle', NODE_SIZE, NODE_SIZE);
-      const badge = confirmationBadge(classProgress, classAnchor.cx, classAnchor.cy);
+      const badge = confirmationBadge(classProgress, classAnchor.cx, classAnchor.cy, NODE_SIZE, NODE_SIZE);
       if (classProgress) {
         badgeTips.set(node.id, classProgress);
       }
@@ -2085,7 +2116,13 @@ export default function OntologyGraph({
           METRIC_NODE_HEIGHT,
           METRIC_NODE_HEIGHT / 2,
         );
-        const badge = confirmationBadge(metricProgress, metricAnchor.cx, metricAnchor.cy);
+        const badge = confirmationBadge(
+          metricProgress,
+          metricAnchor.cx,
+          metricAnchor.cy,
+          METRIC_NODE_WIDTH,
+          METRIC_NODE_HEIGHT,
+        );
         if (metricProgress) {
           badgeTips.set(metricNodeId(metric.name), metricProgress);
         }
@@ -2193,7 +2230,13 @@ export default function OntologyGraph({
           METRIC_NODE_HEIGHT,
           6,
         );
-        const badge = confirmationBadge(standardProgress, standardAnchor.cx, standardAnchor.cy);
+        const badge = confirmationBadge(
+          standardProgress,
+          standardAnchor.cx,
+          standardAnchor.cy,
+          METRIC_NODE_WIDTH,
+          METRIC_NODE_HEIGHT,
+        );
         if (standardProgress) {
           badgeTips.set(standardNodeId(standard.name), standardProgress);
         }

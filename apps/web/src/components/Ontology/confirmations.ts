@@ -33,13 +33,15 @@ export interface TAnchorProgress {
 /** 归属对象引用（kind + ref），用于把多个锚点汇总到一行。 */
 export type TAnchorRef = readonly [TCaliberAnchorKind, string];
 
-/** 进度角标几何：画布与详情标题共用，保证两处外观一致。 */
-export const CONFIRMATION_BADGE_RADIUS = 7.5;
+/** 画布进度角标半径：要容下环心的「已核/应核」数字，故比纯环形略大。 */
+export const CONFIRMATION_BADGE_RADIUS = 9;
 export const CONFIRMATION_BADGE_STROKE_WIDTH = 2.6;
 /** 角标外的白色分隔环宽度，让角标从节点底色上分离出来。 */
 export const CONFIRMATION_BADGE_HALO_GAP = 1.6;
 /** 未核部分（轨道）颜色：莫兰迪中灰米，白底上可见但不抢眼。 */
 export const CONFIRMATION_BADGE_TRACK_COLOR = '#CFCABE';
+/** 环心数字颜色：中性深灰，避免与「已核」的绿色语义混淆。 */
+export const CONFIRMATION_BADGE_TEXT_COLOR = '#5F5F5F';
 
 /**
  * 连续进度角标的绘制数据：一圈按「已核 / 应核」比例填充的环形进度。
@@ -54,6 +56,8 @@ export type TConfirmationBadgeVisual = {
   full: boolean;
   /** 100% 时环心的对勾路径；非满分时为 null。 */
   checkPath: string | null;
+  /** 非满环时环心的「已核/应核」数字；满环用对勾替代，故为 null。 */
+  label: string | null;
 };
 
 /** 已确认比例（0~1）；无值得核单元时返回 null。 */
@@ -108,6 +112,7 @@ export function confirmationBadgeVisual(
     arcPath: full || ratio <= 0 ? null : confirmationArcPath(cx, cy, radius, ratio),
     full,
     checkPath: full ? confirmationCheckPath(cx, cy, radius) : null,
+    label: full ? null : `${progress!.confirmed}/${progress!.total}`,
   };
 }
 
