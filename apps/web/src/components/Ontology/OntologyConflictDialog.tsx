@@ -8,6 +8,7 @@ import { formatOntologyYaml } from './model';
 
 export type ConflictDialogProps = {
   open: boolean;
+  retrySave: boolean;
   remote: {
     content: string;
     bindingContent: string | null;
@@ -37,6 +38,7 @@ function normalizeBinding(source: string): string {
 
 export default function OntologyConflictDialog({
   open,
+  retrySave,
   remote,
   local,
   onUseRemote,
@@ -67,7 +69,7 @@ export default function OntologyConflictDialog({
               {localize('com_ui_ontology_conflict_title')}
             </Dialog.Title>
             <Dialog.Description className="mt-1 text-xs text-text-secondary">
-              {localize('com_ui_ontology_conflict_hint', {
+              {localize(retrySave ? 'com_ui_ontology_conflict_retry_hint' : 'com_ui_ontology_conflict_hint', {
                 revision: remote.revision,
                 bindingRevision: remote.bindingRevision,
               })}
@@ -123,7 +125,7 @@ export default function OntologyConflictDialog({
               onClick={onUseCache}
               className="min-h-9 cursor-pointer rounded-md bg-primary px-4 text-sm text-primary-foreground"
             >
-              {localize('com_ui_ontology_conflict_use_cache')}
+              {localize(retrySave ? 'com_ui_ontology_conflict_overwrite_save' : 'com_ui_ontology_conflict_use_cache')}
             </button>
           </div>
         </Dialog.Content>

@@ -1,3 +1,4 @@
+import { usePendingForm } from './pendingForms';
 import { useId, useState } from 'react';
 import type { ClipboardEvent, KeyboardEvent } from 'react';
 import { X } from 'lucide-react';
@@ -33,6 +34,8 @@ export default function AliasInput({
   const localize = useLocalize();
   const inputId = useId();
   const [draft, setDraft] = useState('');
+
+  usePendingForm(Boolean(!disabled && draft.trim() && !value.includes(draft.trim())), 'onBlur');
 
   const commit = (raw: string) => {
     const additions = raw.split(SEPARATOR);

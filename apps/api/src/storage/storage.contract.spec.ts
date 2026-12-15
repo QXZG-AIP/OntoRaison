@@ -6,6 +6,7 @@ import { dropMongoDatabase, mongoSuiteUri } from './mongoSuite.testutil.js';
 import { UniqueViolationError } from './errors.js';
 import type {
   BindingInsert,
+  ConfirmationInsert,
   DatasourceInsert,
   OntologyInsert,
   OntologyProductGroup,
@@ -90,6 +91,24 @@ function datasource(over: Partial<DatasourceInsert> = {}): DatasourceInsert {
     connection: { host: 'h1', port: '5432', database: 'd1' },
     status: 'untested',
     lastCheckedAt: null,
+    ...over,
+  };
+}
+
+function confirmation(over: Partial<ConfirmationInsert> = {}): ConfirmationInsert {
+  return {
+    id: 'ont_1:u1',
+    ontologyId: 'ont_1',
+    unitId: 'u1',
+    anchor: { kind: 'class', ref: 'Order' },
+    statement: '订单指已支付订单',
+    impact: '',
+    fingerprint: 'abcd1234abcd1234',
+    status: 'inferred',
+    worth: { uncertainty: 0.5, impactVisibility: 0.5, reuse: 0.5, tier: 'medium' },
+    revision: 1,
+    confirmedAt: null,
+    orphanedAt: null,
     ...over,
   };
 }
@@ -405,6 +424,48 @@ function describeStorageContract(
 
       expect(results.filter((row) => row !== null)).toHaveLength(1);
       expect((await store.bindings.findById('ont_1', created.id))?.revision).toBe(2);
+    });
+
+    it('confirmation is unique per (ontologyId, unitId) and round-trips its shape', async () => {
+      await store.confirmations.insert(confirmation());
+
+      await expect(
+        store.confirmations.insert(confirmation({ id: 'ont_1:other' })),
+      ).rejects.toThrowError(UniqueViolationError);
+
+      const found = await store.confirmations.findByUnit('ont_1', 'u1');
+      expect(found?.anchor).toEqual({ kind: 'class', ref: 'Order' });
+      expect(found?.worth.tier).toBe('medium');
+      expect(found?.confirmedAt).toBeNull();
+    });
+
+    it('orphanMissing only orphans live rows outside the keep list', async () => {
+      await store.confirmations.insert(confirmation({ id: 'ont_1:u1', unitId: 'u1' }));
+      await store.confirmations.insert(confirmation({ id: 'ont_1:u2', unitId: 'u2' }));
+      const orphanedAt = new Date('2026-03-01T00:00:00.000Z');
+
+      expect(await store.confirmations.orphanMissing('ont_1', ['u1'], orphanedAt)).toBe(1);
+
+      // Hiding orphans is the default; the live row comes back first by unitId.
+      expect((await store.confirmations.listByOntology('ont_1')).map((row) => row.unitId)).toEqual(
+        ['u1'],
+      );
+      expect((await store.confirmations.listByOntology('ont_1', true)).map((row) => row.unitId))
+        .toEqual(['u1', 'u2']);
+      expect((await store.confirmations.findByUnit('ont_1', 'u2'))?.orphanedAt).not.toBeNull();
+
+      // An empty keep list orphans everything still live.
+      expect(await store.confirmations.orphanMissing('ont_1', [], orphanedAt)).toBe(1);
+      expect(await store.confirmations.listByOntology('ont_1')).toEqual([]);
+    });
+
+    it('confirmation update bumps updatedAt and can clear the quote', async () => {
+      const created = await store.confirmations.insert(confirmation({ userQuote: 'first' }));
+      await settle();
+
+      const updated = await store.confirmations.update(created.id, { userQuote: undefined });
+      expect(updated?.userQuote).toBeUndefined();
+      expect((updated?.updatedAt.getTime() ?? 0)).toBeGreaterThan(created.updatedAt.getTime());
     });
   });
 }

@@ -62,6 +62,7 @@ export interface StandardDef {
   displayName: string;
   description: string;
   definition: string;
+  labels: string[];
   location?: SourceLocation;
 }
 
@@ -76,6 +77,7 @@ export interface MetricDef {
   derivedFrom: string[];
   judgedBy: string[];
   aliases: string[];
+  labels: string[];
   location?: SourceLocation;
 }
 
@@ -96,6 +98,7 @@ export interface ClassDef {
   description?: string;
   displayName?: string;
   aliases: string[];
+  labels: string[];
   properties: Record<string, PropertyConstraint>;
   functions: Record<string, FunctionDef>;
   location?: SourceLocation;
@@ -109,6 +112,7 @@ export interface RelationshipDef {
   cardinality: string;
   description?: string;
   displayName?: string;
+  labels: string[];
   properties: Record<string, PropertyConstraint>;
   location?: SourceLocation;
 }

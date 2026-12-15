@@ -21,6 +21,7 @@ import {
   type DatabaseSchemaTable,
   type RelationshipBindingEnd,
 } from './model';
+import { usePendingForm } from '../pendingForms';
 import SearchableTableSelect from './SearchableTableSelect';
 
 type Side = 'source' | 'target';
@@ -158,7 +159,7 @@ function EndpointEditor({ className, side, value, datasources, onChange }: {
   );
 }
 
-export default function RelationshipBindingEditor({ ontologyId, ontologyContent, content, metadata, relationship, disabled, saving, canSave, dirty, onChange, onSave, onCancel }: {
+export default function RelationshipBindingEditor({ ontologyId, ontologyContent, content, metadata, relationship, disabled, saving, dirty, onChange, onCancel }: {
   ontologyId: string;
   ontologyContent: string;
   content: string | null;
@@ -166,10 +167,8 @@ export default function RelationshipBindingEditor({ ontologyId, ontologyContent,
   relationship: OntologyRelationship;
   disabled: boolean;
   saving: boolean;
-  canSave: boolean;
   dirty: boolean;
   onChange: (content: string) => void;
-  onSave: () => void;
   onCancel: () => void;
 }) {
   const localize = useLocalize();
@@ -197,7 +196,7 @@ export default function RelationshipBindingEditor({ ontologyId, ontologyContent,
     }, 400);
     return () => window.clearTimeout(timer);
   }, [content, ontologyContent, ontologyId]);
-  const hasValidationErrors = validationIssues.some((issue) => issue.level === 'error');
+
 
   return (
     <div className="space-y-3">
@@ -246,14 +245,9 @@ export default function RelationshipBindingEditor({ ontologyId, ontologyContent,
             </button>
           )}
           {dirty && (
-            <>
-              <button type="button" className={BUTTON} disabled={saving} onClick={onCancel}>
-                {localize('com_ui_cancel')}
-              </button>
-              <button type="button" className={PRIMARY} disabled={blocked || !canSave || hasValidationErrors} onClick={onSave}>
-                {localize('com_ui_save')}
-              </button>
-            </>
+            <button type="button" className={BUTTON} disabled={saving} onClick={onCancel}>
+              {localize('com_ui_cancel')}
+            </button>
           )}
         </div>
       )}
@@ -285,6 +279,12 @@ function RelationshipForm({ content, metadata, model, relationship, onApply, onC
       source: source[index] ?? '', target: target[index] ?? '',
     }));
   });
+  const fields = JSON.stringify({ joins, endpoints: SIDES.map((side) => {
+    const { connection, table, keys } = endpoints[side];
+    return [connection, table?.name, keys];
+  }) });
+  const initialFields = useRef(fields);
+  usePendingForm(fields !== initialFields.current);
   const [error, setError] = useState('');
   const datasources: Datasource[] = (query.data as { datasources?: Datasource[] } | undefined)?.datasources ?? [];
 

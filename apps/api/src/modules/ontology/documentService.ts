@@ -9,7 +9,6 @@ import yaml from 'js-yaml';
 import { StorageNotInitializedError } from '../../storage/errors.js';
 import { getStore } from '../../storage/index.js';
 import type {
-  BindingRecord,
   OntologyListRecord,
   OntologyPatch,
   OntologyRecord,
@@ -21,7 +20,7 @@ import {
   validateBindingForOntology,
 } from '../binding/service.js';
 import { expandEmptyRelationshipJoinColumns } from '../binding/validate.js';
-import { getHeadOntologyVersion, recordOntologyVersion } from './versionService.js';
+import { allocateVersionNumber, getHeadOntologyVersion, recordOntologyVersion } from './versionService.js';
 import type { OntologyVersionDetail } from './versionService.js';
 import {
   createEmptyOntologyYaml,
@@ -356,7 +355,7 @@ export async function createOntologyDocument(
   return toDetail(doc);
 }
 
-export async function updateOntologyDocument(
+async function writeOntologyContent(
   id: string,
   input: UpdateOntologyInput,
 ): Promise<OntologyDetail> {
@@ -398,10 +397,6 @@ export async function updateOntologyDocument(
         ? normalizeProducts(existing.products, definedClassNames)
         : [];
 
-  if (input.recordVersion) {
-    await recordSnapshotIfChanged(existing.id, input.content, products, input.actorId);
-  }
-
   return commitOntologyRevision(existing.id, input.expectedRevision, {
     displayName: parsed.metadata.displayName,
     ontologyKey: parsed.metadata.ontologyKey,
@@ -418,25 +413,33 @@ export async function updateOntologyDocument(
 }
 
 export type SaveOntologyWithBindingInput = UpdateOntologyInput & {
-  binding: { content: string; id?: string; expectedRevision?: number } | null;
+  binding?: { content: string; id?: string; expectedRevision?: number } | null;
   /** Who recorded this version. Omitted means `manual` (the editor). */
   source?: OntologyVersionSource;
+  changeDescription?: string | null;
 };
 
 export type SaveOntologyWithBindingResult = {
   ontology: OntologyDetail;
-  version?: OntologyVersionDetail;
+  version: OntologyVersionDetail;
   binding: TOntologyBinding | null;
 };
 
+/** Compatibility PUT accepts unchanged semantic version labels and always creates a revision snapshot. */
+export async function updateOntologyDocument(id: string, input: SaveOntologyWithBindingInput) {
+  const saved = await saveVersion(id, input, false);
+  return saved.ontology;
+}
+
+export function saveOntologyWithBinding(id: string, input: SaveOntologyWithBindingInput) {
+  return saveVersion(id, { ...input, binding: input.binding ?? null }, true);
+}
+
 /**
- * Saves a draft (or publishes it) together with the binding captured at that
- * moment.
+ * Saves a version together with the binding captured at that moment.
  *
  * The binding is re-validated against the new content, stamped with the
- * ontology version and written in the same call; a publish additionally
- * freezes that binding into the version row, so agents read the ontology and
- * binding that actually shipped together.
+ * ontology version and frozen into the version row used by agents.
  *
  * The storage port has no cross-repository transaction: the binding is written
  * after the ontology CAS succeeds and before the version append. A crash in
@@ -444,45 +447,44 @@ export type SaveOntologyWithBindingResult = {
  * mongo fallback this replaces had — and never a version pointing at a missing
  * binding.
  */
-export async function saveOntologyWithBinding(
+async function saveVersion(
   id: string,
   input: SaveOntologyWithBindingInput,
-  publish: boolean,
+  recordPublishedVersion: boolean,
 ): Promise<SaveOntologyWithBindingResult> {
+  const description = input.changeDescription;
+  if (description != null && typeof description !== 'string') {
+    throw new OntologyDocumentError('changeDescription must be text.', 400, 'INVALID_INPUT');
+  }
+  const changeDescription = description?.trim() || undefined;
   const parsed = requireValidContent(input.content);
   const bindingInput = input.binding;
-  const normalizedContent = bindingInput
+  // A content-only PUT carries the last saved binding forward. An independently
+  // edited live binding must not silently become part of the new snapshot.
+  const inherited = bindingInput === undefined
+    ? (await getHeadOntologyVersion(id))?.bindingSnapshot ?? null
+    : null;
+  const bindingContent = bindingInput
     ? expandEmptyRelationshipJoinColumns(bindingInput.content)
+    : inherited?.content;
+  const stampVersion = (content: string) => yaml.dump({
+    ...(yaml.load(content) as Record<string, unknown>),
+    boundOntologyVersion: parsed.metadata.version,
+  });
+  // Explicit submissions must pass the normal version checks. A carried
+  // snapshot is validated against the new ontology after updating its label.
+  const candidate = inherited ? stampVersion(inherited.content) : bindingContent;
+  const validated = candidate !== undefined
+    ? await validateBindingForOntology(candidate, parsed.metadata.ontologyKey, input.content)
     : null;
-  const validated = bindingInput
-    ? await validateBindingForOntology(
-        normalizedContent ?? bindingInput.content,
-        parsed.metadata.ontologyKey,
-        input.content,
-      )
-    : null;
-  const metadata = validated
-    ? {
-        bindingKey: validated.bindingKey,
-        boundOntology: validated.boundOntology,
-        boundOntologyVersion: validated.boundOntologyVersion,
-        description: validated.description,
-      }
-    : null;
-  const snapshotContent = bindingInput
-    ? yaml.dump({
-        ...(yaml.load(normalizedContent ?? bindingInput.content) as Record<string, unknown>),
-        boundOntologyVersion: parsed.metadata.version,
-      })
-    : null;
+  const snapshotContent = bindingInput && candidate !== undefined ? stampVersion(candidate) : candidate;
 
   const store = requireStore();
-  const current: BindingRecord | null = bindingInput
-    ? bindingInput.id
-      ? await store.bindings.findById(id, bindingInput.id)
-      : ((await store.bindings.list(id))[0] ?? null)
+  const current = bindingInput?.id ? await store.bindings.findById(id, bindingInput.id) : null;
+  const conflictingBinding = bindingInput && !bindingInput.id && validated
+    ? await store.bindings.findClash(id, validated.bindingKey)
     : null;
-  if (bindingInput?.id ? current?.revision !== bindingInput.expectedRevision : current !== null) {
+  if (conflictingBinding || (bindingInput?.id && (!current || current.revision !== bindingInput.expectedRevision))) {
     throw new OntologyDocumentError(
       'Binding has been modified by another user.',
       409,
@@ -490,17 +492,22 @@ export async function saveOntologyWithBinding(
     );
   }
 
-  const ontology = await updateOntologyDocument(id, { ...input, recordVersion: false });
+  // Reserve the number before advancing the revision. A later accepted edit may
+  // finish first on another worker; its version must still be the newer one.
+  const reservedVersionNumber = await allocateVersionNumber(id);
+  const ontology = await writeOntologyContent(id, input);
   let savedBinding: TOntologyBinding | null = null;
-  if (metadata && snapshotContent !== null) {
+  if (bindingInput && validated && snapshotContent !== undefined) {
     const patch = {
-      ...metadata,
+      bindingKey: validated.bindingKey,
+      boundOntology: validated.boundOntology,
+      description: validated.description,
       boundOntologyVersion: ontology.version,
       content: snapshotContent,
       updatedBy: input.actorId,
     };
     const written = current
-      ? await store.bindings.update(current.id, { ...patch, revision: current.revision + 1 })
+      ? await store.bindings.updateIfRevision(current.id, current.revision, { ...patch, revision: current.revision + 1 })
       : await store.bindings.insert({
           id: `bind_${randomBytes(8).toString('hex')}`,
           ontologyId: id,
@@ -519,22 +526,21 @@ export async function saveOntologyWithBinding(
     savedBinding = toBinding(written);
   }
 
-  if (!publish) {
-    return { ontology, binding: savedBinding };
-  }
   const version = await recordOntologyVersion({
     ontologyId: id,
     content: ontology.content,
     products: ontology.products,
     actorId: input.actorId,
     source: input.source ?? 'manual',
-    publishedVersion: ontology.version,
-    bindingSnapshot: savedBinding && validated?.hasBindings
+    publishedVersion: recordPublishedVersion ? ontology.version : undefined,
+    reservedVersionNumber,
+    changeDescription,
+    bindingSnapshot: validated?.hasBindings && snapshotContent !== undefined
       ? {
-          bindingKey: savedBinding.bindingKey,
-          content: savedBinding.content,
-          sourceBindingId: savedBinding.id,
-          sourceBindingRevision: savedBinding.revision,
+          bindingKey: validated.bindingKey,
+          content: snapshotContent,
+          sourceBindingId: savedBinding?.id ?? inherited?.sourceBindingId,
+          sourceBindingRevision: savedBinding?.revision ?? inherited?.sourceBindingRevision,
         }
       : null,
   });
@@ -550,7 +556,7 @@ function sameSnapshot(
   return content === otherContent && JSON.stringify(products) === JSON.stringify(otherProducts);
 }
 
-/** Pin the current ontology content as the version agents should use. */
+/** Pin the latest saved version for instantiation without creating another version. */
 export async function applyOntologyVersion(
   id: string,
   input: UpdateOntologyInput,
@@ -592,68 +598,15 @@ export async function applyOntologyVersion(
     await requireAvailableDisplayName(parsed.metadata.displayName, existing.id);
   }
 
-  const snapshotContent = contentChanged ? input.content : existing.content;
-  await expandStoredRelationshipJoins(existing.id, parsed.metadata.version, input.actorId);
-  const pinned = await recordSnapshotIfChanged(
-    existing.id,
-    snapshotContent,
-    products,
-    input.actorId,
-    true,
-  );
-
-  const fields: Record<string, unknown> = {
-    appliedVersionNumber: pinned.versionNumber,
+  const head = await getHeadOntologyVersion(id);
+  if (!head || !sameSnapshot(input.content, products, head.content, head.products)) {
+    throw new OntologyDocumentError('Save a version before applying it.', 409, 'CONFLICT');
+  }
+  await expandStoredRelationshipJoins(id, parsed.metadata.version, input.actorId);
+  return commitOntologyRevision(id, input.expectedRevision, {
+    appliedVersionNumber: head.versionNumber,
     ...(input.actorId === undefined ? {} : { updatedBy: input.actorId }),
-  };
-  if (contentChanged) {
-    Object.assign(fields, {
-      displayName: parsed.metadata.displayName,
-      ontologyKey: parsed.metadata.ontologyKey,
-      version: parsed.metadata.version,
-      description: parsed.metadata.description,
-      content: input.content,
-      contentBytes: Buffer.byteLength(input.content, 'utf8'),
-      stats: parsed.stats,
-      products,
-    });
-  }
-  return commitOntologyRevision(existing.id, input.expectedRevision, fields, contentChanged);
-}
-
-/**
- * Writes the snapshot before the document so a crash never leaves a pin
- * pointing at a missing version. Reuses the head when it already matches,
- * which keeps a retried save or apply from creating a duplicate version.
- */
-async function recordSnapshotIfChanged(
-  ontologyId: string,
-  content: string,
-  products: OntologyProductGroup[],
-  actorId: string | undefined,
-  normalizeBindingSnapshot = false,
-): Promise<{ versionNumber: number }> {
-  const head = await getHeadOntologyVersion(ontologyId);
-  if (head && sameSnapshot(content, products, head.content, head.products)) {
-    if (normalizeBindingSnapshot && head.bindingSnapshot) {
-      const bindingContent = expandEmptyRelationshipJoinColumns(head.bindingSnapshot.content);
-      if (bindingContent !== head.bindingSnapshot.content) {
-        return recordOntologyVersion({
-          ontologyId, content, products, actorId,
-          bindingSnapshot: { ...head.bindingSnapshot, content: bindingContent },
-        });
-      }
-    }
-    return { versionNumber: head.versionNumber };
-  }
-  const recorded = await recordOntologyVersion({
-    ontologyId,
-    content,
-    products,
-    source: 'manual',
-    actorId,
-  });
-  return { versionNumber: recorded.versionNumber };
+  }, false);
 }
 
 /** One conditional write: the document changes only if nobody bumped the revision meanwhile. */

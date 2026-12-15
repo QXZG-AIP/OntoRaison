@@ -1600,7 +1600,7 @@ export function validateOntology(source: string): string[] {
         issues.push(`Relationship name “${relationship.name}” is not a valid term name.`);
       }
     }
-    for (const property of relationship.properties) {
+    for (const property of relationship.properties ?? []) {
       const edgeKey = `${relationship.definitionName}.${property.name}`;
       if (reportedEdgeProperties.has(edgeKey) || isValidOntologyIdentifier(property.name)) {
         continue;

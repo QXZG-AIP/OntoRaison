@@ -33,7 +33,7 @@ platforms: [linux, macos, windows]
 | 项目数据目录  | `$DATA`（读指针第三行 `project-data:` 得到）：平台 SQLite 库、数据源文件、交付目录与端口记录都在这里；没有 `$DATA` 时用仓库 `data/` |
 | 交付目录      | 有 `$DATA` 时用 `$DATA/ontologies/`，否则 `$ROOT/ontologies/`（下文用 `$DELIVERY` 表示）                              |
 | 可视化       | 发布成功后的 Graph 视图。回复里的地址按 §7.7.6 写成可点击的 Markdown 链接，形式为 `http://localhost:<web 端口>/?ontology=<平台 id>`，不要放进反引号。id 是平台本体 id，补丁号变化时 id 不变 |
-| 持久化       | OntoRaison REST：`POST /api/ontologies`、`POST /api/ontologies/:id/publish`（§7.7）                                  |
+| 持久化       | OntoRaison REST：`POST /api/ontologies`、`POST /api/ontologies/:id/versions`（§7.7）                                  |
 | 规则目录      | `tools/aol-validator/README.md`（42 条：19 R + 23 B；B26 已删除）                                                       |
 
 **证据纪律**：任何「已校验 / 0 ERROR / 已发布」的声明都必须基于本次执行的实际命令、退出码与关键输出。没有输出就写「待运行」，不写成已通过。这些证据属于**内部核验记录**，用于确认操作真实完成；面向业务用户的回复按 `aol` §7 与 `references/first-run.md` 的语气要求——先说人话和一个恢复动作，不主动展示命令、退出码或日志，用户要细节时再给。
@@ -87,7 +87,7 @@ platforms: [linux, macos, windows]
 
 ### 2.1 编辑模式（由 `aol` 进入）
 
-> 入口：用户要修改**已经存在**的本体。`aol` 负责锁定平台、定位对象、取得写入授权并把上下文交到这里。由 `aol` §1.3 进入时，只处理这次确认的缺口，不重跑五段流程。进入本节后不要执行 Stage 1–5 的新建流程，也不要执行 §0.1 的默认打开根页面；按下面的编辑流程执行。默认直接发布新版本（校验 0 ERROR 后），不需要用户确认发布；用户本轮明确说「先不发布/不存」时只存草稿。
+> 入口：用户要修改**已经存在**的本体。`aol` 负责锁定平台、定位对象、取得写入授权并把上下文交到这里。由 `aol` §1.3 进入时，只处理这次确认的缺口，不重跑五段流程。进入本节后不要执行 Stage 1–5 的新建流程，也不要执行 §0.1 的默认打开根页面；按下面的编辑流程执行。默认直接发布新版本（校验 0 ERROR 后），不需要用户确认发布；用户本轮明确说「先不发布/不存」时仅展示候选内容，跳过平台写入。
 
 交接上下文：`$BASE`、本体 `id` / `ontologyKey`、平台 `revision`、用户要改什么、本次是否发布（默认发布）、本次涉及的绑定，以及已打开的 `?ontology=` URL。缺任一项先补齐；平台不明确时停下问用户，不回退本地。
 
@@ -95,11 +95,12 @@ platforms: [linux, macos, windows]
 2. **确认改动范围，按需检查业务语义**：先把用户的话对应到现有术语和具体字段。只改显示名、修错别字等不改变业务含义的修改，跳过建模检查，保留术语键和引用；改说明但改变了业务含义，不按文案修改处理。涉及实体、属性含义、关系、约束、指标口径或实例化策略时，按 §8 的对应规则检查（如指标与评判标准 §8.6、关系 §8.7、类重构 §8.8、类与属性值的选择 §8.9）。业务含义不明确且会影响模型时，先问清再改；未确认前不自行选定结构，不写回猜测。`aol-validate` 无错误不能代替这一步。
 3. **做最小修改，检查依赖**：另存本地候选稿，保留原稿。与编辑基线对比完整内容，列出新增、修改、删除和重命名。结构变动时检查受影响的本体引用、指标口径、绑定映射和 `products[].entityNames` 分组成员；明确迁移方式，不让服务端静默过滤旧类名。不要擅自删项或改 `ontology` 键。
 4. **校验**：`aol-validate <file>` 必须 0 ERROR；列出 warning 及影响。对受影响的每份绑定及拟随版本固化的绑定，用 `@ontology/aol-validator` 的 `validatePair` 显式配对候选本体与指定绑定，不能以绑定单文件通过代替。改计算口径时用代表性样例或必要的只读查询验证；拿不到证据就说明，不宣称运行验证通过。
-5. **展示差异，确认写入方式**：给出修改项、删除项、下游影响、绑定选择与校验结果。只有用户明确授权的删除、分组调整或解除绑定，才能纳入写回。用户本轮明确说「先不发布/不存」时只保留本地候选稿；否则按本节后面的「草稿与发布」直接发布，不需要再问用户是否发布。
-6. **写回**：保存草稿按 §7.7.5「保存草稿」；发布按 §7.7.5「发布」并先走 §7.7.4。两者都传完整 `content` 和基线 `expectedRevision`；如已确认调整分组，传调整后的完整 `products`。带已有绑定时传 `binding: {content, id, expectedRevision}`，其中绑定 revision 必须来自当时读取的绑定原文。编辑模式不要按 §7.7.5 的「先取当前 revision」覆盖基线：那里使用的 `REVISION` 取第 1 步的基线值，写前重读只用于确认基线未变（包括相关绑定及发布所用的 `head`）；有变化停止，**不得只换 revision 后提交旧稿**。
-7. **回读核验**：保存后按 §7.7.6「草稿回读」核对完整内容、分组和 revision；保存了绑定就读回该绑定核对。发布后按 §7.7.6「发布回读」核对版本与 `boundOntologyVersion`。服务端重排 YAML 或写入 `boundOntologyVersion` 时核对语义和预期版本；不一致按本节后面的「失败与冲突」处理。
+5. **展示差异，确认写入方式**：给出修改项、删除项、下游影响、绑定选择与校验结果。只有用户明确授权的删除、分组调整或解除绑定，才能纳入写回。用户本轮明确说「先不发布/不存」时只保留本地候选稿；否则按本节后面的「保存新版本」写回，不需要再问用户是否发布。
+6. **写回**：按 §7.7.4 预检，再按 §7.7.5 保存新版本。传完整 `content` 和基线 `expectedRevision`；如已确认调整分组，传调整后的完整 `products`。带已有绑定时传 `binding: {content, id, expectedRevision}`，其中绑定 revision 必须来自当时读取的绑定原文。编辑模式不要按 §7.7.5 的「先取当前 revision」覆盖基线：那里使用的 `REVISION` 取第 1 步的基线值，写前重读只用于确认基线未变（包括相关绑定及发布所用的 `head`）；有变化停止，**不得只换 revision 后提交旧稿**。
+7. **回读核验**：按 §7.7.6 核对新版本、说明与同版绑定；不一致按下面的「失败与冲突」处理。
 
-**草稿与发布**：默认发布新版本——校验 0 ERROR 后直接走 §7.7.5「发布」，不需要用户确认；只有用户本轮明确说「先不发布/不存」时才只存草稿。只存草稿不产生新版本；只带本体时，受影响的现有绑定也须通过配对校验。若需同步修绑定，先确认；`/draft` 一次只能带一份绑定，多份需要一起调整时先确定分步方案，不写入明知不兼容的草稿。发布新版本先核对平台现有绑定和上一版 `bindingSnapshot`；有已发布绑定时默认保留其映射；平台可编辑绑定与快照内容不同，或有多份候选时，先展示差异并请用户选定，不能拿旧快照默默覆盖现有绑定。发布只固化一份，其余不改。仅当平台没有现有绑定且上一版也没有绑定快照，或用户明确接受本次版本不带绑定时，才能省略 `binding`。版本查重、`aol-eq` 比对、版本号处理和改号后重新校验按 §7.7.4 / §7.9 的第 5–8 步执行；不套用 §7.9 的自动发布、未找到就新建、发布前刷新 revision 的流程。不覆盖同号版本，改用未占用的版本号。
+**保存新版本**：每次成功修改都生成一个版本。智能体根据本次实际差异填写一句具体的变更说明，无须让用户代写。用户明确要求先不保存时，仅在对话或本地展示候选内容。
+发布新版本先核对平台现有绑定和上一版 `bindingSnapshot`；有已发布绑定时默认保留其映射；平台可编辑绑定与快照内容不同，或有多份候选时，先展示差异并请用户选定，不能拿旧快照默默覆盖现有绑定。发布只固化一份，其余不改。仅当平台没有现有绑定且上一版也没有绑定快照，或用户明确接受本次版本不带绑定时，才能省略 `binding`。版本查重、`aol-eq` 比对、版本号处理和改号后重新校验按 §7.7.4 / §7.9 的第 5–8 步执行；不套用 §7.9 的自动发布、未找到就新建、发布前刷新 revision 的流程。不覆盖同号版本，改用未占用的版本号。
 
 **失败与冲突**：并发冲突时读回本体和绑定的最新原文与 revision，把差异告诉用户；只有用户确认后，才能在新基线上重新应用改动、重新校验和确认写入，不得只更换 revision 重试。写入超时、连接中断、写入报错或回读不一致时，不自动重试；可先探活，但必须用同一 `$BASE` 只读核对实际状态：本体草稿、受影响绑定、版本列表和版本详情。对照基线和候选内容，分别报告已落盘、未落盘和无法确认的部分；部分写入或无法确认时停下，不自动撤销或重复提交。非 2xx 报告 HTTP 状态和脱敏后的 `code` / `message` 或 `error`；无 HTTP 响应则报告传输错误。不根据失败响应推断「完全没写入」，也不在回读确认前声称已保存或已发布。
 
@@ -247,7 +248,7 @@ platforms: [linux, macos, windows]
 
 >**本阶段通过前面两个阶段的归纳整理，直接使用上一阶段的结果生成AOL本体草稿，并进行合法校验，同时进行能力问题覆盖自检**
 
-**一次性生成完整初始草稿，只含类/属性/关系。** 类可带可选术语别名 `aliases`，关系可带可选边属性 `properties`（别名规则见 §8.10，边属性规则见 §8.7；候选不确定时标 `# TODO`）。函数定义与指标定义（`functions`/`metrics`）及其配套评判标准（`standards`）不在草稿中——先把概念骨架对齐；是否补充函数定义或指标定义、补哪些，留给 Stage 4 用户定夺（见 §8.5、§8.6）。草稿本体是本阶段的主角，开场说明与材料摘要各用几句带过即可。
+**一次性生成完整初始草稿，只含类/属性/关系。** 类可带可选术语别名 `aliases`，类与关系可带可选分类标签 `labels`（业务域归类），关系可带可选边属性 `properties`（别名规则见 §8.10，标签规则见 §8.11，边属性规则见 §8.7；候选不确定时标 `# TODO`）。函数定义与指标定义（`functions`/`metrics`）及其配套评判标准（`standards`）不在草稿中——先把概念骨架对齐；是否补充函数定义或指标定义、补哪些，留给 Stage 4 用户定夺（见 §8.5、§8.6）。草稿本体是本阶段的主角，开场说明与材料摘要各用几句带过即可。
 
 生成时应用 §8 全部建模规则（含 §8.1 核心原则，身份标识与时态推断按新增指引标 `# TODO`），并做 **能力问题覆盖自检**：
 
@@ -279,7 +280,7 @@ platforms: [linux, macos, windows]
 > "请审查这份本体草稿：
 > 0. **能力问题验收**：逐条检验——每条能力问题能否用现有类/属性/关系回答？缺哪些建模要素？
 > 1. 类定义是否准确完整？缩写展开/表合并/表剔除是否符合业务？
-> 2. 属性类型和约束是否合理？`required` 是否符合业务？类的 `aliases` 是否覆盖团队常用简称/行话（可不填）？
+> 2. 属性类型和约束是否合理？`required` 是否符合业务？类的 `aliases` 是否覆盖团队常用简称/行话（可不填）？类/关系的 `labels` 域归类是否符合你的业务分域（可不填）？
 > 3. 关系方向/语义/基数是否正确？中文 `displayName` 是否贴合你的术语？关系自身的附加信息（如入职日期、角色）是否已声明为边属性 `properties`？
 > 4. 是否有遗漏的概念或多余的内容？
 > 5. 你的领域有没有行业标准或参考模型需要对齐？
@@ -294,7 +295,7 @@ platforms: [linux, macos, windows]
 
 **函数定义（可选）**：用户确认需要后，按类逐个讨论（每类一条消息），或由你按 §8.5 先提议一份函数清单（含 Markdown `definition`）请用户删改。用户始终可以整体跳过——函数定义是增强项，不是本体的必备部分。
 
-**指标定义（可选）**：用户确认需要后，由你按 §8.6 一次性提议一份**顶层指标清单**（指标名词 key、候选 `facts` 事实类与 `dimensions` 维度、Markdown `guidance`）请用户删改，或按用户点名的量逐个补齐。`metrics` 是本体顶层术语，指标名与类名、关系名、标准名不得重名（R10 四方唯一）——不再按类分消息组织讨论。指标可带可选术语别名 `aliases`（同义词/简称，规则见 §8.10），提议指标时顺带给出即可，不另起一轮提问。用户始终可以整体跳过——指标定义是增强项，不是本体的必备部分。
+**指标定义（可选）**：用户确认需要后，由你按 §8.6 一次性提议一份**顶层指标清单**（指标名词 key、候选 `facts` 事实类与 `dimensions` 维度、Markdown `guidance`）请用户删改，或按用户点名的量逐个补齐。`metrics` 是本体顶层术语，指标名与类名、关系名、标准名不得重名（R10 四方唯一）——不再按类分消息组织讨论。指标可带可选术语别名 `aliases`（同义词/简称，规则见 §8.10）与可选分类标签 `labels`（规则见 §8.11），提议指标时顺带给出即可，不另起一轮提问。用户始终可以整体跳过——指标定义是增强项，不是本体的必备部分。
 
 **评判标准（可选）**：指标确定后，若该量确有「好/坏」判断的业务口径，在**同一条指标消息内**顺带确认（不另起一轮提问）；也可以在提出指标清单时一并给出候选标准（名词 key 与 Markdown `definition`）请用户删改，确认后写入**本体顶层** `standards`，并在指标上以 `judgedBy` 引用。一份标准可被多个指标引用（改口径只改一处）。用户不需要即整体跳过——该指标保持无评判口径，`judgedBy` 缺省合法。
 
@@ -397,7 +398,7 @@ platforms: [linux, macos, windows]
 
 本体和绑定都必须 0 ERROR。WARNING 不阻断，但按规则编号、位置、影响展示；运行时基数验证不能伪装成静态验证。绑定规则 42 条（19 R + 23 B）：关系边属性相关为 B28–B33，其中 B31 对「本体声明 `required: true` 边属性、绑定未写 `props` 或未映射该属性」只报 Warning；概念类端点合法（B26 已删除），不要为含概念类端点的关系报“不可物化”错误。若没有任何合法 `classBindings`，不生成伪造的空文件，说明 Stage 5 未完成及缺失信息。
 
-**服务端二次门禁**：`POST /api/ontologies/:id/publish` 会重跑本体校验、绑定校验，并额外连库核对 `classBindings` 里每个映射列是否存在、类型族是否匹配。因此本地 `aol-validate` 0 ERROR **不构成放行条件**——被 `400 INVALID_CONTENT` 拒绝时，按返回的 `message` 回修正循环。该连库核对**只覆盖 `classBindings`**，不检查 `relationshipBindings` 与 `props`；关系绑定和边属性的列正确性仍以静态规则 B14/B22/B28/B30 为准，不得声称服务端已核对。
+**服务端二次门禁**：`POST /api/ontologies/:id/versions` 会重跑本体校验、绑定校验，并额外连库核对 `classBindings` 里每个映射列是否存在、类型族是否匹配。因此本地 `aol-validate` 0 ERROR **不构成放行条件**——被 `400 INVALID_CONTENT` 拒绝时，按返回的 `message` 回修正循环。该连库核对**只覆盖 `classBindings`**，不检查 `relationshipBindings` 与 `props`；关系绑定和边属性的列正确性仍以静态规则 B14/B22/B28/B30 为准，不得声称服务端已核对。
 
 确认门覆盖的授权范围**不是**第一次发布的开关。绑定草稿在展示时就已经按 §7.9 发布。确认交付仍表示用户接受这份绑定。用同一版本号覆盖已发布内容必须单独取得用户明确同意（见 §7.7.4）。建模循环中的普通再次发布不询问覆盖，而是按 §7.9 加补丁号。
 
@@ -411,7 +412,7 @@ platforms: [linux, macos, windows]
 2. 从文件解析 `NAME`（本体 `ontology`）、`VERSION`（本体 `version`）、`BINDING`（绑定 `binding`）。
 3. 绑定文件的 `boundOntology` **必须**等于 `NAME`；不等就停止并回 §7.6 修正文件，不要发布。
    `boundOntologyVersion` 不必等于 `VERSION`：发布时服务端会用本体 `version` 覆盖它（§7.7.5）。
-4. 解析 base URL：按 `aol` §0.1 的 `$BASE` 规则解析（`API_GATEWAY_BASE_URL` 拼 `/ontology-platform/api`，或本机端口文件读到的 `http://127.0.0.1:<api 端口>/api`），去掉尾部 `/`。下文用 `$BASE` 表示。
+4. 沿用入口选定的 `$BASE`；尚未选定时按 `aol` §0.1–0.2 在本次仓库根解析 API 地址（`API_GATEWAY_BASE_URL` 拼 `/ontology-platform/api`，或本机端口文件读到的 `http://127.0.0.1:<api 端口>/api`，去掉尾部 `/`）。版本比较、保存与回读使用同一地址。
 5. 探活：`curl -sS -o /dev/null -w '%{http_code}' "$BASE/health"`。非 `200` 停下，提示用户按 §0.1 启动平台。
 6. 所有请求都要**分别**读取状态码与 body：
 
@@ -438,7 +439,7 @@ curl -sS "$BASE/ontologies" | jq -r --arg name "$NAME" \
 
 ```bash
 curl -sS -X POST "$BASE/ontologies" -H 'content-type: application/json' \
-  --data "$(jq -n --rawfile c "$ONTOLOGY_FILE" '{content: $c, source: "agent"}')"
+  --data "$(jq -n --rawfile c "$ONTOLOGY_FILE" '{content: $c}')"
 ```
 
 创建返回 `{ontology}`，**必须**核对 `ontology.ontologyKey === NAME`。仓库在 slug 冲突时会把 `ontology:` 改写成带序号的名字，此时 `ontologyKey` 与请求名不一致。不一致就停下，把实际值报告给用户，**不要**继续发布绑定（否则绑定会因 B1 报错）。
@@ -459,11 +460,12 @@ SQLite 存储没有 `published_version` 唯一索引，版本详情也不返回 
 **已存在同版本号**：先做语义比对，再决定。
 
 ```bash
-curl -sS "$BASE/ontologies/$ID/versions/<n>" | jq -r '.version.content' > /tmp/<NAME>-remote.aol.yaml
-curl -sS "$BASE/ontologies/$ID/versions/<n>" | jq -r '.version.bindingSnapshot.content // ""' > /tmp/<NAME>-remote.aol.binding.yaml
+COMPARE_DIR=$(mktemp -d) || exit 1
+curl -sS "$BASE/ontologies/$ID/versions/<n>" | jq -r '.version.content' > "$COMPARE_DIR/remote.aol.yaml"
+curl -sS "$BASE/ontologies/$ID/versions/<n>" | jq -r '.version.bindingSnapshot.content // ""' > "$COMPARE_DIR/remote.aol.binding.yaml"
 
-aol-eq --kind ontology "$ONTOLOGY_FILE" /tmp/<NAME>-remote.aol.yaml
-aol-eq --kind binding  "$BINDING_FILE" /tmp/<NAME>-remote.aol.binding.yaml
+aol-eq --kind ontology "$ONTOLOGY_FILE" "$COMPARE_DIR/remote.aol.yaml"
+aol-eq --kind binding  "$BINDING_FILE" "$COMPARE_DIR/remote.aol.binding.yaml"
 ```
 
 退出码：`0` 等价、`1` 不等（逐行打印差异路径）、`2` 解析失败、`3` 依赖不可用。
@@ -479,7 +481,7 @@ aol-eq --kind binding  "$BINDING_FILE" /tmp/<NAME>-remote.aol.binding.yaml
 
 绑定一侧的比对对象是 `head.bindingSnapshot.content`；`bindingSnapshot` 为 `null` 而本地有绑定 → 判为不等。
 
-#### 7.7.5 保存草稿与发布
+#### 7.7.5 保存新版本
 
 先取当前 revision，避免定位与写入之间被他人改动：
 
@@ -489,31 +491,22 @@ aol-eq --kind binding  "$BINDING_FILE" /tmp/<NAME>-remote.aol.binding.yaml
 REVISION=$(curl -sS "$BASE/ontologies/$ID" | jq -r '.ontology.revision')
 ```
 
-**保存草稿**（`PUT`；不产生新版本。`products` 仅在确认调整分组时传完整数组；`binding` 形式与发布相同，一次只带一份）：
-
-```bash
-jq -n --argjson rev $REVISION --rawfile oc $ONTOLOGY_FILE '{content: $oc, expectedRevision: $rev}' > /tmp/ontology-draft.json
-curl -sS -X PUT $BASE/ontologies/$ID/draft -H 'content-type: application/json' --data-binary @/tmp/ontology-draft.json
-```
-
-带绑定时在请求对象里加 `binding`：已有绑定必须带 `id` 与 `expectedRevision`；本体当前没有绑定时只带 `content`。绑定 revision 必须来自本次读取的绑定原文。
-
-**发布**：
+智能体将本次实际改动写入非空的 `CHANGE_DESCRIPTION`，下面每次提交都传 `source: "agent"` 和 `changeDescription`。说明应能让业务用户看懂，例如“成交额改为扣除退款，并更新净额字段映射”。没有实际修改时按 §7.7.4 跳过重复保存。
 
 **无数据源**（Stage 5 未执行）：省略 `binding`，版本记为「有意不绑定」：
 
 ```bash
-curl -sS -X POST "$BASE/ontologies/$ID/publish" -H 'content-type: application/json' \
-  --data "$(jq -n --argjson rev "$REVISION" --rawfile oc "$ONTOLOGY_FILE" \
-    '{content: $oc, expectedRevision: $rev, source: "agent"}')"
+curl -sS -X POST "$BASE/ontologies/$ID/versions" -H 'content-type: application/json' \
+  --data "$(jq -n --arg note "$CHANGE_DESCRIPTION" --argjson rev "$REVISION" --rawfile oc "$ONTOLOGY_FILE" \
+    '{content: $oc, expectedRevision: $rev, source: "agent", changeDescription: $note}')"
 ```
 
 **带绑定且该本体尚无绑定**：
 
 ```bash
-curl -sS -X POST "$BASE/ontologies/$ID/publish" -H 'content-type: application/json' \
-  --data "$(jq -n --argjson rev "$REVISION" --rawfile oc "$ONTOLOGY_FILE" --rawfile bc "$BINDING_FILE" \
-    '{content: $oc, expectedRevision: $rev, binding: {content: $bc}, source: "agent"}')"
+curl -sS -X POST "$BASE/ontologies/$ID/versions" -H 'content-type: application/json' \
+  --data "$(jq -n --arg note "$CHANGE_DESCRIPTION" --argjson rev "$REVISION" --rawfile oc "$ONTOLOGY_FILE" --rawfile bc "$BINDING_FILE" \
+    '{content: $oc, expectedRevision: $rev, binding: {content: $bc}, source: "agent", changeDescription: $note}')"
 ```
 
 **带绑定且该本体已有绑定**：必须先取该绑定的 `id` 与其 `revision`，否则服务端按「当前无绑定」判定并返回 `REVISION_CONFLICT`：
@@ -523,10 +516,10 @@ curl -sS "$BASE/ontologies/$ID/bindings" | jq -r '.bindings[] | "\(.id)\t\(.revi
 ```
 
 ```bash
-curl -sS -X POST "$BASE/ontologies/$ID/publish" -H 'content-type: application/json' \
-  --data "$(jq -n --argjson rev "$REVISION" --rawfile oc "$ONTOLOGY_FILE" --rawfile bc "$BINDING_FILE" \
+curl -sS -X POST "$BASE/ontologies/$ID/versions" -H 'content-type: application/json' \
+  --data "$(jq -n --arg note "$CHANGE_DESCRIPTION" --argjson rev "$REVISION" --rawfile oc "$ONTOLOGY_FILE" --rawfile bc "$BINDING_FILE" \
     --arg bid "$BINDING_ID" --argjson brev "$BINDING_REVISION" \
-    '{content: $oc, expectedRevision: $rev, binding: {id: $bid, expectedRevision: $brev, content: $bc}, source: "agent"}')"
+    '{content: $oc, expectedRevision: $rev, binding: {id: $bid, expectedRevision: $brev, content: $bc}, source: "agent", changeDescription: $note}')"
 ```
 
 **多个绑定**：publish 一次只固化一个。先问用户这次要固化哪一个；其余绑定保持原样（发布本体不会级联清空绑定）。
@@ -537,8 +530,6 @@ curl -sS -X POST "$BASE/ontologies/$ID/publish" -H 'content-type: application/js
 
 #### 7.7.6 核验与汇报
 
-**草稿回读**：保存草稿后 `GET /ontologies/$ID`，核对完整 `content`、`products` 和 `revision`；带了绑定再 `GET /ontologies/$ID/bindings`，核对对应绑定的 `content` 与 `revision`。服务端重排 YAML 时按语义核对，不按字符串。草稿不产生版本，不要按版本接口核对。
-
 **发布回读**：
 
 ```bash
@@ -547,6 +538,7 @@ curl -sS "$BASE/ontologies/$ID/versions/<versionNumber>"
 
 逐项核对并在汇报里写明：
 
+- 提交了版本说明时，核对 `version.changeDescription` 与提交内容一致。若漏填说明，沿用已保存的版本，无须为补说明再次保存。
 - 版本 `content` 解析出的 `version:` 等于 `VERSION`
 - 有绑定时 `bindingSnapshot.bindingKey` 等于 `BINDING`
 - 有绑定时 `bindingSnapshot.content` 解析出的 `version:`（即 `boundOntologyVersion`）等于 `VERSION` —— 这是服务端强制改写的结果，证明绑定确实钉到了该版本
@@ -653,7 +645,7 @@ curl -sS "$BASE/ontologies/$ID/versions/<versionNumber>"
 - 展开为自然可读英文名：类名 UpperCamelCase（`Employee`），属性名 lowerCamelCase（`departmentCode`），保留完整单词、语义自然
 - 展开属推断性内容 → 标 `# TODO: 待确认`，纳入「关键推断点」
 - 属性 `description` 注明原 DB 列名（如"对应数据库列 dept_cd"）、类 `description` 注明原表名，便于追溯核对
-- 非英文字段名 → agent 拟英文可读名 + `# TODO`（AOL 术语名正则 `^[A-Za-z_][A-Za-z0-9_-]*$` 只允许 ASCII）；类 / 指标的别名 `aliases` 不受此正则约束，可用中文（§8.10）
+- 非英文字段名 → agent 拟英文可读名 + `# TODO`（AOL 术语名正则 `^[A-Za-z_][A-Za-z0-9_-]*$` 只允许 ASCII）；类 / 指标的别名 `aliases`（§8.10）与四类术语的标签 `labels`（§8.11）不受此正则约束，可用中文
 
 ### 8.4 数据库 schema 映射与表角色分类
 
@@ -753,6 +745,7 @@ functions:
 - `derivedFrom`：基础指标引用（string[]，不重复）——该指标由哪些指标组合而来（复合指标）；
 - `judgedBy`：评判标准引用（string[]，不重复）——该指标由哪些顶层标准评判（见下方评判标准段）；
 - `aliases`：术语别名（string[]，至少 1 项、不重复）——指标的同义词 / 简称 / 行话，仅检索与呈现，规则见 §8.10。
+- `labels`：分类标签（string[]，至少 1 项、不重复）——业务域归类，仅分组与过滤，规则见 §8.11。
 
 引用写法：
 
@@ -936,6 +929,28 @@ classes:
 # 指标同理：metrics.<metricName>.aliases（如 [标销, 标准销售量]）
 ```
 
+### 8.11 分类标签 `labels`
+
+`labels` 是类 / 关系 / 指标 / 评判标准的**可选**分类标签列表（业务域归类是典型用法，如 `Product → [商品]`、`paidVia → [支付]`），对标 LPG tag 惯例，只服务按域分组浏览与精确过滤——**刻意区别于 `aliases`（同义词，§8.10）**：aliases 管「还叫什么」，labels 管「属于哪个域」。
+
+- **可写位置**：类 / 关系 / 指标 / 评判标准四处；函数、属性约束与顶层写了由 JSON Schema 按未知属性报错；
+- **结构**：`string[]`，至少 1 项、不重复、每项非空；任意 UTF-8（中文域名可用），不裁剪空白；`labels: []` 非法；
+- **仅标签（硬规则）**：标签值不可作引用名——引用一律写规范术语名；不进 R10 四方命名空间（跨术语共用同一标签合法）、不参与推理、不进 `displayName` 回退链、不进数据绑定、不进全文检索；
+- **采集姿态**：Stage 3 生成类/关系时按材料里的业务分域顺带提议短域名标签（如 `商品` / `支付`，不确定标 `# TODO`），用户可整体跳过；Stage 4 提议指标/标准时顺带沿用同一套域名，不另起一轮提问。
+
+```yaml
+classes:
+  Product:
+    displayName: 商品
+    labels: [商品]              # 商品域
+relationships:
+  paidVia:
+    from: Order
+    to: PaymentMethod
+    labels: [支付]              # 关系同样可归类
+# 指标 / 标准同理：metrics.<name>.labels、standards.<name>.labels
+```
+
 
 
 ## 9. 处理不确定性
@@ -950,7 +965,7 @@ classes:
 
 本技能只保留五阶段构建过程、确认门、回退和交付编排；进入相应阶段时实际加载 companion skill，不凭记忆复制其规范：
 
-- `agent-ontology-language`：本体字段合法值、数据类型、约束、命名、关系、边属性 `properties`、术语别名 `aliases` 和完整 AOL 示例；Stage 4 回退修订本体时也查阅。
+- `agent-ontology-language`：本体字段合法值、数据类型、约束、命名、关系、边属性 `properties`、术语别名 `aliases`、分类标签 `labels` 和完整 AOL 示例；Stage 4 回退修订本体时也查阅。
 - `aol-db`：Stage 2 与 Stage 5 的连接确认、tables/views/schema 探查及必要的只读查询。
 - `aol-data-binding`：生成、审查和修订 `datasources`、`classBindings`、`relationshipBindings`（含关系边属性 `props` 映射与概念类端点），以及处理 FK、组合键、bridge/query 等绑定结构。
 - `aol`：OntoRaison 使用入口与对象定位；编辑既有本体时由它传入平台、目标、revision 与本次是否发布，本技能按 §2.1 执行。数据源管理仍归它。

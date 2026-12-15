@@ -132,6 +132,19 @@ describe('EntitySidebar graph selection navigation', () => {
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
   });
 
+  it('scrolls to a freshly clicked graph node even when its group is already open', async () => {
+    const view = renderSidebar(null);
+    // 实体分组默认就是展开的，这一选择不会改动任何分组开关，
+    // 选中项仍必须被滚动进视野。
+    scrollIntoView.mockClear();
+
+    view.rerender(sidebarElement({ kind: 'class', name: 'Station' }));
+
+    const row = screen.getByRole('button', { name: /Station/ });
+    expect(row).toHaveAttribute('aria-current', 'true');
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+  });
+
   it('restores collapsed class and metric groups after remounting', async () => {
     const view = renderSidebar(null);
     fireEvent.click(
@@ -252,3 +265,4 @@ describe('EntitySidebar graph selection navigation', () => {
     expect(collapseAllButton()).toBeDisabled();
   });
 });
+

@@ -16,7 +16,10 @@ import {
   X,
 } from 'lucide-react';
 import { Spinner } from '@librechat/client';
-import type { TOntologyListItem, TOntologyProduct } from 'librechat-data-provider';
+import type {
+  TOntologyListItem,
+  TOntologyProduct,
+} from 'librechat-data-provider';
 import type { OntologyEntityCounts, OntologyEntityEntry, OntologyEntityGroups } from './entities';
 import type { OntologyEntityTarget } from './graphTypes';
 import type { OntologyModel } from './model';
@@ -42,6 +45,7 @@ function DiagnosticMark({ severity }: { severity: IssueSeverity | null | undefin
     />
   );
 }
+
 import { cn } from '~/utils';
 
 interface EntitySidebarProps {
@@ -487,6 +491,9 @@ export default function EntitySidebar({
     expandedMetrics,
     metricsOpen,
     searching,
+    // 选中的实体直接触发滚动：分组本就展开时上面几个开关都不变，
+    // 少了 `selected` 这次选择就不会被消费，列表看起来「不跟着动」。
+    selected,
     unlinkedStandardsOpen,
     viewsOpen,
   ]);

@@ -32,7 +32,7 @@ export type IOntology = {
   content: string;
   contentBytes: number;
   revision: number;
-  /** Version number agents should use. Null until the ontology is applied. */
+  /** Version pinned for instantiation. Agents read the latest saved snapshot. */
   appliedVersionNumber?: number | null;
   stats: OntologyStats;
   source: OntologySource;
@@ -50,6 +50,7 @@ export type IOntologyVersion = {
   ontologyId: string;
   versionNumber: number;
   publishedVersion?: string;
+  changeDescription?: string;
   content: string;
   products: OntologyProductGroup[];
   source: OntologyVersionSource;

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { createOntologyDocumentHandlers } from './modules/ontology/documentHandlers.js';
 import { createDatasourceHandlers } from './modules/datasource/handlers.js';
 import { createBindingHandlers } from './modules/binding/handlers.js';
+import { createConfirmationHandlers } from './modules/confirmation/handlers.js';
 import {
   exchangeHandler,
   loginHandler,
@@ -17,6 +18,7 @@ export function createApiRouter(): Router {
   const ontology = createOntologyDocumentHandlers();
   const datasources = createDatasourceHandlers();
   const bindings = createBindingHandlers();
+  const confirmations = createConfirmationHandlers();
 
   router.get('/health', (_req, res) => {
     res.status(200).json({ ok: true, service: 'ontology-platform' });
@@ -60,17 +62,28 @@ export function createApiRouter(): Router {
   ontologyRouter.post('/', ontology.create);
   ontologyRouter.get('/:id/revision', ontology.getRevision);
   ontologyRouter.get('/:id/versions', ontology.listVersions);
+  ontologyRouter.post('/:id/versions', ontology.saveVersion);
+  ontologyRouter.get('/:id/versions/latest', ontology.latestVersion);
   ontologyRouter.get('/:id/versions/:versionNumber', ontology.getVersion);
   ontologyRouter.get('/:id', ontology.getOne);
   ontologyRouter.put('/:id', ontology.update);
   ontologyRouter.post('/:id/apply', ontology.apply);
-  ontologyRouter.post('/:id/publish', ontology.publish);
-  ontologyRouter.put('/:id/draft', ontology.saveDraft);
+  ontologyRouter.post('/:id/publish', ontology.saveVersion);
+  // Older editors used this specifically for unpublished writes. Never turn
+  // their background saves into live versions without an explicit save.
+  ontologyRouter.put('/:id/draft', (_req, res) => {
+    res.status(410).json({ code: 'DRAFT_RETIRED', message: 'Save a version with POST /ontologies/:id/versions.' });
+  });
   ontologyRouter.delete('/:id', ontology.remove);
   ontologyRouter.get('/:id/bindings', bindings.list);
   ontologyRouter.post('/:id/bindings', bindings.create);
   ontologyRouter.put('/:id/bindings/:bindingId', bindings.update);
   ontologyRouter.delete('/:id/bindings/:bindingId', bindings.remove);
+  ontologyRouter.get('/:id/confirmations', confirmations.list);
+  ontologyRouter.put('/:id/confirmations', confirmations.sync);
+  ontologyRouter.post('/:id/confirmations/:unitId/confirm', confirmations.confirm);
+  ontologyRouter.post('/:id/confirmations/:unitId/unconfirm', confirmations.unconfirm);
+  ontologyRouter.delete('/:id/confirmations/:unitId', confirmations.remove);
   router.use('/ontologies', ontologyRouter);
 
   const datasourceRouter = Router();

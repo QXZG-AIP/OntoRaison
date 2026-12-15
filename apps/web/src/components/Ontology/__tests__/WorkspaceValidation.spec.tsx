@@ -107,6 +107,8 @@ function mockApi(existing = true) {
     if (path === `/ontologies/${id}/bindings`) return { data: { bindings: [] } };
     if (path === `/ontologies/${id}/versions`) return { data: { versions: [], head: null } };
     if (path === '/datasources') return { data: { datasources: [] } };
+    if (/^\/ontologies\/[^/]+\/confirmations$/.test(path))
+      return { data: { confirmations: [], summary: { total: 0, confirmed: 0, pending: 0, byAnchor: [] } } };
     throw new Error(`Unexpected request to ${path}`);
   });
 }
@@ -476,8 +478,9 @@ classBindings:
     const publish = screen.getByRole('button', { name: en.com_ui_ontology_publish });
     await waitFor(() => expect(publish).toBeEnabled());
     fireEvent.click(publish);
+    fireEvent.click(await screen.findByRole('button', { name: en.com_ui_ontology_confirm_save }));
     await waitFor(() => expect(post).toHaveBeenCalled());
-    expect(String(post.mock.calls[0][0])).toContain('/publish');
+    expect(String(post.mock.calls[0][0])).toContain('/versions');
     expect(post.mock.calls.map((call) => String(call[0])).join(' ')).not.toContain('/validate');
   });
 

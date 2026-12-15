@@ -45,8 +45,11 @@ aol-db config set erp_prod --dbtype postgresql \
 CLI 先读仓库根 `.env`，再决定 API 根地址（空白视为未设置，去掉尾部 `/`）：
 
 1. `--api-base-url`
-2. `API_GATEWAY_BASE_URL` 拼接 `/ontology-platform/api`
-3. `http://127.0.0.1:3088/api`
+2. `ONTOLOGY_API_BASE_URL`
+3. `API_GATEWAY_BASE_URL` 拼接 `/ontology-platform/api`
+4. 仓库根 `.dev.local.ports` 中的 API 端口，缺省 `3088`
+
+查看解析结果可运行 `aol-db api-base`。从其他技能接手时，所有命令传入其已确认的 `--api-base-url "$BASE"`。
 
 本机默认按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，交给当前环境的受管后台任务）。可选：`AOL_DB_PAGE_SIZE`（默认 2000，1..5000）、`AOL_DB_TIMEOUT_SECONDS`（默认 30；CLI 夹到 1..300，服务端执行再夹到 120 秒）。
 

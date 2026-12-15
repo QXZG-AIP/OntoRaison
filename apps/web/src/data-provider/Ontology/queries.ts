@@ -4,6 +4,8 @@ import type {
   TCreateOntologyVariables,
   TOntologyBinding,
   TOntologyBindingListResponse,
+  TOntologyConfirmation,
+  TOntologyConfirmationListResponse,
   TOntologyListResponse,
   TOntologyResponse,
   TOntologyVersionListResponse,
@@ -47,6 +49,51 @@ export function useGetOntologyQuery(
   );
 }
 
+/** 本体口径核对（确认）记录；只读消费后端已生成的确认状态。 */
+export function useGetOntologyConfirmationsQuery(
+  id: string | null,
+  enabled = true,
+): QueryObserverResult<TOntologyConfirmationListResponse> {
+  return useQuery<TOntologyConfirmationListResponse>(
+    [QueryKeys.ontologyConfirmations, id],
+    async () =>
+      (await api.get<TOntologyConfirmationListResponse>(`/ontologies/${id}/confirmations`)).data,
+    {
+      enabled: enabled && !!id,
+      refetchOnWindowFocus: false,
+    },
+  );
+}
+
+/**
+ * 手动切换某条口径的核验状态：已核验→撤销，待核验→确认。成功后刷新该本体的
+ * 确认列表，画布与详情面板的进度随之更新。
+ */
+export function useToggleCaliberConfirmationMutation(): UseMutationResult<
+  TOntologyConfirmation,
+  Error,
+  { ontologyId: string; unitId: string; confirmed: boolean }
+> {
+  const queryClient = useQueryClient();
+  return useMutation(
+    [MutationKeys.toggleCaliberConfirmation],
+    async ({ ontologyId, unitId, confirmed }) =>
+      (
+        await api.post<{ confirmation: TOntologyConfirmation }>(
+          `/ontologies/${ontologyId}/confirmations/${unitId}/${confirmed ? 'confirm' : 'unconfirm'}`,
+        )
+      ).data.confirmation,
+    {
+      onSuccess: (_result, variables) => {
+        void queryClient.invalidateQueries([
+          QueryKeys.ontologyConfirmations,
+          variables.ontologyId,
+        ]);
+      },
+    },
+  );
+}
+
 export function useCreateOntologyMutation(): UseMutationResult<
   TOntologyResponse,
   Error,
@@ -75,30 +122,26 @@ export function useUpdateOntologyMutation(): UseMutationResult<
     async ({ id, ...body }) =>
       (await api.put<TOntologyResponse>(`/ontologies/${id}`, body)).data,
     {
-      onSuccess: (result, variables) => {
+      onSuccess: (result) => {
         queryClient.setQueryData([QueryKeys.ontology, result.ontology.id], result);
         void queryClient.invalidateQueries([QueryKeys.ontologies]);
-        if (variables.recordVersion) {
-          void queryClient.invalidateQueries([QueryKeys.ontologyVersions, result.ontology.id]);
-        }
+        void queryClient.invalidateQueries([QueryKeys.ontologyVersions, result.ontology.id]);
       },
     },
   );
 }
 
-export function usePublishOntologyMutation() {
+export function useSaveOntologyVersionMutation() {
   const queryClient = useQueryClient();
   return useMutation(
-    ['publishOntology'],
-    async ({ id, draftOnly, ...body }: Omit<TUpdateOntologyVariables, 'recordVersion'> & {
-      draftOnly?: boolean;
+    ['saveOntologyVersion'],
+    async ({ id, ...body }: Omit<TUpdateOntologyVariables, 'recordVersion'> & {
+      changeDescription?: string;
       binding: { content: string; id?: string; expectedRevision?: number } | null;
     }) => {
-      type Result = TOntologyResponse & Partial<TOntologyVersionResponse> & { binding: TOntologyBinding | null };
+      type Result = TOntologyResponse & TOntologyVersionResponse & { binding: TOntologyBinding | null };
       const path = `/ontologies/${encodeURIComponent(id)}`;
-      return draftOnly
-        ? (await api.put<Result>(`${path}/draft`, body)).data
-        : (await api.post<Result>(`${path}/publish`, body)).data;
+      return (await api.post<Result>(`${path}/versions`, { ...body, source: 'manual' })).data;
     },
     {
       onSuccess: (result) => {
@@ -164,7 +207,7 @@ export function useDeleteOntologyMutation(): UseMutationResult<{ deleted: true }
   );
 }
 
-/** Pins the current content as the version agents should use. */
+/** Applies the latest saved content for instantiation. */
 export function useApplyOntologyMutation(): UseMutationResult<
   TOntologyResponse,
   Error,

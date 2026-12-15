@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowRight, Database, KeyRound, RefreshCw, Save, X } from 'lucide-react';
+import { ArrowRight, Database, KeyRound, RefreshCw, X } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@librechat/client';
 import type { OntologyDataProperty, OntologyMetadata, OntologyRelationship } from '../model';
 import { useDatasourceSchemaMutation, useGetDatasourcesQuery } from '~/data-provider';
@@ -34,10 +34,9 @@ interface ClassBindingEditorProps {
   relationships: OntologyRelationship[];
   readOnly?: boolean;
   saving?: boolean;
-  canSave?: boolean;
+  dirty?: boolean;
   onChange: (content: string) => void;
   onReplace: (content: string) => void;
-  onSave: () => void;
   onCancel: () => void;
 }
 
@@ -65,10 +64,9 @@ export default function ClassBindingEditor({
   relationships,
   readOnly = false,
   saving = false,
-  canSave = false,
+  dirty = false,
   onChange,
   onReplace,
-  onSave,
   onCancel,
 }: ClassBindingEditorProps) {
   const localize = useLocalize();
@@ -183,7 +181,7 @@ export default function ClassBindingEditor({
             <span className="block">{localize('com_ui_ontology_binding_table')}</span>
             <SearchableTableSelect
               tables={tables}
-              table={selectedTable}
+              table={selectedTable ?? undefined}
               disabled={readOnly}
               onValueChange={(value) => { setTableName(value); setError(''); setReplacementOpen(false); }}
             />
@@ -239,19 +237,18 @@ export default function ClassBindingEditor({
                   setKeysText(classBinding.primaryKeys.join(', '));
                   setKeysFocused(true);
                 }}
-                onBlur={() => {
-                  setKeysFocused(false);
-                  const keys = keysText
-                    .split(',')
-                    .map((item) => item.trim())
-                    .filter(Boolean);
+                onBlur={() => setKeysFocused(false)}
+                onChange={(event) => {
+                  const text = event.target.value;
+                  setKeysText(text);
+                  const keys = text.split(',').map((item) => item.trim()).filter(Boolean);
+                  if (JSON.stringify(keys) === JSON.stringify(classBinding.primaryKeys)) return;
                   try {
                     apply(setClassBindingPrimaryKeys(content ?? '', className, keys));
                   } catch (editError) {
                     setError(editError instanceof Error ? editError.message : String(editError));
                   }
                 }}
-                onChange={(event) => setKeysText(event.target.value)}
                 className="h-8 min-w-0 flex-1 bg-transparent text-right font-mono text-xs text-morandi-blue-600 outline-none disabled:opacity-60 dark:text-morandi-blue-400"
               />
             </div>
@@ -305,25 +302,16 @@ export default function ClassBindingEditor({
               );
             })}
           </div>
-          {!readOnly && (
+          {!readOnly && dirty && (
             <div className="flex gap-2 border-t border-border-light px-3 py-2.5">
               <button
                 type="button"
                 onClick={onCancel}
-                disabled={!canSave || saving}
+                disabled={saving}
                 className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border-light px-3 text-sm text-text-secondary hover:bg-surface-hover disabled:opacity-40"
               >
                 <X className="size-4" aria-hidden="true" />
                 {localize('com_ui_cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={onSave}
-                disabled={saving || !canSave}
-                className="flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
-              >
-                <Save className="size-4" aria-hidden="true" />
-                {localize('com_ui_save')}
               </button>
             </div>
           )}
@@ -334,7 +322,7 @@ export default function ClassBindingEditor({
           model={parsed}
           binding={classBinding}
           connection={selected.name}
-          table={selectedTable}
+          table={selectedTable ?? undefined}
           properties={properties}
           relationships={relationships}
           onClose={() => setReplacementOpen(false)}

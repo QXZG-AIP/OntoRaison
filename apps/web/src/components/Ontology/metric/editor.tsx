@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import type {
   OntologyMetric,
@@ -29,6 +29,7 @@ function ReferenceChips({
   compact = false,
   label,
   hint,
+  headingSlot,
   onOpen,
   onRemove,
   localize,
@@ -44,6 +45,8 @@ function ReferenceChips({
   label?: string;
   /** Overrides the per-field hint; an empty string drops it. */
   hint?: string;
+  /** 贴在标题旁的核验控件（口径确认状态 + 手动切换）。 */
+  headingSlot?: ReactNode;
   onOpen: (value: string) => void;
   onRemove: (value: string) => void;
   localize: Localize;
@@ -64,18 +67,21 @@ function ReferenceChips({
   const hintText = hint ?? hints[field];
   return (
     <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
-      <p
-        className={
-          compact
-            ? 'text-[11px] font-medium text-text-secondary'
-            : 'text-xs font-medium text-text-secondary'
-        }
-      >
-        {heading}
-        {hintText ? (
-          <span className="ml-1.5 font-normal text-text-tertiary">{hintText}</span>
-        ) : null}
-      </p>
+      <div className="flex items-center gap-1">
+        <p
+          className={
+            compact
+              ? 'text-[11px] font-medium text-text-secondary'
+              : 'text-xs font-medium text-text-secondary'
+          }
+        >
+          {heading}
+          {hintText ? (
+            <span className="ml-1.5 font-normal text-text-tertiary">{hintText}</span>
+          ) : null}
+        </p>
+        {headingSlot}
+      </div>
       <div className="flex flex-wrap gap-1.5">
         {values.map((value) => {
           const valid = navigable.has(value);
@@ -126,6 +132,7 @@ export function MetricReferenceEditor({
   disabled,
   compact = false,
   fields: visibleFields,
+  fieldSlots,
   onChange,
   onSelectClass,
   onSelectMetric,
@@ -138,6 +145,8 @@ export function MetricReferenceEditor({
   compact?: boolean;
   /** Limit which reference groups render; defaults to all four. */
   fields?: OntologyMetricReferenceField[];
+  /** 按引用组挂核验控件，渲染在标题旁（如指标维度的口径）。 */
+  fieldSlots?: Partial<Record<OntologyMetricReferenceField, ReactNode>>;
   onChange: (field: OntologyMetricReferenceField, values: string[]) => void;
   onSelectClass: (name: string) => void;
   onSelectMetric: (name: string) => void;
@@ -225,6 +234,7 @@ export function MetricReferenceEditor({
             dashed={item.dashed}
             disabled={disabled}
             compact={compact}
+            headingSlot={fieldSlots?.[item.field]}
             onOpen={item.onOpen}
             onRemove={(value) =>
               onChange(

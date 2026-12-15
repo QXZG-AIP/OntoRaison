@@ -1,0 +1,45 @@
+# 校验夹具：labels 出现在类 / 关系 / 指标 / 标准四处；未声明 labels 的术语缺省为空
+ontology: qxzg.label-fixture
+version: 1.0.0
+
+classes:
+  Product:
+    displayName: 商品
+    labels: [商品]
+    properties:
+      productCode: { type: string, required: true }
+
+  PaymentMethod:
+    displayName: 支付方式
+    labels: [支付]
+    properties:
+      methodCode: { type: string, required: true }
+
+  PaymentOrder:
+    properties:
+      orderNo: { type: string, required: true }
+
+relationships:
+  paidVia:
+    from: PaymentOrder
+    to: PaymentMethod
+    labels: [支付]
+
+metrics:
+  paymentSuccessRate:
+    displayName: 支付成功率
+    labels: [支付]
+    description: 支付成功笔数占发起笔数的比率
+    guidance: |
+      # 支付成功率计算指南
+      成功笔数 / 发起笔数。
+    facts: [PaymentOrder]
+
+standards:
+  paymentHealthLine:
+    displayName: 支付健康线
+    labels: [支付]
+    description: 支付成功率是否达到健康水平
+    definition: |
+      - 成功率 ≥ 99% → 健康
+      - 成功率 < 99% → 关注

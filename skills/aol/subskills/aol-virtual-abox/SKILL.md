@@ -28,13 +28,13 @@ platforms: [linux, macos, windows]
 
 | 用途 | 本仓怎么做 |
 | --- | --- |
-| 启动平台 | 按 `aol` §0.2 的统一命令启动（有 `$DATA` 加 `--data-dir`，交给当前环境的受管后台任务执行），首次启动最多等 45 秒。不要自行动手安装。实际端口按 `aol` §0.2 读端口文件，缺省 API `3088` / Web `3091` |
+| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，有 `$DATA` 时加 `--data-dir`，交给当前环境的受管后台任务执行），首次启动最多等 45 秒，首次先 `./install.sh`。沿用入口选定的 API 与编辑器地址；所有 `aol-db` 命令传 `--api-base-url "$BASE"` |
 | 列已登记数据源 | `aol-db connections`（一行一个 `name`，不是主机名，也不是 JDBC URL） |
 | 看连接驱动 | `aol-db config show <name>` 的 **`dbtype`** 字段。该命令会明文打印 `host` / `port` / `database`（账号与口令打码为 `******`）——只取 `dbtype`，其余按 §6 保密门脱敏 |
 | 探查表 / 视图 / 列 | `aol-db tables --connection <name>` / `views --connection <name>` / `schema <[namespace.]table> --connection <name>` / `test --connection <name>` |
 | 只读取数 | `aol-db query "<SQL>" --connection <name> [--limit <n>] [--timeout <s>] [--format table\|json]` |
 | 校验本体 / 绑定 | `node "$ROOT/tools/aol-validator/dist/bin.js" <file>`；不要用 `npx aol-validate`（npm 上没有这个包） |
-| 取 TBox + 绑定 | 平台 REST P0–P4（唯一获取路径，见步骤 1）；本地草稿仅在用户明确指定时使用 |
+| 取 TBox + 绑定 | 平台 REST P0–P4（唯一获取路径，见步骤 1），取最新保存版本 |
 | 项目数据目录 | `$DATA`（读指针第三行 `project-data:` 得到）；没有 `$DATA` 时用仓库 `data/` |
 | 交付目录 | 有 `$DATA` 时用 `$DATA/ontologies/`，否则 `$ROOT/ontologies/` |
 
@@ -75,9 +75,7 @@ platforms: [linux, macos, windows]
 
 ### 步骤 1：取 TBox + 绑定
 
-- **平台 REST（唯一获取路径）**：按 `references/platform-retrieval.md` 的 P0–P4 拉取——`P0` 探活、`P1` 定位本体、`P2` 取 TBox 正文、`P3` 取绑定正文、`P4` 核对已发布版本的 `bindingSnapshot`。只读，不代选绑定。平台探活失败或找不到目标本体时如实报告并停下，**不得**转而在本地目录搜索 `.aol.yaml` 文件代替。
-- **显式例外（本地草稿）**：仅当用户明确指定使用某个本地 `.aol.yaml` / `.aol.binding.yaml`（如尚未发布的草稿）时才读本地文件，并在结果中注明「来源：本地草稿，未发布」。
-- 跨本体引用按 `Prefix:Term` 解析 `imports`；被引用本体同样按上述规则从平台获取。
+- **平台 REST（唯一获取路径）**：按 `references/platform-retrieval.md` 的 P0–P4 读取最新保存版本的正文和同版绑定，报告版本号。本次查询始终使用同一份快照。
 
 ### 步骤 2：前置校验（V1–V6，spec §6）
 
@@ -94,7 +92,7 @@ platforms: [linux, macos, windows]
 | 沿关系展开（单跳 / 多跳 / 反向 / 无边实例） | R2 | `references/sql-recipes.md` §R2a / R2b / R2c |
 | 指标聚合（结构化路径 / guidance 回退） | R3 | `references/sql-recipes.md` §R3a / R3b |
 
-**语义硬性规则（spec §4）**：过滤属性名必须经 `mappings` 反查为列名；`queries` 资源内联为子查询；只生成 `SELECT` / `WITH … SELECT` / `EXPLAIN`。用户用别名提问（"采购单""标销"）时，先按 `aliases` 解析到规范术语名（核心规范 §1.4）再生成 SQL——别名不进 SQL。
+**语义硬性规则（spec §4）**：过滤属性名必须经 `mappings` 反查为列名；`queries` 资源内联为子查询；只生成 `SELECT` / `WITH … SELECT` / `EXPLAIN`。用户用别名提问（"采购单""标销"）时，先按 `aliases` 解析到规范术语名（核心规范 §1.4）再生成 SQL——别名不进 SQL；分类标签 `labels`（核心规范 §1.6）只用于圈定业务域，同样不进 SQL。
 
 **运行面硬性规则（本仓 `aol-db` 的物理约束，违反会静默出错或直接报错）**：
 
@@ -156,7 +154,7 @@ stdout 是裸行数组（每行一个 dict）。错误分流：
 6. **`guidance` 与结构化字段冲突**：以 `guidance` 为准，结果注明冲突点。
 7. **概念类端点不是错误**：`instantiable: false` 类可作关系绑定端点（data-binding v0.7.0，B26 已删）——物化路径跳过该边（`query_only`），虚拟路径照常 R2 展开；别因端点是概念类而拒绝生成 JOIN。
 8. **边属性走 `props`**：关系绑定有 `props` 块时，边属性按 `mappings` 从 props 资源取值（列须进投影，解读时写入边的 `properties`）；无 `props` → 边属性为空，如实声明。
-9. **别名只用于解析意图**：`aliases` 不是引用名——别把"采购单""标销"写进 SQL 或 `mappings`；先解析到规范类名 / 属性名 / 指标名。
+9. **别名与标签只用于解析意图**：`aliases` / `labels` 不是引用名——别把"采购单""标销""支付"写进 SQL 或 `mappings`；先解析到规范类名 / 属性名 / 指标名。
 10. **跨库展开拼不了单条 SQL**：两端 datasource 的 `connection` 不同时，分两侧 `aol-db query` + 你在上下文里按 join 键合并（INNER，spec §4.2）；join 键类型不一致 fail-closed 报告，不隐式转换。
 11. **只读门禁只认关键字，不是安全边界**。它能挡住 `DROP` / `DELETE`，但挡不住 `pg_read_file(...)` 这类函数调用——因此数据源必须是只读账号。技能内也不要生成任何非 `SELECT` / `WITH … SELECT` / `EXPLAIN` 语句。
 12. **`aol-db config show` 会明文打印 `host` / `port` / `database`**（账号与口令已打码为 `******`）。只取 `dbtype`，其余内容不展示、不写入产物、不进日志（保密门：§6）。
