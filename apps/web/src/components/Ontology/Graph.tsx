@@ -66,6 +66,8 @@ import {
   applyViewport,
   createViewportWriter,
   loadGraphViewport,
+  VIEWPORT_MAX_ZOOM,
+  VIEWPORT_MIN_ZOOM,
   type GraphViewport,
   type ViewportWriter,
 } from './workspaceViewStore';
@@ -77,7 +79,7 @@ import {
 } from './model';
 import { countViewsByClass } from './product';
 import { classNameFromNodeId, relationsAmongClasses } from './reuse';
-import { wheelPanTranslation } from './wheelGesture';
+import { bindCanvasGestures } from './wheelGesture';
 import { useLocalize } from '~/hooks';
 import type {
   OntologyCanvasEntityKind,
@@ -1983,8 +1985,8 @@ export default function OntologyGraph({
         async: false,
         autoResize: true,
         background: { color: 'var(--surface-secondary)' },
-        panning: { enabled: true, eventTypes: ['leftMouseDown', 'mouseWheel'] },
-        mousewheel: { enabled: true, modifiers: ['ctrl', 'meta'], minScale: 0.15, maxScale: 2.5 },
+        panning: { enabled: true, eventTypes: ['leftMouseDown'] },
+        mousewheel: { enabled: true, minScale: VIEWPORT_MIN_ZOOM, maxScale: VIEWPORT_MAX_ZOOM },
         interacting: (cellView) =>
           isViewDecorationId(cellView.cell.id)
             ? { nodeMovable: true }
@@ -2670,25 +2672,7 @@ export default function OntologyGraph({
     if (!container || !graph) {
       return;
     }
-    // Plain wheel zooms the canvas; ctrl/meta + wheel pans it. X6 owns the
-    // zoom, so relax its modifier gate and stop it panning on the wheel, then
-    // capture ctrl/meta wheels on the wrapper before X6 handles them.
-    graph.options.mousewheel.modifiers = null;
-    graph.options.panning.eventTypes = ['leftMouseDown'];
-    const wheelHost = container.parentElement ?? container;
-    const handleWheel = (event: WheelEvent) => {
-      const pan = wheelPanTranslation(event, graph.translate());
-      if (!pan) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      graph.translate(pan.tx, pan.ty);
-    };
-    wheelHost.addEventListener('wheel', handleWheel, { capture: true, passive: false });
-    return () => {
-      wheelHost.removeEventListener('wheel', handleWheel, { capture: true });
-    };
+    return bindCanvasGestures(container, graph);
   }, [model]);
 
   const addClass = useCallback(
