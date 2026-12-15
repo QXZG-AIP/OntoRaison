@@ -1,0 +1,35 @@
+{
+  "skill_name": "aol-data-binding",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "给电商本体生成 PostgreSQL 绑定，connection 叫 erp_prod",
+      "expected_output": "按三段式结构生成：1) datasources.erp 指向 erp_prod，声明 tables/orders、tables/products 等；2) classBindings.Order.source=erp.tables.orders，mappings 显式声明每个属性→列（camelCase→snake_case）；3) relationshipBindings.suppliedBy 走简单 FK 模式（Order.supplier_code→Supplier.supplier_code）。自检后给用户校验命令。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "检查这个绑定文件是否合法",
+      "expected_output": "对照 binding-validation-rules.md 逐条核对：结构层（顶层 7 字段、命名正则、connection 存在、source 路径存在、mappings 非空、joinOn 长度对应）；语义层（boundOntology/boundOntologyVersion 匹配、B28-B33 props 规则）。列出 error/warning，按编号输出。",
+      "files": ["erp.pg.aol.binding.yaml"]
+    },
+    {
+      "id": 3,
+      "prompt": "本体加了新字段 Order.shipping_address，要同步到绑定里",
+      "expected_output": "修复模式：对照本体变更与 DB schema 变更，把绑定改回合法。补充 classBindings.Order.mappings.shipping_address: shipping_address。重新校验，通过后展示完整修订稿 + 变更点摘要。用户确认后按 §7.9 连同本体发布。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "关系 EmployedBy 有边属性 startDate 和 role，怎么映射？",
+      "expected_output": "relationshipBindings.EmployedBy.props.datasource 指向同拓扑资源（bridge/source/target之一），props.mappings 显式声明 startDate: hired_on, role: job_role。校验 B28-B33：datasource 可解析、key 是本体声明的边属性、列在资源 columns 中声明、required 边属性未映射报 warning。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "概念类 Category（instantiable: false）作为关系端点，合法吗？",
+      "expected_output": "合法。B26 已删除，概念类端点不报不可物化错误。绑定保留完整 JOIN 语义，物化路径标 query_only 跳过，虚拟路径照常 R2 展开。关系绑定正常写 source/target 指向 Category。",
+      "files": []
+    }
+  ]
+}

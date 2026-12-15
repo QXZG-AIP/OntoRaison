@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 /**
  * Installs this repo's agent skills and command launchers for a host tool.
- * Installing skills also writes `<hostRoot>/.ontology-checkout`.
- * The second line is this checkout's absolute path.
- * `aol` reads it when the workspace is another project.
+ * User-level installs also write `<hostRoot>/.ontology-checkout` and shared
+ * CLI launchers. Project-level installs (`--project <dir>`) write only inside
+ * the project: `<dir>/<projectRoot>/skills` plus the checkout pointer; the
+ * transaction journal lives in `<dir>/.ontoraison-install` and is removed on
+ * success. The pointer's second line is this checkout's absolute path; `aol`
+ * reads it when the workspace is another project.
  *
  * Usage:
  *   ./install.sh --tool <host>            # or install.bat on Windows
+ *   ./install.sh --tool <host> --project <business-project-dir>
  *   node scripts/install.mjs [options]
  *   node scripts/install.mjs --hosts-json # print the host registry as JSON
  *
@@ -67,10 +71,21 @@ const HOST_ALIASES = HOSTS.flatMap((host) =>
   host.aliases.filter((alias) => alias !== host.id),
 ).join(', ');
 
+/** 官方文档写明了项目级技能目录的宿主，才支持 `--project`。 */
+const PROJECT_CAPABLE_IDS = HOSTS.filter((host) => host.projectRoot).map((host) => host.id).join(', ');
+
 const NO_HOST_MESSAGE = [
   `未检测到任何已存在的智能体宿主目录（${HOSTS.map((host) => `~/${host.root}`).join('、')}）。`,
   '请用 --tool <host> 指定要安装的宿主，列表见 --help 或 node scripts/install.mjs --hosts-json。仅准备平台依赖请用 --no-skills。',
 ].join('\n');
+
+const PROJECT_NO_HOST_MESSAGE = [
+  `项目目录里没有检测到任何支持项目级技能的宿主目录（${HOSTS.filter((host) => host.projectRoot).map((host) => host.projectRoot).join('、')}）。`,
+  `请用 --project <项目目录> --tool <host> 指定；支持项目级安装的宿主：${PROJECT_CAPABLE_IDS}。`,
+].join('\n');
+
+/** 项目级安装的事务目录：成功后清空删除，失败时保留恢复记录。 */
+export const PROJECT_JOURNAL_DIR = '.ontoraison-install';
 
 const USAGE = `Usage:
   ./install.sh [options]
@@ -80,6 +95,11 @@ Options:
   --tool <host>                       Target agent host (repeatable)
                                       one of: ${HOST_IDS}
                                       aliases: ${HOST_ALIASES}
+  --project [dir]                     Install project-level into a business project
+                                      (default dir: current directory). Writes only
+                                      inside the project: <dir>/<projectRoot>/skills
+                                      and .ontology-checkout. Supported hosts:
+                                      ${PROJECT_CAPABLE_IDS}
   --hosts-json                        Print the host registry as JSON and exit
   --no-skills                         Install repo dependencies only
   --force                             Replace an unmanaged command of the same name
@@ -120,6 +140,7 @@ export function parseArgs(argv) {
   let uninstall = false;
   let help = false;
   let hostsJson = false;
+  let project;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '-h' || arg === '--help') {
@@ -132,6 +153,14 @@ export function parseArgs(argv) {
       force = true;
     } else if (arg === '--uninstall') {
       uninstall = true;
+    } else if (arg === '--project' || arg.startsWith('--project=')) {
+      let value = arg === '--project' ? argv[++i] : arg.slice('--project='.length);
+      if (value !== undefined && value.startsWith('-')) {
+        // 裸 `--project` 后面跟的是另一个选项：当作用当前目录。
+        i -= 1;
+        value = undefined;
+      }
+      project = value?.trim() || '';
     } else if (arg === '--tool' || arg.startsWith('--tool=')) {
       const value = arg === '--tool' ? argv[++i] : arg.slice('--tool='.length);
       if (!value || value.startsWith('-')) {
@@ -143,11 +172,11 @@ export function parseArgs(argv) {
       throw new UsageError(`unknown option ${arg}`);
     }
   }
-  if (help || hostsJson) return { help, hostsJson, tools, noSkills, force, uninstall };
-  if (noSkills && (tools.length > 0 || uninstall)) {
-    throw new UsageError('--no-skills cannot be combined with --tool or --uninstall');
+  if (help || hostsJson) return { help, hostsJson, tools, noSkills, force, uninstall, project };
+  if (noSkills && (tools.length > 0 || uninstall || project !== undefined)) {
+    throw new UsageError('--no-skills cannot be combined with --tool, --project or --uninstall');
   }
-  return { help, hostsJson, tools, noSkills, force, uninstall };
+  return { help, hostsJson, tools, noSkills, force, uninstall, project };
 }
 
 function binDirectory(env) {
@@ -166,8 +195,49 @@ export function hostRoot(id, env) {
   return explicit || path.join(os.homedir(), host.root);
 }
 
-function skillsDir(tool, env) {
-  return path.join(hostRoot(tool, env), 'skills');
+function skillsDir(root) {
+  return path.join(root, 'skills');
+}
+
+/** POSIX 路径包含判断：child 在 parent 内或与之重合。 */
+function containsPath(parent, child) {
+  const relative = path.relative(parent, child);
+  return relative === '' || (!path.isAbsolute(relative) && relative !== '..' &&
+    !relative.startsWith(`..${path.sep}`));
+}
+
+/**
+ * 解析 `--project` 的目标目录。只接受已存在的目录，且不能是 OntoRaison
+ * 仓库本身或其内部目录（本仓已自带 `skills/aol`，装进去只会造成两份入口）。
+ */
+export function resolveProjectDir(value, root = ROOT) {
+  const dir = path.resolve(value || process.cwd());
+  let stats;
+  try {
+    stats = fs.statSync(dir);
+  } catch {
+    throw new UsageError(`项目目录不存在：${dir}`);
+  }
+  if (!stats.isDirectory()) throw new UsageError(`项目目录不是目录：${dir}`);
+  const real = installationDirectory(dir);
+  const repo = installationDirectory(root);
+  if (real === repo || containsPath(repo, real)) {
+    throw new UsageError(
+      '项目级安装的目标不能是 OntoRaison 仓库本身或其内部目录；请在业务项目目录里运行，或传入业务项目的路径。',
+    );
+  }
+  return real;
+}
+
+/** 项目级安装的宿主根：`<项目>/<projectRoot>`；未公开项目级目录的宿主直接拒绝。 */
+function projectInstallRoot(tool, projectDir) {
+  const host = hostSpec(tool);
+  if (!host.projectRoot) {
+    throw new UsageError(
+      `宿主 ${host.id} 未公开项目级技能目录，不支持 --project。支持项目级安装的宿主：${PROJECT_CAPABLE_IDS}`,
+    );
+  }
+  return path.join(projectDir, host.projectRoot);
 }
 
 /** POSIX single-quote escaping so a checkout path with spaces still works. */
@@ -187,8 +257,10 @@ export function renderLauncher(name, { platform, repoRoot }) {
   return `#!/usr/bin/env sh\n# ${INSTALLER_MARKER}\n${exportLine}exec node ${shQuote(entry)} "$@"\n`;
 }
 
-export function renderCheckoutPointerFile(repoRoot) {
-  return `# ${INSTALLER_MARKER}\n${repoRoot}\n`;
+export function renderCheckoutPointerFile(repoRoot, dataDir = null) {
+  const lines = [`# ${INSTALLER_MARKER}`, repoRoot];
+  if (dataDir) lines.push(`project-data: ${dataDir}`);
+  return `${lines.join('\n')}\n`;
 }
 
 function launcherPath(dir, name, platform = process.platform) {
@@ -297,8 +369,8 @@ function copySkill(skill, dest) {
   }
 }
 
-function pointerPath(tool, env, name = CHECKOUT_POINTER) {
-  return path.join(hostRoot(tool, env), name);
+function pointerPath(root, name = CHECKOUT_POINTER) {
+  return path.join(root, name);
 }
 
 function assertReplaceableFiles(paths) {
@@ -310,8 +382,8 @@ function assertReplaceableFiles(paths) {
   }
 }
 
-function assertPointersWritable(tools, env, force) {
-  const paths = tools.map((tool) => pointerPath(tool, env));
+function assertPointersWritable(hostRoots, force) {
+  const paths = hostRoots.map((root) => pointerPath(root));
   const conflicts = paths.filter((filePath) => fileState(filePath) === 'foreign');
   if (conflicts.length > 0 && !force) {
     throw new RuntimeError(
@@ -321,9 +393,9 @@ function assertPointersWritable(tools, env, force) {
   assertReplaceableFiles(paths);
 }
 
-function assertSkillsWritable(tools, env, force) {
-  const conflicts = tools
-    .flatMap((tool) => MANAGED_SKILLS.map((skill) => path.join(skillsDir(tool, env), skill)))
+function assertSkillsWritable(hostRoots, force) {
+  const conflicts = hostRoots
+    .flatMap((root) => MANAGED_SKILLS.map((skill) => path.join(skillsDir(root), skill)))
     .filter((dir) => skillDirState(dir) === 'foreign');
   if (conflicts.length > 0 && !force) {
     throw new RuntimeError(
@@ -345,23 +417,25 @@ function verifyFile(file, expected, mode = fs.constants.R_OK) {
   }
 }
 
-function verifyInstallation(tools, env, destBin, locate = (target) => target) {
+function verifyInstallation(hostRoots, launcherDir, dataDir, locate = (target) => target) {
   const launcherMode = process.platform === 'win32'
     ? fs.constants.R_OK
     : fs.constants.R_OK | fs.constants.X_OK;
-  for (const { name, entry } of LAUNCHERS) {
-    verifyFile(path.join(ROOT, ...entry));
-    verifyFile(
-      locate(launcherPath(destBin, name)),
-      Buffer.from(renderLauncher(name, { platform: process.platform, repoRoot: ROOT })),
-      launcherMode,
-    );
+  if (launcherDir) {
+    for (const { name, entry } of LAUNCHERS) {
+      verifyFile(path.join(ROOT, ...entry));
+      verifyFile(
+        locate(launcherPath(launcherDir, name)),
+        Buffer.from(renderLauncher(name, { platform: process.platform, repoRoot: ROOT })),
+        launcherMode,
+      );
+    }
   }
-  for (const tool of tools) {
-    verifyFile(locate(pointerPath(tool, env)), Buffer.from(renderCheckoutPointerFile(ROOT)));
+  for (const root of hostRoots) {
+    verifyFile(locate(pointerPath(root)), Buffer.from(renderCheckoutPointerFile(ROOT, dataDir)));
     for (const skill of MANAGED_SKILLS) {
       const source = path.join(ROOT, 'skills', skill);
-      const dest = locate(path.join(skillsDir(tool, env), skill));
+      const dest = locate(path.join(skillsDir(root), skill));
       const files = walkFiles(source);
       if (!files.includes(path.join(source, 'SKILL.md'))) {
         throw new RuntimeError(`安装验收失败：源技能包缺少入口 ${path.join(source, 'SKILL.md')}`);
@@ -378,16 +452,16 @@ function verifyInstallation(tools, env, destBin, locate = (target) => target) {
 
 function hostHasManagedSkill(tool, env) {
   return MANAGED_SKILLS.some(
-    (skill) => skillDirState(path.join(skillsDir(tool, env), skill)) === 'managed',
+    (skill) => skillDirState(path.join(skillsDir(hostRoot(tool, env)), skill)) === 'managed',
   );
 }
 
-function removeManagedSkills(tool, env) {
+function removeManagedSkills(root) {
   for (const skill of LEGACY_SKILLS) {
-    fs.rmSync(path.join(skillsDir(tool, env), skill), { recursive: true, force: true });
+    fs.rmSync(path.join(skillsDir(root), skill), { recursive: true, force: true });
   }
   for (const skill of MANAGED_SKILLS) {
-    const dir = path.join(skillsDir(tool, env), skill);
+    const dir = path.join(skillsDir(root), skill);
     const state = skillDirState(dir);
     if (state === 'managed') {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -397,9 +471,13 @@ function removeManagedSkills(tool, env) {
   }
 }
 
-function installChanges(tools, env, destBin, roots) {
+function installChanges(hostRoots, journalDir, launcherDir, dataDir) {
   const changes = new Map();
-  const lockedDirectories = new Set([destBin, ...roots]);
+  const lockedDirectories = new Set([
+    journalDir,
+    ...hostRoots,
+    ...hostRoots.map((root) => skillsDir(root)),
+  ]);
   function add(target, write) {
     const directory = installationDirectory(path.dirname(target));
     if (!lockedDirectories.has(directory)) {
@@ -408,37 +486,41 @@ function installChanges(tools, env, destBin, roots) {
     const dest = path.join(directory, path.basename(target));
     if (!changes.has(dest)) changes.set(dest, { target: dest, write });
   }
-  for (const { name } of LAUNCHERS) {
-    add(launcherPath(destBin, name), (file) => {
-      fs.writeFileSync(file, renderLauncher(name, { platform: process.platform, repoRoot: ROOT }), { mode: 0o755 });
-      if (process.platform !== 'win32') fs.chmodSync(file, 0o755);
-    });
+  if (launcherDir) {
+    for (const { name } of LAUNCHERS) {
+      add(launcherPath(launcherDir, name), (file) => {
+        fs.writeFileSync(file, renderLauncher(name, { platform: process.platform, repoRoot: ROOT }), { mode: 0o755 });
+        if (process.platform !== 'win32') fs.chmodSync(file, 0o755);
+      });
+    }
   }
-  for (const tool of tools) {
-    const dir = skillsDir(tool, env);
+  for (const root of hostRoots) {
+    const dir = skillsDir(root);
     for (const skill of MANAGED_SKILLS) {
       add(path.join(dir, skill), (dest) => copySkill(skill, dest));
     }
-    add(pointerPath(tool, env), (file) => fs.writeFileSync(file, renderCheckoutPointerFile(ROOT)));
+    add(pointerPath(root), (file) => fs.writeFileSync(file, renderCheckoutPointerFile(ROOT, dataDir)));
     // The published legacy names are managed, even if their contents changed.
     for (const skill of LEGACY_SKILLS) {
       const legacy = path.join(dir, skill);
       if (fs.lstatSync(legacy, { throwIfNoEntry: false })) add(legacy);
     }
   }
-  function contains(parent, child) {
-    const relative = path.relative(parent, child);
-    return relative === '' || (!path.isAbsolute(relative) && relative !== '..' &&
-      !relative.startsWith(`..${path.sep}`));
-  }
   // A custom host root or bin directory must not put a target inside another
   // target or let a rename replace our checkout or a lock/journal directory.
   const targets = [...changes.keys()];
   const source = installationDirectory(path.join(ROOT, 'skills'));
-  const protectedPaths = [installationDirectory(ROOT), source, destBin, ...roots];
+  const protectedPaths = [
+    installationDirectory(ROOT),
+    source,
+    journalDir,
+    ...hostRoots,
+    ...hostRoots.map((root) => skillsDir(root)),
+  ];
+  if (launcherDir) protectedPaths.push(launcherDir);
   for (const [index, target] of targets.entries()) {
-    if (protectedPaths.some((dir) => contains(target, dir)) || contains(source, target) ||
-        targets.some((other, i) => index !== i && contains(target, other))) {
+    if (protectedPaths.some((dir) => containsPath(target, dir)) || containsPath(source, target) ||
+        targets.some((other, i) => index !== i && containsPath(target, other))) {
       throw new RuntimeError(`安装目标与仓库、锁目录或其他安装目标重叠：${target}`);
     }
   }
@@ -452,8 +534,8 @@ function removeManagedLaunchers(dir, platform = process.platform) {
   }
 }
 
-function removeManagedPointer(tool, env) {
-  const filePath = pointerPath(tool, env);
+function removeManagedPointer(root) {
+  const filePath = pointerPath(root);
   if (fileState(filePath) === 'managed') fs.rmSync(filePath, { force: true });
 }
 
@@ -538,10 +620,19 @@ function prepareRepo(env) {
  * Explicit `--tool` wins; otherwise only hosts whose directory already exists.
  * A host with `overlaps` is skipped when any listed host is also present, so a
  * shared directory (e.g. `.agents/skills`, read by both DSH and Gemini) is not
- * loaded twice.
+ * loaded twice. Project scope autodetects `<项目>/<projectRoot>` instead.
  */
-function selectedTools(args, env) {
+function selectedTools(args, env, projectDir = null) {
   if (args.tools.length > 0) return args.tools;
+  if (projectDir) {
+    const present = HOSTS.filter(
+      (host) => host.projectRoot && fs.existsSync(path.join(projectDir, host.projectRoot)),
+    );
+    const presentIds = new Set(present.map((host) => host.id));
+    return present
+      .filter((host) => !host.overlaps?.some((other) => presentIds.has(other)))
+      .map((host) => host.id);
+  }
   const present = HOSTS.filter((host) => fs.existsSync(hostRoot(host.id, env)));
   const presentIds = new Set(present.map((host) => host.id));
   return present
@@ -575,26 +666,40 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     console.log(JSON.stringify(HOSTS, null, 2));
     return 0;
   }
+  const projectDir = args.project !== undefined ? resolveProjectDir(args.project) : null;
+  const rootFor = (tool) => (projectDir ? projectInstallRoot(tool, projectDir) : hostRoot(tool, env));
   if (args.uninstall) {
-    const destBin = installationDirectory(binDirectory(env));
-    const tools = args.tools.length > 0 ? args.tools : HOSTS.map((host) => host.id);
-    const present = tools.filter((tool) => fs.existsSync(hostRoot(tool, env)));
-    const roots = present.flatMap((tool) => [hostRoot(tool, env), skillsDir(tool, env)])
+    const launcherDir = projectDir ? null : installationDirectory(binDirectory(env));
+    const journalDir = projectDir
+      ? installationDirectory(path.join(projectDir, PROJECT_JOURNAL_DIR))
+      : launcherDir;
+    const tools = args.tools.length > 0
+      ? args.tools
+      : projectDir
+        ? HOSTS.filter((host) => host.projectRoot).map((host) => host.id)
+        : HOSTS.map((host) => host.id);
+    const present = tools.filter((tool) => fs.existsSync(rootFor(tool)));
+    const roots = present.flatMap((tool) => [rootFor(tool), skillsDir(rootFor(tool))])
       .map(installationDirectory);
-    withInstallationLock(destBin, roots, () => {
+    withInstallationLock(journalDir, roots, () => {
       for (const tool of present) {
-        removeManagedSkills(tool, env);
-        removeManagedPointer(tool, env);
+        removeManagedSkills(rootFor(tool));
+        removeManagedPointer(rootFor(tool));
       }
       // The launchers are shared: keep them while an untouched host still has ours.
-      const stillUsed = HOSTS.some(({ id }) => !present.includes(id) && hostHasManagedSkill(id, env));
-      if (!stillUsed) removeManagedLaunchers(destBin);
+      // Project scope never touches them: it only writes inside the project.
+      if (!projectDir) {
+        const stillUsed = HOSTS.some(({ id }) => !present.includes(id) && hostHasManagedSkill(id, env));
+        if (!stillUsed) removeManagedLaunchers(launcherDir);
+      }
     });
-    console.log(`✓ 已卸载 ${tools.join(', ')} 的托管技能`);
+    console.log(`✓ 已卸载 ${tools.join(', ')} 的${projectDir ? '项目级' : '托管'}技能`);
     return 0;
   }
-  const tools = args.noSkills ? [] : selectedTools(args, env);
-  if (!args.noSkills && tools.length === 0) throw new RuntimeError(NO_HOST_MESSAGE);
+  const tools = args.noSkills ? [] : selectedTools(args, env, projectDir);
+  if (!args.noSkills && tools.length === 0) {
+    throw new RuntimeError(projectDir ? PROJECT_NO_HOST_MESSAGE : NO_HOST_MESSAGE);
+  }
 
   console.log('开始安装 OntoRaison');
   if (args.noSkills) {
@@ -602,31 +707,53 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     console.log('✓ 依赖与构建已完成（已跳过技能安装）');
     return 0;
   }
-  console.log(`• 安装技能与命令，宿主 ${tools.join('、')}`);
-  const requestedBin = binDirectory(env);
-  const destBin = installationDirectory(requestedBin);
-  const roots = tools.flatMap((tool) => [hostRoot(tool, env), skillsDir(tool, env)])
+  console.log(
+    `• 安装技能与命令，宿主 ${tools.join('、')}${projectDir ? `（项目级，目标 ${projectDir}）` : ''}`,
+  );
+  const launcherDir = projectDir ? null : installationDirectory(binDirectory(env));
+  const projectDataDir = projectDir ? path.join(projectDir, '.ontoraison', 'data') : null;
+  const journalDir = projectDir
+    ? installationDirectory(path.join(projectDir, PROJECT_JOURNAL_DIR))
+    : launcherDir;
+  const roots = tools.flatMap((tool) => [rootFor(tool), skillsDir(rootFor(tool))])
     .map(installationDirectory);
-  const removed = withInstallationLock(destBin, roots, (journal, createdRoots, lockedRoots) => {
-    assertPointersWritable(tools, env, args.force);
-    assertSkillsWritable(tools, env, args.force);
-    assertLaunchersWritable(destBin, args.force);
+  const hostRoots = tools.map((tool) => installationDirectory(rootFor(tool)));
+  const removed = withInstallationLock(journalDir, roots, (journal, createdRoots, lockedRoots) => {
+    assertPointersWritable(hostRoots, args.force);
+    assertSkillsWritable(hostRoots, args.force);
+    if (launcherDir) assertLaunchersWritable(launcherDir, args.force);
     prepareRepo(env);
-    const changes = installChanges(tools, env, destBin, roots);
+    const changes = installChanges(hostRoots, journalDir, launcherDir, projectDataDir);
     applyInstallation(journal, lockedRoots, createdRoots, changes, (locate) =>
-      verifyInstallation(tools, env, destBin, locate));
+      verifyInstallation(hostRoots, launcherDir, projectDataDir, locate));
     return changes.filter(({ write }) => !write).map(({ target }) => path.basename(target));
   });
   if (removed.length > 0) console.log(`✓ 已移除旧版技能目录 ${removed.join('、')}`);
-  console.log(`✓ 已安装 CLI 命令到 ${destBin}`);
+  if (projectDataDir) {
+    // 项目数据目录骨架：平台库、数据源文件与交付目录都落在这里。放在事务外，
+    // 只新增不覆盖；卸载时保留（里面是用户的业务数据）。
+    for (const dir of [projectDataDir, path.join(projectDataDir, 'datasources'), path.join(projectDataDir, 'ontologies')]) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+  }
+  if (launcherDir) console.log(`✓ 已安装 CLI 命令到 ${launcherDir}`);
   for (const tool of tools) {
-    console.log(`✓ 已安装技能到 ${skillsDir(tool, env)}`);
+    console.log(`✓ 已安装技能到 ${skillsDir(rootFor(tool))}${projectDir ? '（项目级）' : ''}`);
     console.log(`✓ 技能目录：${MANAGED_SKILLS.join('、')}`);
   }
   console.log('✓ 安装验收通过');
-  console.log('✓ OntoRaison 安装完成');
+  if (projectDir) {
+    console.log('✓ 项目级安装完成：只写入了项目内的技能目录与 .ontology-checkout 仓库指针');
+    console.log(`✓ 项目数据目录：${projectDataDir}（平台数据库、数据源文件与端口记录都落在这里）`);
+    console.log('提示：.ontology-checkout 与 .ontoraison/ 都是机器本地文件，请勿提交；项目使用 git 时建议把它们加入 .gitignore。');
+  } else {
+    console.log('✓ OntoRaison 安装完成');
+  }
   console.log('开始第一次数据分析：直接问一个想弄清楚的业务问题，或提供数据；没有数据也会先用练习数据带你走一遍。');
-  if (!pathHasBin(requestedBin, env)) printPathHint(requestedBin);
+  if (launcherDir) {
+    const requestedBin = binDirectory(env);
+    if (!pathHasBin(requestedBin, env)) printPathHint(requestedBin);
+  }
   return 0;
 }
 

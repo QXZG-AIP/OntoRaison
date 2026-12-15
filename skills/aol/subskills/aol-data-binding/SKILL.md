@@ -295,7 +295,7 @@ relationshipBindings:
 aol-validate <file>.aol.binding.yaml
 ```
 
-在 OntoRaison 仓库内且尚未把命令装进 PATH 时，把 `aol-validate` 换成 `npx aol-validate`。
+在 OntoRaison 仓库内且尚未把命令装进 PATH 时，把 `aol-validate` 换成 `node "$ROOT/tools/aol-validator/dist/bin.js"`。不要用 `npx aol-validate`（npm 上没有这个包）。
 
 绑定规则依赖本体，所以校验器会按文件名在**同目录与至多 3 层父目录**内定位本体。要确定性地指定配对，用库 API：
 

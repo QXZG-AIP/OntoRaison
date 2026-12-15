@@ -105,3 +105,16 @@ Therefore every registered datasource MUST use an account whose grants are read-
 ## Testing a stored datasource
 
 `POST /datasources/test` resolves a stored datasource when the body carries `id`; any omitted connection field falls back to the stored value and `status` / `lastCheckedAt` are written back. Send `{ id, connection: {} }` to test with the stored credentials. **Do not** send back the masked record from `GET /datasources/:id`: `isPasswordUnchanged()` treats only empty values as "keep stored", so a literal `******` would be used as the password.
+
+### Failed tests carry a diagnosis
+
+A failed test answers with `200` and `ok: false`. The body adds three fields so a caller can show the reader a plain sentence instead of a socket error:
+
+| Field | Meaning |
+| --- | --- |
+| `code` | Stable reason: `CONN_REFUSED`, `AUTH_FAILED`, `PERMISSION_DENIED`, `HOST_UNREACHABLE`, `TIMEOUT`, `TLS_ERROR`, `DATABASE_NOT_FOUND`, `UNKNOWN` |
+| `message` | One plain sentence about what happened |
+| `hint` | Exactly one recovery action |
+| `detail` | Redacted driver output, for a "technical details" disclosure |
+
+`POST /datasources/:id/schema` and the probe endpoints classify failures the same way and raise `502 DRIVER_ERROR` with `failureCode` and `hint` in the error body. Clients should show `message` plus `hint` and keep `detail` behind a disclosure; the raw driver text is never the only thing the reader sees.

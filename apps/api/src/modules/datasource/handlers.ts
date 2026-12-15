@@ -36,6 +36,8 @@ function sendError(res: Parameters<RequestHandler>[1], error: unknown): void {
     res.status(error.status).json({
       error: redactSecrets(error.message),
       code: error.code,
+      ...(error.failureCode ? { failureCode: error.failureCode } : {}),
+      ...(error.hint ? { hint: error.hint } : {}),
     });
     return;
   }

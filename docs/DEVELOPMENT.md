@@ -31,6 +31,7 @@ OntoRaison 自托管本体编辑器与 API monorepo。
 ```bash
 ./install.sh                          # 自动检测宿主，准备依赖并安装技能和命令
 ./install.sh --tool <host>            # 准备依赖并为指定宿主安装技能和命令
+./install.sh --tool <host> --project <业务项目目录>   # 项目级安装：只写该项目内的技能与指针
 ./install.sh --no-skills              # 只准备平台依赖、构建产物和 .env
 ./install.sh --uninstall              # 只删除本安装器写入的技能和命令
 node scripts/install.mjs --hosts-json # 打印宿主注册表（机器可读）
@@ -60,16 +61,32 @@ node scripts/install.mjs --hosts-json # 打印宿主注册表（机器可读）
 | `trae-cn` | `~/.trae-cn/skills` | `traecn` | `TRAE_CN_HOME` |
 | `qwenwork` | `~/.qwenworkcn/skills` | `qwenworkcn` | `QWENWORK_HOME` |
 | `qwenwork-intl` | `~/.qwenwork/skills` | `qwenwork-global` | `QWENWORK_INTL_HOME` |
+| `pi` | `~/.pi/agent/skills` | `pi-agent` | `PI_CODING_AGENT_DIR` |
 
 宿主根目录的唯一事实来源是 `scripts/hosts.mjs`。Windows 上各目录落在 `%USERPROFILE%\<root>`；设置上表的覆盖变量会改掉该宿主根目录。
 
 Codex CLI 的用户级技能目录就是 `~/.agents/skills`（`~/.codex/` 只放 `config.toml`），所以它对应 `agents` 这一行，用 `--tool codex` 或 `--tool agents` 都装到同一处。
 
-未传 `--tool` 时，已经存在的宿主目录会自动装上技能。`agents` 与 `dsh`、`gemini` 共用一个技能目录，自动检测时只装其中一个，避免重复加载。未检测到宿主时，安装器会提示显式传入 `--tool` 并退出。Windows 用 `install.bat`，参数相同。
+未传 `--tool` 时，已经存在的宿主目录会自动装上技能。`agents` 与 `dsh`、`gemini`、`pi` 共用或互读技能目录，自动检测时只装其中一个，避免重复加载。未检测到宿主时，安装器会提示显式传入 `--tool` 并退出。Windows 用 `install.bat`，参数相同。
 
 正在仓库里工作的智能体读仓库根的 [AGENTS.md](../AGENTS.md) 自行适配宿主：不在这张表里的宿主，按同样的包格式追加一行到 `scripts/hosts.mjs` 即可。
 
 安装技能时，会在每个宿主根目录写入 `.ontology-checkout`，内容是本仓库的绝对路径；`aol` 入口按技能目录往上两级读取，`skills/aol/subskills/aol-guide` 往上三级读取，用来在业务项目里找到 OntoRaison 仓库。安装器另在 `<宿主根>/skills/aol/` 写一份，供包内 `scripts/aol-eq.mjs` 解析依赖。启动器环境变量为 `ONTOLOGY_REPO_ROOT`（重装启动器后生效）。
+
+### 项目级安装（在业务项目里用）
+
+大部分使用发生在某个具体业务项目里。项目级安装把技能装进项目、不碰全局：
+
+```bash
+./install.sh --tool <host> --project <业务项目目录>   # 当前目录就是业务项目时 --project 后可不写路径
+./install.sh --project <业务项目目录> --uninstall --tool <host>
+```
+
+- 只写项目内：`<项目>/<projectRoot>/skills/aol/`、`<项目>/<projectRoot>/.ontology-checkout`（机器本地指针，请加入项目 `.gitignore`），以及项目数据目录骨架 `<项目>/.ontoraison/data/`；不装 `~/.local/bin` 的 CLI 启动器（技能直接用仓库内工具路径）。
+- **数据落在项目里**：`aol` 入口读指针第三行 `project-data:`，用 `node scripts/dev.mjs local --data-dir <目录>` 启动本项目专属的平台实例——SQLite 库（本体、版本、绑定、数据源注册表）、只读数据源文件与端口记录都在 `<项目>/.ontoraison/data/`，不同项目互不混杂，多个项目可同时各跑一套（端口自动后移）。停止用 `node scripts/dev.mjs stop --data-dir <目录>`；卸载安装不影响已产生的业务数据。docker 模式不支持项目级数据目录。
+- 仅官方文档写明项目级技能目录的宿主支持：`claudecode .claude`、`cursor .cursor`、`agents .agents`、`gemini .gemini`、`copilot .github`、`pi .pi`；其他宿主传 `--project` 会被拒绝。
+- 自动检测同理：项目里已存在哪个 `<projectRoot>` 目录就装哪个；目标不能是 OntoRaison 仓库本身或其内部目录。
+- 装好后宿主自动发现技能，不需要重启或刷新；宿主不自动加载项目技能时，按 [project-init.md](project-init.md) 把启动片段写进项目的 AGENTS.md / CLAUDE.md。
 
 **注意 WSL 与 Windows 的区别**：宿主根目录默认相对家目录，Windows 上落在 `%USERPROFILE%\<root>`。在 WSL 里运行 `./install.sh` 检测的是 WSL 家目录，看不到 Windows 那份，不会自动安装。要给 Windows 版宿主装技能，请在 Windows 上运行 `install.bat`。
 

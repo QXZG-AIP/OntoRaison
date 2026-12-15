@@ -11,6 +11,7 @@ import {
   redactSecrets,
 } from './crypto.js';
 import { resolveSqliteDatasourcePath } from './sqlite.js';
+import { classifyConnectionFailure } from './connectionDiagnostics.js';
 import { parseQualifiedName } from './dialects.js';
 import {
   describeTable,
@@ -457,8 +458,16 @@ export async function readDatasourceSchema(id: string) {
   try {
     return { tables: await listDatabaseSchema(config, 8000) };
   } catch (error) {
-    const message = error instanceof Error ? redactSecrets(error.message) : 'Could not read schema.';
-    throw new DatasourceError(message, 502, 'DRIVER_ERROR');
+    const diagnosis = classifyConnectionFailure(error);
+    const message =
+      error instanceof Error ? redactSecrets(error.message) : 'Could not read schema.';
+    throw new DatasourceError(
+      diagnosis.code === 'UNKNOWN' ? message : diagnosis.message,
+      502,
+      'DRIVER_ERROR',
+      diagnosis.hint,
+      diagnosis.code,
+    );
   }
 }
 
@@ -470,9 +479,26 @@ export async function testDatasource(
   try {
     result = await testDatasourceConnection(config);
   } catch (error) {
-    const message =
-      error instanceof Error ? redactSecrets(error.message) : 'Connection test failed.';
-    result = { ok: false, message };
+    const diagnosis = classifyConnectionFailure(error);
+    result = {
+      ok: false,
+      code: diagnosis.code,
+      message: diagnosis.message,
+      hint: diagnosis.hint,
+      detail: error instanceof Error ? redactSecrets(error.message) : undefined,
+    };
+  }
+
+  /** A driver may report failure in the payload instead of throwing. */
+  if (!result.ok && !result.code) {
+    const diagnosis = classifyConnectionFailure(result.message);
+    result = {
+      ...result,
+      code: diagnosis.code,
+      message: diagnosis.message,
+      hint: result.hint ?? diagnosis.hint,
+      detail: result.message,
+    };
   }
 
   if (body.id) {
@@ -568,9 +594,16 @@ async function runProbe<T>(
     if (error instanceof DatasourceError) {
       throw error;
     }
+    const diagnosis = classifyConnectionFailure(error);
     const message =
       error instanceof Error ? redactSecrets(error.message) : 'Datasource probe failed.';
-    throw new DatasourceError(message, 502, 'DRIVER_ERROR');
+    throw new DatasourceError(
+      diagnosis.code === 'UNKNOWN' ? message : diagnosis.message,
+      502,
+      'DRIVER_ERROR',
+      diagnosis.hint,
+      diagnosis.code,
+    );
   }
 }
 

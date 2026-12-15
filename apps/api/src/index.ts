@@ -11,6 +11,10 @@ import { initStorage } from './storage/index.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(here, '../../../.env'), override: true });
 dotenv.config({ path: path.resolve(here, '../.env'), override: true });
+// Project-scoped launches (dev.mjs --data-dir) point at a project env file. It
+// loads last so the project's data paths win over the repo .env above.
+const projectEnvFile = process.env.ONTOLOGY_PROJECT_ENV?.trim();
+if (projectEnvFile) dotenv.config({ path: projectEnvFile, override: true });
 
 async function main(): Promise<void> {
   // DEV_API_PORT 由 start 脚本在默认端口被占用时注入；.env 里没有这个键，

@@ -1,0 +1,41 @@
+{
+  "skill_name": "aol-creator",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "我想构建一个电商订单领域的本体，核心概念有订单、商品、客户、渠道",
+      "expected_output": "进入 Stage 1 收集场景与能力问题。先问典型应用场景（谁+任务+涉及对象），再问能力问题（需回答哪些具体问题）。不直接生成本体，而是按两问模板引导用户。示例要改写成电商领域（如：运营让智能体按渠道统计近30天销量并对比上月）。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "这是我们的订单表 DDL，帮我建本体",
+      "expected_output": "识别为收集后置路径：已给充分建模材料（DDL），直接进入 Stage 2 数据源探查。用 aol-db 探查表结构、主键、外键，再 Stage 3 生成完整草稿（类/属性/关系），做能力问题覆盖自检与 aol-validate 校验。0 ERROR 时呈现草稿并按 §7.9 发布。",
+      "files": ["order_ddl.sql"]
+    },
+    {
+      "id": 3,
+      "prompt": "把订单表的 status 字段加到本体里，它是 enum：pending/paid/shipped/refunded",
+      "expected_output": "进入 Stage 4 迭代优化：修正循环。用户反馈 → 吸收 → 重新呈现完整修订稿 + 变更点摘要。运行 aol-validate 校验，0 ERROR 时在同一次回复按 §7.9 发布新版本（补丁号加一）。不重做 Stage 1-2。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "我们要把订单表绑定到 PostgreSQL，connection 名叫 erp_prod",
+      "expected_output": "进入 Stage 5 数据绑定。重新核对 erp_prod 的 schema（aol-db tables/schema），生成 datasources/classBindings/relationshipBindings。classBindings.Order.source 指向 erp.tables.orders，mappings 显式声明每个属性对应的列。校验通过后按 §7.9 连同本体发布。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "修改已有的电商本体，把 Order 的 amount 字段改名为 total_amount",
+      "expected_output": "走 §2.1 编辑模式。保存编辑基线（GET /ontologies/:id 读 content/products/revision）。确认改动范围（仅改显示名/字段映射不改业务含义，跳过建模检查）。做最小修改，检查依赖。校验通过后默认直接发布新版本，不需用户确认发布；用户说先不发布时只存草稿。",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "首次使用，没有本体，用户给了一份订单 CSV，想看退款率",
+      "expected_output": "走 §2.2 首次建档模式。接收推断模式的 assumptions[] + onboarding 骨架（已逐条标注已确认/待补充）。只建覆盖本次问题所需的对象/关系/指标。无数据源只交付本体。校验 0 ERROR 后直接发布并回读，交付 id、ontologyKey、版本号、?ontology= 链接、面向业务用户的摘要，并列出哪些口径是推断的。",
+      "files": ["orders.csv"]
+    }
+  ]
+}
