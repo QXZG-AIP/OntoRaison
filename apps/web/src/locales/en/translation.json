@@ -831,5 +831,6 @@
   "com_ui_ontology_empty_step3_title": "③ Review the business logic map",
   "com_ui_ontology_empty_step3_body": "The agent draws the rules it used; you confirm them and they are saved for every later question.",
   "com_ui_ontology_first_visit_title": "This is your business logic map",
-  "com_ui_ontology_first_visit_body": "Keep asking in chat — you never need this graph. Come back only to adjust a rule: change a metric, move a target, add an entity or relation."
+  "com_ui_ontology_first_visit_body": "Keep asking in chat — you never need this graph. Come back only to adjust a rule: change a metric, move a target, add an entity or relation.",
+  "com_ui_ontology_first_visit_dismiss": "Dismiss this hint"
 }

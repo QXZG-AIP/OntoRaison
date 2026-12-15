@@ -835,5 +835,6 @@
   "com_ui_ontology_empty_step3_title": "③ 看业务逻辑图",
   "com_ui_ontology_empty_step3_body": "智能体把这次用到的口径画成图，你确认后存下来，以后都按它算。",
   "com_ui_ontology_first_visit_title": "这是你的业务逻辑图",
-  "com_ui_ontology_first_visit_body": "平时提问就行，不用打开这张图；想微调规则（改指标、改达标线、加实体关系）时再回来改。"
+  "com_ui_ontology_first_visit_body": "平时提问就行，不用打开这张图；想微调规则（改指标、改达标线、加实体关系）时再回来改。",
+  "com_ui_ontology_first_visit_dismiss": "关闭这条提示"
 }

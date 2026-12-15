@@ -77,7 +77,7 @@ export default function FirstVisitHint({ ontologyId }: { ontologyId: string | nu
           setDismissed(true);
         }}
         className="shrink-0 rounded p-1 hover:bg-surface-hover"
-        aria-label={localize('com_ui_close')}
+        aria-label={localize('com_ui_ontology_first_visit_dismiss')}
       >
         <X className="size-4" aria-hidden="true" />
       </button>
