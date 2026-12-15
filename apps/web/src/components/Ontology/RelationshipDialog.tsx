@@ -1,3 +1,4 @@
+import { usePendingForm } from './pendingForms';
 import { useState } from 'react';
 import EntitySelect from './EntitySelect';
 import { OGDialog, OGDialogTemplate } from '@librechat/client';
@@ -124,13 +125,16 @@ export default function RelationshipDialog({
   const [localError, setLocalError] = useState('');
   const [session, setSession] = useState('');
   const sessionKey = !open ? '' : relationship ? `${relationship.definitionName}:${relationship.id}` : initialSource ? `new:${initialSource}` : '';
+  const initialDraft = !sessionKey ? null : relationship ? toDraft(relationship, isNew) : {
+      name: '', displayName: '', from: initialSource ?? '', to: '', cardinality: '', description: '',
+    };
   if (session !== sessionKey) {
     setSession(sessionKey);
-    setDraft(!sessionKey ? null : relationship ? toDraft(relationship, isNew) : {
-      name: '', displayName: '', from: initialSource ?? '', to: '', cardinality: '', description: '',
-    });
+    setDraft(initialDraft);
     setLocalError('');
   }
+
+  usePendingForm(Boolean(open && draft && JSON.stringify(draft) !== JSON.stringify(initialDraft)));
 
   if (!draft) {
     return null;
@@ -227,7 +231,7 @@ export default function RelationshipDialog({
         }
         selection={{
           selectHandler: submit,
-          selectText: localize('com_ui_save'),
+          selectText: localize('com_ui_confirm'),
         }}
       />
     </OGDialog>

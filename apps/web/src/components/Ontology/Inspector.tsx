@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import EntitySelect from './EntitySelect';
 import AliasInput from './AliasInput';
-import { Check, ChevronLeft, Plus, Save, Trash2, X } from 'lucide-react';
-import { Spinner, useToastContext } from '@librechat/client';
+import { ChevronLeft, CircleCheck, CircleHelp, Plus, Trash2, X } from 'lucide-react';
+import { useToastContext } from '@librechat/client';
 import { ONTOLOGY_PRIMITIVE_TYPES } from 'librechat-data-provider';
-import { hasUnsavedInspectorChanges } from './inspectorChanges';
+import { hasUnsavedInspectorChanges, type InspectorFormValues, type PendingInspectorEdit } from './inspectorChanges';
 import { HintTip } from './HintTip';
 import {
   formatLocatedIssue,
@@ -13,6 +13,20 @@ import {
   localizeOntologyMutationError,
 } from './issues';
 import type { DiagnosticsIndex, IssueSeverity, LocatedIssue } from './diagnostics';
+import {
+  confirmationBadgeVisual,
+  CONFIRMATION_BADGE_TRACK_COLOR,
+  CONFIRMATION_CONFIRMED_COLOR,
+  CONFIRMATION_PENDING_COLOR,
+  classAggregateRefs,
+  metricAggregateRefs,
+  relationshipRefsByModel,
+  type ConfirmationIndex,
+  type TAnchorProgress,
+  type TConfirmationSlot,
+  type TConfirmationState,
+} from './confirmations';
+import type { TCaliberAnchor, TCaliberAnchorKind, TOntologyConfirmation } from '@ontology/shared';
 import { isInlineClassTabIssue } from './diagnostics';
 import { DIAGNOSTIC_ERROR_STROKE, DIAGNOSTIC_WARNING_STROKE } from './diagnostics/style';
 import type { OntologyEntityTarget } from './graphTypes';
@@ -50,7 +64,7 @@ import {
   updateOntologyRelationship,
   updateOntologyStandard,
 } from './model';
-import { evaluateOntologyGate } from './validationGate';
+import { isSameEntityTarget } from './entities';
 import { ClassBindingPanel } from './binding';
 import { MentionTextarea } from './mention';
 import ClassBindingEditor from './binding/ClassBindingEditor';
@@ -97,7 +111,7 @@ const TITLE_KEYS = {
   standard: 'com_ui_ontology_standard_details',
 } as const;
 
-/** Links the panel footer Save button to the relationship form in the body. */
+/** Links the panel footer Add button to the relationship form in the body. */
 const NEW_RELATIONSHIP_FORM_ID = 'ontology-relationship-create-form';
 
 /** Delete-confirmation copy per selection kind, so each dialog names the item. */
@@ -129,16 +143,7 @@ interface InspectorProps {
   source: string;
   /** Apply a draft edit and optionally include the paired binding in the undo history. */
   onChange: (source: string, nextTarget?: OntologyEntityTarget | null, binding?: string) => void;
-  /**
-   * Persist the applied source before the save is reported as successful. When
-   * omitted the edit only lands in the local draft and succeeds immediately.
-   */
-  onPersistChange?: (source: string) => Promise<boolean>;
-  /**
-   * Called before a newly created child lands in the draft, so the caller can
-   * skip the autosave debounce that creation would otherwise trigger.
-   */
-  onDeferAutoSave?: () => void;
+  onPendingEdit?: (edit: PendingInspectorEdit | null) => void;
   onSelectTarget: (target: OntologyEntityTarget) => void;
   onClose: () => void;
   /** overlay: floating drawer; panel: fill a parent sidebar */
@@ -149,16 +154,22 @@ interface InspectorProps {
   historicalBindingContent?: string | null;
   bindingReadOnly?: boolean;
   bindingSaving?: boolean;
-  bindingCanSave?: boolean;
   bindingDirty?: boolean;
   relationshipCreationDisabled?: boolean;
   /** Viewing a published version: render the details greyed out and non-editable. */
   readOnly?: boolean;
   onBindingContentChange?: (content: string) => void;
-  onBindingSave?: () => void;
   onBindingCancel?: () => void;
   /** Structured validation markers for tabs and list rows. */
   diagnostics?: DiagnosticsIndex | null;
+  /** 当前选中项的确认完成比例，展示在标题旁。 */
+  confirmationProgress?: TAnchorProgress | null;
+  /** 确认索引；用于把核验控件贴到对应字段旁。 */
+  confirmationIndex?: ConfirmationIndex | null;
+  /** 是否展示核验控件（沿用画布上的「显示核验情况」开关）。 */
+  showConfirmations?: boolean;
+  /** 手动切换核验状态：待核验→确认，已核验→撤销。 */
+  onToggleConfirmation?: (unitIds: string[], nextConfirmed: boolean) => void;
 }
 
 function severityDotColor(severity: IssueSeverity | null | undefined): string | null {
@@ -183,6 +194,444 @@ function SeverityDot({ severity }: { severity: IssueSeverity | null | undefined 
       aria-hidden="true"
     />
   );
+}
+
+/** 标题旁的核验进度环（空环=0%、绿弧按比例、整圈=100%），悬停提示完成比例。 */
+function TitleConfirmationRing({
+  progress,
+  onJump,
+}: {
+  progress: TAnchorProgress | null | undefined;
+  /** 有待核项时点击跳转到其中一个未核验内容位置。 */
+  onJump?: () => void;
+}) {
+  const localize = useLocalize();
+  const size = 14;
+  const center = size / 2;
+  const strokeWidth = 2;
+  const radius = center - strokeWidth / 2;
+  const visual = confirmationBadgeVisual(progress, center, center, radius);
+  if (!visual) {
+    return null;
+  }
+  const label = localize('com_ui_ontology_confirmation_progress', {
+    confirmed: progress!.confirmed,
+    total: progress!.total,
+  });
+  const body = (
+    <>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <circle
+          cx={center}
+          cy={center}
+          r={radius}
+          fill="none"
+          stroke={CONFIRMATION_BADGE_TRACK_COLOR}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+        />
+        {visual.full ? (
+          <circle
+            cx={center}
+            cy={center}
+            r={radius}
+            fill="none"
+            stroke={CONFIRMATION_CONFIRMED_COLOR}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+          />
+        ) : visual.arcPath ? (
+          <path
+            d={visual.arcPath}
+            fill="none"
+            stroke={CONFIRMATION_CONFIRMED_COLOR}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+          />
+        ) : null}
+        {visual.checkPath ? (
+          <path
+            d={visual.checkPath}
+            fill="none"
+            stroke={CONFIRMATION_CONFIRMED_COLOR}
+            strokeWidth={strokeWidth * 0.85}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ) : null}
+      </svg>
+      {`${progress!.confirmed}/${progress!.total}`}
+    </>
+  );
+  const baseClass = 'inline-flex shrink-0 items-center gap-1 text-xs font-normal text-text-secondary';
+  if (onJump && progress!.pending > 0) {
+    const jumpLabel = localize('com_ui_ontology_confirmation_jump_pending');
+    return (
+      <button
+        type="button"
+        onClick={onJump}
+        data-testid="confirmation-ring-jump"
+        className={`${baseClass} cursor-pointer rounded-md px-1 hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
+        aria-label={label}
+        title={jumpLabel}
+      >
+        {body}
+      </button>
+    );
+  }
+  return (
+    <span className={baseClass} role="img" aria-label={label} title={label}>
+      {body}
+    </span>
+  );
+}
+
+/**
+ * 口径核验状态图标：已确认 → 对勾圆，存疑 → 问号圆；悬浮显示状态说明，只读展示。
+ */
+function ConfirmationStatusIcon({ confirmed, testId }: { confirmed: boolean; testId: string }) {
+  const localize = useLocalize();
+  const color = confirmed ? CONFIRMATION_CONFIRMED_COLOR : CONFIRMATION_PENDING_COLOR;
+  const label = localize(
+    confirmed
+      ? 'com_ui_ontology_confirmation_status_confirmed'
+      : 'com_ui_ontology_confirmation_status_pending',
+  );
+  return (
+    <HintTip text={label}>
+      <span
+        role="img"
+        aria-label={label}
+        data-testid={testId}
+        className="inline-flex size-[18px] items-center justify-center rounded-full"
+        style={{ color, backgroundColor: `${color}1f` }}
+      >
+        {confirmed ? <CircleCheck className="size-3.5" /> : <CircleHelp className="size-3.5" />}
+      </span>
+    </HintTip>
+  );
+}
+
+/**
+ * 贴在「含义说明」字段旁的核验按钮：按钮上的图标表示当前口径状态（? 未确认 / ✓ 已确认），
+ * 点击一次在两态间手动切换；悬浮说明只讲当前状态。
+ */
+function ConfirmationToggle({
+  units,
+  disabled = false,
+  onToggle,
+}: {
+  units: TOntologyConfirmation[];
+  disabled?: boolean;
+  onToggle: (unitIds: string[], nextConfirmed: boolean) => void;
+}) {
+  const localize = useLocalize();
+  if (units.length === 0) {
+    return null;
+  }
+  const allConfirmed = units.every((unit) => unit.status === 'confirmed');
+  const ids = units.map((unit) => unit.unitId);
+  const color = allConfirmed ? CONFIRMATION_CONFIRMED_COLOR : CONFIRMATION_PENDING_COLOR;
+  const statusLabel = localize(
+    allConfirmed
+      ? 'com_ui_ontology_confirmation_status_confirmed'
+      : 'com_ui_ontology_confirmation_status_pending',
+  );
+  return (
+    <span className="ml-auto inline-flex shrink-0 items-center">
+      <HintTip text={statusLabel}>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={allConfirmed}
+          aria-label={statusLabel}
+          data-testid="confirmation-toggle"
+          onClick={() => onToggle(ids, !allConfirmed)}
+          className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md border border-border-light transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-60"
+          style={{ color, backgroundColor: `${color}1f` }}
+        >
+          {allConfirmed ? <CircleCheck className="size-3.5" /> : <CircleHelp className="size-3.5" />}
+        </button>
+      </HintTip>
+    </span>
+  );
+}
+
+/** 只读的口径核验状态标记，供列表行显示「是否核验」。 */
+function ConfirmationMark({ state }: { state: TConfirmationState | null }) {
+  if (!state) {
+    return null;
+  }
+  const confirmed = state === 'confirmed';
+  return (
+    <ConfirmationStatusIcon
+      confirmed={confirmed}
+      testId={confirmed ? 'confirmation-mark-confirmed' : 'confirmation-mark-pending'}
+    />
+  );
+}
+
+/**
+ * 对象自身含义说明（无 field 锚点）在面板里落哪个槽位：标准落在「定义」，其余落在
+ * 「描述」。`confirmationAnchorFor`（槽位 → 锚点）与 `selfAnchorSlot`（锚点 → 槽位）
+ * 共用这一条规则，避免两处各写一遍导致不一致。
+ */
+function selfDescriptionSlot(kind: string): TConfirmationSlot {
+  return kind === 'standard' ? 'definition' : 'description';
+}
+
+/**
+ * 选中项某个字段上的口径锚点（槽位 → 锚点）：
+ * - `description` 对象/条目自身的含义说明（标准没有描述口径，返回 null）；
+ * - `definition` 方法定义（带 field=definition）与标准定义（沿用无 field 的历史锚点）；
+ * - `guidance` / `dimensions` 指标的计算方法与约束 / 维度（带对应 field）。
+ */
+function confirmationAnchorFor(
+  selection: GraphSelection,
+  model: OntologyModel,
+  index: ConfirmationIndex,
+  slot: TConfirmationSlot,
+): TCaliberAnchor | null {
+  if (slot === 'guidance') {
+    return selection.kind === 'metric'
+      ? { kind: 'metric', ref: selection.value.name, field: 'guidance' }
+      : null;
+  }
+  if (slot === 'dimensions') {
+    return selection.kind === 'metric'
+      ? { kind: 'metric', ref: selection.value.name, field: 'dimensions' }
+      : null;
+  }
+  if (slot === 'definition' && selection.kind === 'function') {
+    return {
+      kind: 'class',
+      ref: selection.value.owner,
+      item: selection.value.name,
+      itemKind: 'function',
+      field: 'definition',
+    };
+  }
+  // 走到这里只剩「对象自身的含义说明」：描述或标准的定义，两槽共用同一条选择规则。
+  if (selfDescriptionSlot(selection.kind) !== slot) {
+    return null;
+  }
+  switch (selection.kind) {
+    case 'class':
+      return { kind: 'class', ref: selection.value.name };
+    case 'metric':
+      return { kind: 'metric', ref: selection.value.name };
+    case 'standard':
+      return { kind: 'standard', ref: selection.value.name };
+    case 'property':
+    case 'function':
+      return { kind: 'class', ref: selection.value.owner, item: selection.value.name };
+    case 'relationship': {
+      const refs = relationshipRefsByModel(model).get(selection.value.id) ?? [];
+      const ref = refs.find((candidate) => index.unitsFor('relationship', candidate).length > 0);
+      return { kind: 'relationship', ref: ref ?? selection.value.name };
+    }
+    default:
+      return null;
+  }
+}
+
+/** 选中项的核验进度：类/指标把名下关系/标准的说明一并计入，与画布角标口径一致。 */
+export function selectionConfirmationProgress(
+  selection: GraphSelection,
+  index: ConfirmationIndex,
+  model: OntologyModel,
+): TAnchorProgress | null {
+  switch (selection.kind) {
+    case 'class':
+      return index.progressFor(
+        'class',
+        selection.value.name,
+        classAggregateRefs(model).get(selection.value.name),
+      );
+    case 'metric':
+      return index.progressFor(
+        'metric',
+        selection.value.name,
+        metricAggregateRefs(model).get(selection.value.name),
+      );
+    case 'standard':
+      return index.progressFor('standard', selection.value.name);
+    case 'property':
+    case 'function':
+      return index.progressForItem('class', selection.value.owner, selection.value.name);
+    case 'relationship': {
+      for (const ref of relationshipRefsByModel(model).get(selection.value.id) ?? []) {
+        const progress = index.progressFor('relationship', ref);
+        if (progress) {
+          return progress;
+        }
+      }
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** 当前选中项的未核单元（与进度圈同口径），按稳定顺序，供点击进度圈依次跳转。 */
+export function selectionPendingUnits(
+  selection: GraphSelection,
+  index: ConfirmationIndex,
+  model: OntologyModel,
+): TOntologyConfirmation[] {
+  switch (selection.kind) {
+    case 'class':
+      return index.pendingUnits('class', selection.value.name, {
+        extraRefs: classAggregateRefs(model).get(selection.value.name),
+      });
+    case 'metric':
+      return index.pendingUnits('metric', selection.value.name, {
+        extraRefs: metricAggregateRefs(model).get(selection.value.name),
+      });
+    case 'standard':
+      return index.pendingUnits('standard', selection.value.name);
+    case 'property':
+    case 'function':
+      return index.pendingUnits('class', selection.value.owner, { item: selection.value.name });
+    case 'relationship': {
+      const seen = new Set<string>();
+      const out: TOntologyConfirmation[] = [];
+      for (const ref of relationshipRefsByModel(model).get(selection.value.id) ?? []) {
+        for (const unit of index.pendingUnits('relationship', ref)) {
+          if (!seen.has(unit.id)) {
+            seen.add(unit.id);
+            out.push(unit);
+          }
+        }
+      }
+      return out;
+    }
+    default:
+      return [];
+  }
+}
+
+/** 点击进度圈后要跳去的位置：本面板内的字段，或某个子对象的详情面板。 */
+export type TConfirmationJump =
+  | { kind: 'field'; field: TConfirmationSlot }
+  | { kind: 'select'; target: OntologyEntityTarget };
+
+/** 选中项的稳定标识，用于在同一次停留内轮转待核项。 */
+function selectionScopeKey(selection: GraphSelection): string {
+  switch (selection.kind) {
+    case 'class':
+      return `class:${selection.value.name}`;
+    case 'metric':
+      return `metric:${selection.value.name}`;
+    case 'standard':
+      return `standard:${selection.value.name}`;
+    case 'property':
+      return `property:${selection.value.owner}:${selection.value.name}`;
+    case 'function':
+      return `function:${selection.value.owner}:${selection.value.name}`;
+    case 'relationship':
+      return `relationship:${selection.value.id}`;
+    default:
+      return 'ontology';
+  }
+}
+
+/** 实体目标的稳定标识，与 selectionScopeKey 同构，供跳转到子对象后维持高亮。 */
+function targetScopeKey(target: OntologyEntityTarget): string {
+  switch (target.kind) {
+    case 'class':
+      return `class:${target.name}`;
+    case 'metric':
+      return `metric:${target.name}`;
+    case 'standard':
+      return `standard:${target.name}`;
+    case 'property':
+      return `property:${target.owner}:${target.name}`;
+    case 'function':
+      return `function:${target.owner}:${target.name}`;
+    case 'relationship':
+      return `relationship:${target.id}`;
+    default:
+      return 'ontology';
+  }
+}
+
+/** 某口径锚点是否就是当前选中项自身的「含义说明」。 */
+function isSelectionSelfAnchor(
+  selection: GraphSelection,
+  anchor: TCaliberAnchor,
+  model: OntologyModel,
+): boolean {
+  const item = anchor.item?.trim() || null;
+  switch (selection.kind) {
+    case 'class':
+      return anchor.kind === 'class' && anchor.ref === selection.value.name && item == null;
+    case 'metric':
+      return anchor.kind === 'metric' && anchor.ref === selection.value.name && item == null;
+    case 'standard':
+      return anchor.kind === 'standard' && anchor.ref === selection.value.name && item == null;
+    case 'property':
+    case 'function':
+      return (
+        anchor.kind === 'class' &&
+        anchor.ref === selection.value.owner &&
+        item === selection.value.name
+      );
+    case 'relationship':
+      return (
+        anchor.kind === 'relationship' &&
+        item == null &&
+        (relationshipRefsByModel(model).get(selection.value.id) ?? []).includes(anchor.ref)
+      );
+    default:
+      return false;
+  }
+}
+
+/** 自身锚点落在面板内的哪个字段：带 field 的按下沉字段，其余按自身含义说明的槽位规则。 */
+function selfAnchorSlot(selection: GraphSelection, anchor: TCaliberAnchor): TConfirmationSlot {
+  if (anchor.field === 'definition' || anchor.field === 'guidance' || anchor.field === 'dimensions') {
+    return anchor.field;
+  }
+  return selfDescriptionSlot(selection.kind);
+}
+
+/** 把一条未核单元解析成跳转目标：自身说明 → 面板内字段；子对象 → 选中该对象。 */
+export function resolveConfirmationJump(
+  selection: GraphSelection,
+  model: OntologyModel,
+  unit: TOntologyConfirmation,
+): TConfirmationJump | null {
+  const anchor = unit.anchor;
+  if (isSelectionSelfAnchor(selection, anchor, model)) {
+    return { kind: 'field', field: selfAnchorSlot(selection, anchor) };
+  }
+  const item = anchor.item?.trim() || null;
+  if (anchor.kind === 'class' && item) {
+    const isFunction =
+      anchor.itemKind === 'function' ||
+      model.functions.some((fn) => fn.owner === anchor.ref && fn.name === item);
+    if (!isFunction) {
+      return { kind: 'select', target: { kind: 'property', owner: anchor.ref, name: item } };
+    }
+    // 方法自己的定义字段在方法详情里，直接落在方法上、由目标面板自己决定高亮字段。
+    return { kind: 'select', target: { kind: 'function', owner: anchor.ref, name: item } };
+  }
+  if (anchor.kind === 'relationship') {
+    for (const [id, refs] of relationshipRefsByModel(model)) {
+      if (refs.includes(anchor.ref)) {
+        return { kind: 'select', target: { kind: 'relationship', id } };
+      }
+    }
+    return null;
+  }
+  if (anchor.kind === 'standard') {
+    return { kind: 'select', target: { kind: 'standard', name: anchor.ref } };
+  }
+  if (anchor.kind === 'metric') {
+    return { kind: 'select', target: { kind: 'metric', name: anchor.ref } };
+  }
+  return null;
 }
 
 function InlineIssueList({
@@ -292,8 +741,24 @@ function selectionAliases(selection: GraphSelection): string[] {
     : [];
 }
 
-function sameList(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((item, index) => item === right[index]);
+function formForSelection(target: GraphSelection): InspectorFormValues {
+  return {
+    name: selectionName(target),
+    displayName: selectionDisplayName(target),
+    aliases: selectionAliases(target),
+    description: target.value.description,
+    version: target.kind === 'ontology' ? target.value.version : '',
+    abstract: target.kind === 'class' && target.value.abstract,
+    instantiable: target.kind !== 'class' || target.value.instantiable,
+    cardinality: target.kind === 'relationship' ? target.value.cardinality : '',
+    from: target.kind === 'relationship' ? target.value.from : '',
+    to: target.kind === 'relationship' ? target.value.to : '',
+    datatype: target.kind === 'property' ? target.value.datatype : '',
+    values: target.kind === 'property' ? target.value.values.join('\n') : '',
+    required: target.kind === 'property' && target.value.required,
+    definition: target.kind === 'function' || target.kind === 'standard' ? target.value.definition : '',
+    guidance: target.kind === 'metric' ? target.value.guidance : '',
+  };
 }
 
 /** The graph target that points back at a panel selection. */
@@ -327,6 +792,8 @@ function Field({
   identifier = false,
   moduleName = false,
   required = false,
+  confirmationSlot,
+  highlightField,
 }: {
   label: string;
   value: string;
@@ -339,49 +806,76 @@ function Field({
   /** Ontology ids follow the looser module-name rule (dots allowed). */
   moduleName?: boolean;
   required?: boolean;
+  /** 贴在标签旁的核验控件（口径确认状态 + 手动切换）。 */
+  confirmationSlot?: ReactNode;
+  /** 进度圈点击定位时高亮的字段（供滚动定位与视觉提示）。 */
+  highlightField?: TConfirmationSlot;
 }) {
   const localize = useLocalize();
+  const issueId = useId();
+  const fieldId = useId();
   const identifierRule = moduleName ? isValidOntologyModuleName : isValidOntologyIdentifier;
   const invalid = identifier && value.trim().length > 0 && !identifierRule(value);
   const borderClass = invalid ? ' border-border-destructive focus:border-border-destructive' : '';
   const className = `w-full rounded-lg border border-border-light bg-presentation px-3 text-sm text-text-primary outline-none focus:border-primary focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-60 ${mono ? 'font-mono' : ''}${borderClass}`;
   return (
-    <label className="block space-y-1.5 text-xs font-medium text-text-secondary">
-      <span className="flex items-center gap-1">
-        {label}
-        {required && (
-          <span className="text-text-destructive" aria-hidden="true">
-            *
-          </span>
-        )}
+    <div
+      className="block space-y-1.5 text-xs font-medium text-text-secondary"
+      data-confirmation-highlight={highlightField}
+      style={
+        highlightField
+          ? {
+              outline: `2px solid ${CONFIRMATION_PENDING_COLOR}`,
+              outlineOffset: '2px',
+              borderRadius: '0.5rem',
+            }
+          : undefined
+      }
+    >
+      <div className="flex items-center gap-1">
+        <label htmlFor={fieldId} className="inline-flex items-center gap-1">
+          {label}
+          {required && (
+            <span className="text-text-destructive" aria-hidden="true">
+              *
+            </span>
+          )}
+        </label>
         {hint && <HintTip text={hint} />}
-      </span>
+        {confirmationSlot}
+      </div>
       {multiline ? (
         <textarea
+          id={fieldId}
           value={value}
           placeholder={label}
           onChange={(event) => onChange(event.target.value)}
           rows={5}
           disabled={disabled}
           aria-required={required || undefined}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? issueId : undefined}
           className={`${className} resize-y py-2 leading-5`}
         />
       ) : (
         <input
+          id={fieldId}
           value={value}
           placeholder={label}
           onChange={(event) => onChange(event.target.value)}
           disabled={disabled}
           aria-required={required || undefined}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? issueId : undefined}
           className={`${className} h-10`}
         />
       )}
       {invalid && (
-        <span className="block font-normal leading-5 text-text-destructive">
-          {localize('com_ui_ontology_identifier_invalid')}
+        <span id={issueId} className="block font-normal leading-5 text-text-destructive">
+          {localize(moduleName ? 'com_ui_ontology_module_name_invalid' : 'com_ui_ontology_identifier_invalid')}
         </span>
       )}
-    </label>
+    </div>
   );
 }
 
@@ -390,8 +884,7 @@ export default function OntologyInspector({
   model,
   source,
   onChange,
-  onPersistChange,
-  onDeferAutoSave,
+  onPendingEdit,
   onSelectTarget,
   onClose,
   variant = 'overlay',
@@ -400,57 +893,33 @@ export default function OntologyInspector({
   historicalBindingContent,
   bindingReadOnly = false,
   bindingSaving = false,
-  bindingCanSave = false,
   bindingDirty = false,
   relationshipCreationDisabled = false,
   readOnly = false,
   onBindingContentChange,
-  onBindingSave,
   onBindingCancel,
   diagnostics = null,
+  confirmationProgress = null,
+  confirmationIndex = null,
+  showConfirmations = true,
+  onToggleConfirmation,
 }: InspectorProps) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
   const [newRelationshipSource, setNewRelationshipSource] = useState<string | null>(null);
+  const [relationshipDraft, setRelationshipDraft] = useState<RelationshipDraft | null>(null);
   const [newRelationshipError, setNewRelationshipError] = useState('');
-  const [name, setName] = useState(selectionName(selection));
-  const [displayName, setDisplayName] = useState(selectionDisplayName(selection));
-  const [aliases, setAliases] = useState<string[]>(selectionAliases(selection));
-  const [description, setDescription] = useState(selection.value.description);
-  const [version, setVersion] = useState(
-    selection.kind === 'ontology' ? selection.value.version : '',
-  );
-  const [abstract, setAbstract] = useState(
-    selection.kind === 'class' ? selection.value.abstract : false,
-  );
-  const [instantiable, setInstantiable] = useState(
-    selection.kind === 'class' ? selection.value.instantiable : true,
-  );
-  const [cardinality, setCardinality] = useState(
-    selection.kind === 'relationship' ? selection.value.cardinality : '',
-  );
-  const [from, setFrom] = useState(selection.kind === 'relationship' ? selection.value.from : '');
-  const [to, setTo] = useState(selection.kind === 'relationship' ? selection.value.to : '');
-  const [datatype, setDatatype] = useState(
-    selection.kind === 'property' ? selection.value.datatype : '',
-  );
-  const [values, setValues] = useState(
-    selection.kind === 'property' ? selection.value.values.join('\n') : '',
-  );
-  const [required, setRequired] = useState(
-    selection.kind === 'property' ? selection.value.required : false,
-  );
-  const [definition, setDefinition] = useState(
-    selection.kind === 'function' || selection.kind === 'standard'
-      ? selection.value.definition
-      : '',
-  );
-  const [guidance, setGuidance] = useState(
-    selection.kind === 'metric' ? selection.value.guidance : '',
-  );
+  const [form, setForm] = useState(() => formForSelection(selection));
+  const { name, displayName, aliases, description, version, instantiable, cardinality,
+    from, to, datatype, values, required, definition, guidance } = form;
   const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [fieldBlocked, setFieldBlocked] = useState(false);
+  // Preserve raw input (including trailing spaces) across our own YAML updates.
+  // Keeping the edit origin also restores the exact original YAML when a user reverts a field.
+  const fieldEdit = useRef<{
+    originalSource: string; originalSelection: GraphSelection;
+    source: string; target: OntologyEntityTarget;
+  } | null>(null);
   const [classTab, setClassTab] = useState<ClassTab>('basic');
   const [metricTab, setMetricTab] = useState<MetricTab>('metric');
   const [standardTab, setStandardTab] = useState<StandardTab>('standard');
@@ -460,33 +929,22 @@ export default function OntologyInspector({
   const [deleteDescription, setDeleteDescription] = useState<ReactNode>('');
   const deleteConfirmRef = useRef<(() => void) | null>(null);
   const [newChild, setNewChild] = useState<ChildKind | null>(null);
+  /** 进度圈点击后要高亮/滚动的字段，连同其作用域，作用域变化时自动失效。 */
+  const [confirmationJump, setConfirmationJump] = useState<{
+    field: TConfirmationSlot;
+    scope: string;
+  } | null>(null);
+  /** 同一次停留内的待核项轮转位置。 */
+  const confirmationJumpCycleRef = useRef(0);
+  const confirmationJumpScopeRef = useRef<string | null>(null);
+  const confirmationJumpScrollRef = useRef(false);
+  const confirmationJumpContainerRef = useRef<HTMLDivElement>(null);
   const returnClassTabRef = useRef<ClassTab | null>(null);
   const lastClassNameRef = useRef<string | null>(null);
   const lastMetricNameRef = useRef<string | null>(null);
   const lastStandardNameRef = useRef<string | null>(null);
-  /** The entity that opened the staged new-entry form; Save targets this owner. */
+  /** Keep the owner of a new child fixed while browsing the graph. */
   const creatingTargetRef = useRef<OntologyEntityTarget | null>(null);
-  const selectionKey = `${selection.kind}:${selectionName(selection)}`;
-  const lastSelectionKeyRef = useRef(selectionKey);
-
-  useEffect(() => {
-    if (lastSelectionKeyRef.current === selectionKey) {
-      return;
-    }
-    lastSelectionKeyRef.current = selectionKey;
-    setLastSavedAt(null);
-  }, [selectionKey]);
-
-  useEffect(() => {
-    // The saved hint is a transient confirmation: the toast that used to carry it
-    // sat on top of the footer's save button, so this panel reports the result in place.
-    if (lastSavedAt == null) {
-      return;
-    }
-    const timer = window.setTimeout(() => setLastSavedAt(null), 2000);
-    return () => window.clearTimeout(timer);
-  }, [lastSavedAt]);
-
   const datatypeOptions = useMemo(() => {
     const primitives = [...ONTOLOGY_PRIMITIVE_TYPES];
     const classes = model.classes
@@ -498,37 +956,121 @@ export default function OntologyInspector({
     return { primitives, classes, current };
   }, [datatype, model.classes]);
 
+  /** 核验控件是否可用：开关打开、有索引、能写回时才渲染。 */
+  const confirmationsVisible = Boolean(showConfirmations && confirmationIndex && onToggleConfirmation);
+
+  /**
+   * 选中项某个字段上的口径控件：既显示核验状态，也可点一下手动切换。
+   * 没有锚点、或该字段没有「值得核」单元时不渲染。
+   */
+  const renderConfirmationSlot = (slot: TConfirmationSlot): ReactNode => {
+    if (!confirmationsVisible || !confirmationIndex || !onToggleConfirmation) {
+      return null;
+    }
+    const anchor = confirmationAnchorFor(selection, model, confirmationIndex, slot);
+    if (!anchor) {
+      return null;
+    }
+    const units = confirmationIndex.unitsFor(anchor.kind, anchor.ref, anchor.item, anchor.field);
+    if (units.length === 0) {
+      return null;
+    }
+    return (
+      <ConfirmationToggle
+        units={units}
+        disabled={readOnly}
+        onToggle={(unitIds, nextConfirmed) => onToggleConfirmation(unitIds, nextConfirmed)}
+      />
+    );
+  };
+
+  /** 当前仍需高亮的字段：作用域与选中项一致时才生效，切换对象后自动失效。 */
+  const activeConfirmationJumpField =
+    confirmationJump && confirmationJump.scope === selectionScopeKey(selection)
+      ? confirmationJump.field
+      : undefined;
+
+  /** 点击标题进度圈：定位到当前选中项的下一个未核验内容位置，走完回到第一个。 */
+  const jumpToPendingConfirmation = useCallback(() => {
+    if (!confirmationIndex) {
+      return;
+    }
+    const scope = selectionScopeKey(selection);
+    if (confirmationJumpScopeRef.current !== scope) {
+      confirmationJumpScopeRef.current = scope;
+      confirmationJumpCycleRef.current = 0;
+    }
+    const pending = selectionPendingUnits(selection, confirmationIndex, model);
+    if (pending.length === 0) {
+      return;
+    }
+    const unit = pending[confirmationJumpCycleRef.current % pending.length];
+    confirmationJumpCycleRef.current = (confirmationJumpCycleRef.current + 1) % pending.length;
+    const jump = resolveConfirmationJump(selection, model, unit);
+    if (!jump) {
+      return;
+    }
+    if (jump.kind === 'select') {
+      // 落到子对象后要核的字段：优先用单元自己的下沉字段（如方法定义），
+      // 否则按自身含义说明的槽位规则（标准的含义说明即其定义、其余为描述）。
+      const field: TConfirmationSlot =
+        unit.anchor.field ?? selfDescriptionSlot(jump.target.kind);
+      setConfirmationJump({ field, scope: targetScopeKey(jump.target) });
+      confirmationJumpScrollRef.current = true;
+      onSelectTarget(jump.target);
+      return;
+    }
+    if (selection.kind === 'class') {
+      setClassTab('basic');
+    } else if (selection.kind === 'metric') {
+      // 指标维度在独立页签里，其余下沉字段（计算方法 & 约束）落在基本表单。
+      setMetricTab(jump.field === 'dimensions' ? 'dimensions' : 'metric');
+    } else if (selection.kind === 'standard') {
+      setStandardTab('standard');
+    }
+    setConfirmationJump({ field: jump.field, scope });
+    confirmationJumpScrollRef.current = true;
+  }, [confirmationIndex, model, onSelectTarget, selection]);
+
+  useEffect(() => {
+    if (!confirmationJumpScrollRef.current) {
+      return;
+    }
+    confirmationJumpScrollRef.current = false;
+    if (!confirmationJump || confirmationJump.scope !== selectionScopeKey(selection)) {
+      return;
+    }
+    const container = confirmationJumpContainerRef.current;
+    const target = container?.querySelector<HTMLElement>(
+      `[data-confirmation-highlight="${confirmationJump.field}"]`,
+    );
+    if (target && typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ block: 'center' });
+    }
+  }, [confirmationJump, selection]);
+
   /** Loads the selected entity's fields into the form; also discards a staged child. */
   const loadFormFromSelection = useCallback((target: GraphSelection) => {
-    setName(selectionName(target));
-    setDisplayName(selectionDisplayName(target));
-    setAliases(selectionAliases(target));
-    setDescription(target.value.description);
-    setVersion(target.kind === 'ontology' ? target.value.version : '');
-    setAbstract(target.kind === 'class' ? target.value.abstract : false);
-    setInstantiable(target.kind === 'class' ? target.value.instantiable : true);
-    setCardinality(target.kind === 'relationship' ? target.value.cardinality : '');
-    setFrom(target.kind === 'relationship' ? target.value.from : '');
-    setTo(target.kind === 'relationship' ? target.value.to : '');
-    setDatatype(target.kind === 'property' ? target.value.datatype : '');
-    setValues(target.kind === 'property' ? target.value.values.join('\n') : '');
-    setRequired(target.kind === 'property' ? target.value.required : false);
-    setDefinition(
-      target.kind === 'function' || target.kind === 'standard' ? target.value.definition : '',
-    );
-    setGuidance(target.kind === 'metric' ? target.value.guidance : '');
+    setForm(formForSelection(target));
+    setFieldBlocked(false);
+    fieldEdit.current = null;
   }, []);
 
   useEffect(() => {
     // A staged new entry keeps the user's input while they browse the graph: the
-    // blank form stays put and Save still targets the entity that opened it.
+    // form stays put and targets the entity that opened it.
     if (newChild != null) {
+      return;
+    }
+    const edit = fieldEdit.current;
+    if (edit && edit.source === source && isSameEntityTarget(edit.target, targetForSelection(selection))) {
       return;
     }
     loadFormFromSelection(selection);
     setError('');
     setDeleteOpen(false);
     setNewRelationshipSource(null);
+    setRelationshipDraft(null);
     setNewRelationshipError('');
 
     if (selection.kind === 'class') {
@@ -581,7 +1123,7 @@ export default function OntologyInspector({
 
     returnClassTabRef.current = null;
     lastClassNameRef.current = null;
-  }, [selection, loadFormFromSelection, newChild, diagnostics]);
+  }, [selection, source, loadFormFromSelection, newChild, diagnostics]);
 
   const classItem = selection.kind === 'class' ? selection.value : null;
   const classTabSeverities = classItem ? diagnostics?.tabsForClass(classItem.name) ?? {} : {};
@@ -593,23 +1135,6 @@ export default function OntologyInspector({
   const legacyLocked = needsMetricMigration(model);
   const canEdit =
     !readOnly && !legacyLocked && !classItem?.external && relationship?.kind !== 'inheritance';
-  const dirty = hasUnsavedInspectorChanges(selection, {
-    name,
-    displayName,
-    aliases,
-    description,
-    version,
-    abstract,
-    instantiable,
-    cardinality,
-    from,
-    to,
-    datatype,
-    values,
-    required,
-    definition,
-    guidance,
-  });
   const newRelationshipOpen = canEdit && !relationshipCreationDisabled &&
     newRelationshipSource != null && newRelationshipSource === classItem?.name;
   // The relationship creator occupies the whole panel, like the add-property and
@@ -617,6 +1142,7 @@ export default function OntologyInspector({
   const panelFormOpen = newChild != null || newRelationshipOpen;
   const closeNewRelationship = () => {
     setNewRelationshipSource(null);
+    setRelationshipDraft(null);
     setNewRelationshipError('');
   };
   const saveNewRelationship = (next: RelationshipDraft) => {
@@ -625,8 +1151,11 @@ export default function OntologyInspector({
       const updated = updateOntologyRelationship(created.source, created.name, next);
       onChange(updated.source, { kind: 'class', name: newRelationshipSource ?? next.from });
       setNewRelationshipSource(null);
+      setRelationshipDraft(null);
+      return updated.source;
     } catch (cause) {
       setNewRelationshipError(localizeOntologyMutationError(localize, cause));
+      return null;
     }
   };
   const canRemove =
@@ -643,11 +1172,9 @@ export default function OntologyInspector({
       : standard
         ? standardTab === 'standard'
         : !relationshipBindingTab;
-  // While a child is being created the sidebar shows a blank form for it instead
-  // of the selected entity, and nothing reaches the YAML until Save.
   const creating = newChild != null;
   // Properties need only an identifier; every other child also needs a display name.
-  const canCreateChild = name.trim().length > 0 &&
+  const canCreateChild = isValidOntologyIdentifier(name) &&
     (newChild === 'property' || displayName.trim().length > 0);
   const classProperties = classItem
     ? model.properties.filter((item) => item.owner === classItem.name)
@@ -670,165 +1197,13 @@ export default function OntologyInspector({
       )
     : [];
 
-  /** Commit unsaved class basic fields into YAML before leaving the basic tab. */
-  const flushClassBasic = (): { source: string; className: string } => {
-    if (!classItem || !canEdit) {
-      return { source, className: classItem?.name ?? '' };
-    }
-    const nextName = name.trim();
-    const dirty =
-      nextName !== classItem.name ||
-      (displayName || '') !== (classItem.displayName || '') ||
-      !sameList(aliases, classItem.aliases ?? []) ||
-      (description || '') !== (classItem.description || '') ||
-      abstract !== classItem.abstract ||
-      instantiable !== classItem.instantiable;
-    if (!dirty) {
-      return { source, className: classItem.name };
-    }
-    const updated = updateOntologyClass(source, classItem.name, {
-      name: nextName || classItem.name,
-      displayName,
-      aliases,
-      description,
-      abstract,
-      instantiable,
-    });
-    return { source: updated.source, className: updated.name };
-  };
-
-  /** Commit unsaved metric basic fields into YAML before leaving the 指标 tab. */
-  const flushMetricBasic = (): { source: string; metricName: string } => {
-    if (!metric || !canEdit || !dirty) {
-      return { source, metricName: metric?.name ?? '' };
-    }
-    const updated = updateOntologyMetric(source, metric.name, {
-      name: name.trim() || metric.name,
-      displayName,
-      aliases,
-      description,
-      guidance,
-    });
-    return { source: updated.source, metricName: updated.name };
-  };
-
-  const selectMetricTab = (tab: MetricTab) => {
-    if (!metric || metricTab === tab) {
-      setMetricTab(tab);
-      return;
-    }
-    if (metricTab !== 'metric') {
-      setMetricTab(tab);
-      return;
-    }
-    try {
-      const flushed = flushMetricBasic();
-      if (flushed.source !== source) {
-        // Sync the tab guard so a rename does not bounce back to the 指标 tab.
-        lastMetricNameRef.current = flushed.metricName;
-        onChange(flushed.source, { kind: 'metric', name: flushed.metricName });
-      }
-      setMetricTab(tab);
-      setError('');
-    } catch (mutationError) {
-      setError(localizeOntologyMutationError(localize, mutationError));
-    }
-  };
-
-  /** Commit unsaved standard basic fields into YAML before leaving the 标准 tab. */
-  const flushStandardBasic = (): { source: string; standardName: string } => {
-    if (!standard || !canEdit || !dirty) {
-      return { source, standardName: standard?.name ?? '' };
-    }
-    const updated = updateOntologyStandard(source, standard.name, {
-      name: name.trim() || standard.name,
-      displayName,
-      description,
-      definition,
-    });
-    return { source: updated.source, standardName: updated.name };
-  };
-
-  const selectStandardTab = (tab: StandardTab) => {
-    if (!standard || standardTab === tab) {
-      setStandardTab(tab);
-      return;
-    }
-    if (standardTab !== 'standard') {
-      setStandardTab(tab);
-      return;
-    }
-    try {
-      const flushed = flushStandardBasic();
-      if (flushed.source !== source) {
-        // Sync the tab guard so a rename does not bounce back to the 标准 tab.
-        lastStandardNameRef.current = flushed.standardName;
-        onChange(flushed.source, { kind: 'standard', name: flushed.standardName });
-      }
-      setStandardTab(tab);
-      setError('');
-    } catch (mutationError) {
-      setError(localizeOntologyMutationError(localize, mutationError));
-    }
-  };
-
-  const selectClassTab = (tab: ClassTab) => {
-    if (!classItem || classTab === tab) {
-      setClassTab(tab);
-      return;
-    }
-    if (classTab !== 'basic') {
-      setClassTab(tab);
-      return;
-    }
-    try {
-      const flushed = flushClassBasic();
-      if (flushed.source !== source) {
-        onChange(flushed.source, { kind: 'class', name: flushed.className });
-      }
-      setClassTab(tab);
-      setError('');
-    } catch (mutationError) {
-      setError(localizeOntologyMutationError(localize, mutationError));
-    }
-  };
-
-  const openClassChild = (target: OntologyEntityTarget) => {
-    if (!classItem) {
-      onSelectTarget(target);
-      return;
-    }
-    try {
-      const flushed = flushClassBasic();
-      const remapOwner = (value: OntologyEntityTarget): OntologyEntityTarget => {
-        if (flushed.className === classItem.name) {
-          return value;
-        }
-        if (value.kind === 'property' || value.kind === 'function') {
-          return { ...value, owner: flushed.className };
-        }
-        return value;
-      };
-      const nextTarget = remapOwner(target);
-      if (flushed.source !== source) {
-        onChange(flushed.source, nextTarget);
-        return;
-      }
-      onSelectTarget(nextTarget);
-      setError('');
-    } catch (mutationError) {
-      setError(localizeOntologyMutationError(localize, mutationError));
-    }
-  };
-
   /** Removes an item directly from the class property list without opening its detail form. */
   const removeClassProperty = (item: OntologyDataProperty) => {
     if (!classItem || !canEdit) {
       return;
     }
     try {
-      const flushed = flushClassBasic();
-      const plan = planOntologyDeletion(flushed.source, bindingContent ?? '', {
+      const plan = planOntologyDeletion(source, bindingContent ?? '', {
         kind: 'property',
         value: item,
       });
@@ -841,7 +1216,7 @@ export default function OntologyInspector({
         setDeleteDescription(<OntologyDeletionDescription plan={plan} localize={localize} />);
         deleteConfirmRef.current = () => {
           const { nextOntology, nextBinding } = plan.apply();
-          onChange(nextOntology, { kind: 'class', name: flushed.className }, nextBinding);
+          onChange(nextOntology, { kind: 'class', name: classItem.name }, nextBinding);
           setError('');
         };
         setDeleteOpen(true);
@@ -852,135 +1227,89 @@ export default function OntologyInspector({
     }
   };
 
-  const applyChange = async () => {
-    if (readOnly || saving) {
-      return;
-    }
-    // The ontology field follows the AOL module-name rule (dots allowed); every
-    // other identifier, including property names, must match the stricter term-name pattern.
-    const identifierValid =
-      selection.kind === 'ontology'
-        ? isValidOntologyModuleName(name)
-        : isValidOntologyIdentifier(name);
-    if (!identifierValid) {
-      // The identifier Field already shows the rule under the input; skip the
-      // duplicate banner above Save.
-      return;
-    }
-    // AOL requires a non-empty displayName on functions/metrics/standards, but
-    // clearing the field is a no-op rather than an error: the model keeps the
-    // current value (setDisplayName), so other edits still save and the YAML
-    // never lands the `""`/missing shapes the schema rejects.
-    let nextSource = source;
-    let nextTarget: OntologyEntityTarget | null = null;
+  function editField<K extends keyof InspectorFormValues>(key: K, value: InspectorFormValues[K]) {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    setError('');
+    if (newChild || !canEdit) return;
+
+    const previous = fieldEdit.current;
+    const origin = previous?.source === source && isSameEntityTarget(previous.target, targetForSelection(selection)) ? previous : {
+      originalSource: source, originalSelection: selection, source, target: targetForSelection(selection),
+    };
+    fieldEdit.current = origin;
+    const original = origin.originalSelection;
+    const base = origin.originalSource;
+    let target = targetForSelection(original);
+    let edited = base;
     try {
-      if (selection.kind === 'ontology') {
-        nextSource = updateOntologyMetadata(source, {
-          ontology: name,
-          version,
-          displayName,
-          description,
-        });
-        nextTarget = { kind: 'ontology' };
-      } else if (classItem) {
-        nextSource = updateOntologyClass(source, classItem.name, {
-          name,
-          displayName,
-          aliases,
-          description,
-          abstract,
-          instantiable,
-        }).source;
-        nextTarget = { kind: 'class', name };
-      } else if (property) {
-        nextSource = updateOntologyDataProperty(source, property.owner, property.name, {
-          name,
-          datatype,
-          values: values
-            .split(/[\n,]/)
-            .map((value) => value.trim())
-            .filter(Boolean),
-          description,
-          required,
-        }).source;
-        returnClassTabRef.current = 'properties';
-        nextTarget = { kind: 'class', name: property.owner };
-      } else if (relationship) {
-        const updated = updateOntologyRelationship(source, relationship.definitionName, {
-          name,
-          displayName,
-          from,
-          to,
-          description,
-          cardinality,
-        });
-        nextSource = updated.source;
-        if (lastClassNameRef.current) {
-          returnClassTabRef.current = 'relationships';
-          nextTarget = { kind: 'class', name: lastClassNameRef.current };
-        } else {
-          nextTarget = {
-            kind: 'relationship',
-            id: relationship.id.replace(
-              `relationship:${relationship.definitionName}:`,
-              `relationship:${updated.name}:`,
-            ),
-          };
-        }
-      } else if (functionItem) {
-        nextSource = updateOntologyFunction(source, functionItem.owner, functionItem.name, {
-          name,
-          displayName,
-          description,
-          definition,
-        }).source;
-        returnClassTabRef.current = 'functions';
-        nextTarget = { kind: 'class', name: functionItem.owner };
-      } else if (metric) {
-        nextSource = updateOntologyMetric(source, metric.name, {
-          name,
-          displayName,
-          aliases,
-          description,
-          guidance,
-        }).source;
-        nextTarget = { kind: 'metric', name };
-      } else if (standard) {
-        nextSource = updateOntologyStandard(source, standard.name, {
-          name,
-          displayName,
-          description,
-          definition,
-        }).source;
-        nextTarget = { kind: 'standard', name };
-      }
-    } catch (mutationError) {
-      setError(localizeOntologyMutationError(localize, mutationError));
-      return;
-    }
-    const gate = evaluateOntologyGate(nextSource);
-    if (gate.blocked) {
-      setError(gate.issues?.filter((issue) => issue.severity === 'error')
-        .map((issue) => formatLocatedIssue(localize, issue, { includeTarget: true })).join('\n') ||
-        localize('com_ui_ontology_save_error'));
-      return;
-    }
-    setSaving(true);
-    try {
-      onChange(nextSource, nextTarget);
-      if (onPersistChange) {
-        const persisted = await onPersistChange(nextSource);
-        if (!persisted) {
+      if (hasUnsavedInspectorChanges(original, next)) {
+        const validId = original.kind === 'ontology'
+          ? isValidOntologyModuleName(next.name)
+          : isValidOntologyIdentifier(next.name);
+        const needsLabel = original.kind === 'function' || original.kind === 'metric' || original.kind === 'standard';
+        if (!validId || (needsLabel && !next.displayName.trim())) {
+          if (!next.name.trim() || (needsLabel && !next.displayName.trim())) {
+            setError(localize('com_ui_ontology_name_required'));
+          }
+          setFieldBlocked(true);
           return;
         }
+        switch (original.kind) {
+          case 'ontology':
+            edited = updateOntologyMetadata(base, { ...next, ontology: next.name });
+            break;
+          case 'class': {
+            const result = updateOntologyClass(base, original.value.name, next);
+            edited = result.source;
+            target = { kind: 'class', name: result.name };
+            break;
+          }
+          case 'property': {
+            const { owner, name } = original.value;
+            const result = updateOntologyDataProperty(base, owner, name, {
+              ...next, values: next.values.split(/[\n,]/).map((item) => item.trim()).filter(Boolean),
+            });
+            edited = result.source;
+            target = { kind: 'property', owner, name: result.name };
+            break;
+          }
+          case 'function': {
+            const { owner, name } = original.value;
+            const result = updateOntologyFunction(base, owner, name, next);
+            edited = result.source;
+            target = { kind: 'function', owner, name: result.name };
+            break;
+          }
+          case 'relationship': {
+            const { definitionName, id } = original.value;
+            const result = updateOntologyRelationship(base, definitionName, next);
+            edited = result.source;
+            target = { kind: 'relationship', id: id.replace(`relationship:${definitionName}:`, `relationship:${result.name}:`) };
+            break;
+          }
+          case 'metric': {
+            const result = updateOntologyMetric(base, original.value.name, next);
+            edited = result.source;
+            target = { kind: 'metric', name: result.name };
+            break;
+          }
+          case 'standard': {
+            const result = updateOntologyStandard(base, original.value.name, next);
+            edited = result.source;
+            target = { kind: 'standard', name: result.name };
+            break;
+          }
+        }
       }
-      setLastSavedAt(Date.now());
-    } catch (mutationError) {
-      setError(localizeOntologyMutationError(localize, mutationError));
-    } finally {
-      setSaving(false);
+      fieldEdit.current = { ...origin, source: edited, target };
+      setFieldBlocked(false);
+      if (edited !== source) onChange(edited, target);
+    } catch (cause) {
+      setFieldBlocked(true);
+      setError(localizeOntologyMutationError(localize, cause));
     }
-  };
+  }
 
   const removeSelectionLegacy = () => {
     let nextSource = source;
@@ -1055,15 +1384,8 @@ export default function OntologyInspector({
   /** Entry point for the "add" buttons: shows a blank form instead of a dialog. */
   const addChild = (kind: ChildKind) => {
     setError('');
-    setName('');
-    setDisplayName('');
-    setAliases([]);
-    setDescription('');
-    setDatatype(kind === 'property' ? 'string' : '');
-    setValues('');
-    setRequired(false);
-    setDefinition('');
-    setGuidance('');
+    setForm({ ...formForSelection(selection), name: '', displayName: '', aliases: [], description: '',
+      datatype: kind === 'property' ? 'string' : '', values: '', required: false, definition: '', guidance: '' });
     creatingTargetRef.current = targetForSelection(selection);
     setNewChild(kind);
   };
@@ -1071,17 +1393,13 @@ export default function OntologyInspector({
   /**
    * Builds the pending child from the sidebar form and only then writes it to the
    * draft. The identifier and labels are user-authored, so a half-filled entry
-   * never reaches the YAML; Save persists it through the usual schema gate.
+   * never reaches the YAML. The toolbar handles version validation and persistence.
    */
-  const createNewChild = async () => {
-    if (!newChild || saving) {
-      return;
+  const createNewChild = (): string | null => {
+    if (!newChild || !canCreateChild) {
+      return null;
     }
     const childName = name.trim();
-    if (!isValidOntologyIdentifier(childName)) {
-      // Same copy already appears under the identifier Field.
-      return;
-    }
     let nextSource = source;
     let nextTarget: OntologyEntityTarget | null = null;
     // Freeze the owner when the form opened, so browsing the graph mid-entry cannot
@@ -1140,43 +1458,31 @@ export default function OntologyInspector({
       }
       if (!nextTarget) {
         setError(localize('com_ui_ontology_graph_change_error'));
-        return;
+        return null;
       }
     } catch (cause) {
       setError(localizeOntologyMutationError(localize, cause));
-      return;
+      return null;
     }
-    setSaving(true);
-    try {
-      // Persist the exact canonical form the save gate stores, so the draft and the
-      // persisted content cannot drift (the edit path gets this for free).
-      const canonicalSource = formatOntologyYaml(nextSource);
-      // Persist before touching the draft: a schema-invalid entry is rejected by
-      // the save gate, so surface the same issues inline and keep the form open.
-      if (onPersistChange) {
-        const persisted = await onPersistChange(canonicalSource);
-        if (!persisted) {
-          const gate = evaluateOntologyGate(canonicalSource);
-          setError(
-            gate.blocked
-              ? gate.issues?.filter((issue) => issue.severity === 'error')
-                  .map((issue) => formatLocatedIssue(localize, issue, { includeTarget: true })).join('\n') ||
-                localize('com_ui_ontology_save_error')
-              : localize('com_ui_ontology_save_error'),
-          );
-          return;
-        }
-      }
-      onDeferAutoSave?.();
-      creatingTargetRef.current = null;
-      onChange(canonicalSource, nextTarget);
-      setNewChild(null);
-    } catch (cause) {
-      setError(localizeOntologyMutationError(localize, cause));
-    } finally {
-      setSaving(false);
-    }
+    const canonicalSource = formatOntologyYaml(nextSource);
+    creatingTargetRef.current = null;
+    onChange(canonicalSource, nextTarget);
+    setNewChild(null);
+    return canonicalSource;
   };
+
+  const childDirty = creating && Boolean(name || displayName || description || definition || guidance ||
+    aliases.length || values || required || (newChild === 'property' && datatype !== 'string'));
+  useLayoutEffect(() => {
+    let edit: PendingInspectorEdit | null = null;
+    if (childDirty) edit = { apply: canCreateChild ? createNewChild : null };
+    else if (newRelationshipOpen && relationshipDraft) {
+      edit = { apply: isValidOntologyIdentifier(relationshipDraft.name) && relationshipDraft.from && relationshipDraft.to
+        ? () => saveNewRelationship(relationshipDraft) : null };
+    } else if (fieldBlocked) edit = { apply: null };
+    onPendingEdit?.(edit);
+  });
+  useLayoutEffect(() => () => onPendingEdit?.(null), [onPendingEdit]);
 
   const applyMetricReferences = (field: OntologyMetricReferenceField, values: string[]) => {
     if (!metric) {
@@ -1225,6 +1531,12 @@ export default function OntologyInspector({
                 : TITLE_KEYS[selection.kind],
           )}
         </h3>
+        {!newRelationshipOpen && !newChild && (
+          <TitleConfirmationRing
+            progress={confirmationProgress}
+            onJump={showConfirmations && confirmationIndex ? jumpToPendingConfirmation : undefined}
+          />
+        )}
         <button
           type="button"
           onClick={onClose}
@@ -1236,6 +1548,7 @@ export default function OntologyInspector({
       </div>
 
       <div
+        ref={confirmationJumpContainerRef}
         className={`min-h-0 flex-1 space-y-4 overflow-y-auto p-3${readOnly ? ' opacity-60' : ''}`}
         aria-readonly={readOnly || undefined}
       >
@@ -1246,7 +1559,7 @@ export default function OntologyInspector({
               value={name}
               onChange={(value) => {
                 setError('');
-                setName(value);
+                editField('name', value);
               }}
               mono
               identifier
@@ -1257,7 +1570,7 @@ export default function OntologyInspector({
               <Field
                 label={localize('com_ui_ontology_display_name')}
                 value={displayName}
-                onChange={setDisplayName}
+                onChange={(value) => editField('displayName', value)}
                 disabled={!canEdit}
                 required
               />
@@ -1268,7 +1581,7 @@ export default function OntologyInspector({
                 hint={localize('com_ui_ontology_aliases_hint')}
                 placeholder={localize('com_ui_ontology_aliases_placeholder')}
                 value={aliases}
-                onChange={setAliases}
+                onChange={(value) => editField('aliases', value)}
                 disabled={!canEdit}
               />
             )}
@@ -1278,7 +1591,7 @@ export default function OntologyInspector({
                   <span>{localize('com_ui_ontology_datatype')}</span>
                   <select
                     value={datatype}
-                    onChange={(event) => setDatatype(event.target.value)}
+                    onChange={(event) => editField('datatype', event.target.value)}
                     disabled={!canEdit}
                     className="h-10 w-full rounded-lg border border-border-light bg-presentation px-3 font-mono text-sm text-text-primary outline-none focus:border-primary focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-60"
                     aria-label={localize('com_ui_ontology_datatype')}
@@ -1306,7 +1619,7 @@ export default function OntologyInspector({
                   <Field
                     label={localize('com_ui_ontology_enum_values')}
                     value={values}
-                    onChange={setValues}
+                    onChange={(value) => editField('values', value)}
                     multiline
                     disabled={!canEdit}
                   />
@@ -1318,7 +1631,7 @@ export default function OntologyInspector({
                 label={localize('com_ui_description')}
                 hint={localize('com_ui_ontology_description_hint')}
                 value={description}
-                onChange={setDescription}
+                onChange={(value) => editField('description', value)}
                 model={model}
                 exclude={
                   name.trim()
@@ -1335,7 +1648,7 @@ export default function OntologyInspector({
                 label={localize('com_ui_description')}
                 hint={localize('com_ui_ontology_description_hint')}
                 value={description}
-                onChange={setDescription}
+                onChange={(value) => editField('description', value)}
                 multiline
                 disabled={!canEdit}
               />
@@ -1344,7 +1657,7 @@ export default function OntologyInspector({
               <MentionTextarea
                 label={localize('com_ui_ontology_definition')}
                 value={definition}
-                onChange={setDefinition}
+                onChange={(value) => editField('definition', value)}
                 model={model}
                 exclude={name.trim() ? { kind: 'function', name: name.trim() } : undefined}
                 disabled={!canEdit}
@@ -1354,7 +1667,7 @@ export default function OntologyInspector({
               <Field
                 label={localize('com_ui_ontology_definition')}
                 value={definition}
-                onChange={setDefinition}
+                onChange={(value) => editField('definition', value)}
                 multiline
                 disabled={!canEdit}
               />
@@ -1363,7 +1676,7 @@ export default function OntologyInspector({
               <MentionTextarea
                 label={localize('com_ui_ontology_guidance')}
                 value={guidance}
-                onChange={setGuidance}
+                onChange={(value) => editField('guidance', value)}
                 model={model}
                 exclude={name.trim() ? { kind: 'metric', name: name.trim() } : undefined}
                 disabled={!canEdit}
@@ -1374,7 +1687,7 @@ export default function OntologyInspector({
                 <input
                   type="checkbox"
                   checked={required}
-                  onChange={(event) => setRequired(event.target.checked)}
+                  onChange={(event) => editField('required', event.target.checked)}
                   disabled={!canEdit}
                   className="size-4 accent-primary"
                 />
@@ -1389,6 +1702,7 @@ export default function OntologyInspector({
             initialSource={classItem.name}
             classes={model.classes.filter((item) => !item.external)}
             error={newRelationshipError}
+            onDraftChange={setRelationshipDraft}
             onSubmit={saveNewRelationship}
             onCancel={closeNewRelationship}
           />
@@ -1441,7 +1755,7 @@ export default function OntologyInspector({
           </div>
         )}
         {!creating && relationshipBindingTab && relationship && ontologyId && (
-          historicalBindingContent === undefined && onBindingContentChange && onBindingSave && onBindingCancel ? (
+          historicalBindingContent === undefined && onBindingContentChange && onBindingCancel ? (
             <RelationshipBindingEditor
               key={`${ontologyId}:${relationship.id}`}
               ontologyId={ontologyId}
@@ -1451,10 +1765,9 @@ export default function OntologyInspector({
               relationship={relationship}
               disabled={bindingReadOnly || !canEdit}
               saving={bindingSaving}
-              canSave={bindingCanSave}
               dirty={bindingDirty}
               onChange={onBindingContentChange}
-              onSave={onBindingSave}
+
               onCancel={onBindingCancel}
             />
           ) : (
@@ -1476,7 +1789,7 @@ export default function OntologyInspector({
               <button
                 key={tab}
                 type="button"
-                onClick={() => selectClassTab(tab)}
+                onClick={() => setClassTab(tab)}
                 aria-pressed={classTab === tab}
                 className={`inline-flex min-h-9 shrink-0 items-center rounded-md px-2.5 text-xs font-medium transition-colors ${
                   classTab === tab
@@ -1496,7 +1809,7 @@ export default function OntologyInspector({
             tabs={METRIC_TABS}
             labels={METRIC_TAB_KEYS}
             active={metricTab}
-            onSelect={selectMetricTab}
+            onSelect={setMetricTab}
           />
         )}
 
@@ -1505,7 +1818,7 @@ export default function OntologyInspector({
             tabs={STANDARD_TABS}
             labels={STANDARD_TAB_KEYS}
             active={standardTab}
-            onSelect={selectStandardTab}
+            onSelect={setStandardTab}
           />
         )}
 
@@ -1563,7 +1876,7 @@ export default function OntologyInspector({
               value={name}
               onChange={(value) => {
                 setError('');
-                setName(value);
+                editField('name', value);
               }}
               mono
               disabled={!canEdit}
@@ -1575,7 +1888,7 @@ export default function OntologyInspector({
               <Field
                 label={localize('com_ui_ontology_version')}
                 value={version}
-                onChange={setVersion}
+                onChange={(value) => editField('version', value)}
                 disabled={!canEdit}
               />
             )}
@@ -1583,7 +1896,7 @@ export default function OntologyInspector({
               <Field
                 label={localize('com_ui_ontology_display_name')}
                 value={displayName}
-                onChange={setDisplayName}
+                onChange={(value) => editField('displayName', value)}
                 disabled={!canEdit}
                 required={Boolean(functionItem || metric || standard)}
               />
@@ -1594,7 +1907,7 @@ export default function OntologyInspector({
                 hint={localize('com_ui_ontology_aliases_hint')}
                 placeholder={localize('com_ui_ontology_aliases_placeholder')}
                 value={aliases}
-                onChange={setAliases}
+                onChange={(value) => editField('aliases', value)}
                 disabled={!canEdit}
               />
             )}
@@ -1604,7 +1917,7 @@ export default function OntologyInspector({
                   <span>{localize('com_ui_ontology_datatype')}</span>
                   <select
                     value={datatype}
-                    onChange={(event) => setDatatype(event.target.value)}
+                    onChange={(event) => editField('datatype', event.target.value)}
                     disabled={!canEdit}
                     className="h-10 w-full rounded-lg border border-border-light bg-presentation px-3 font-mono text-sm text-text-primary outline-none focus:border-primary focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-60"
                     aria-label={localize('com_ui_ontology_datatype')}
@@ -1637,7 +1950,7 @@ export default function OntologyInspector({
                   <Field
                     label={localize('com_ui_ontology_enum_values')}
                     value={values}
-                    onChange={setValues}
+                    onChange={(value) => editField('values', value)}
                     multiline
                     disabled={!canEdit}
                   />
@@ -1646,8 +1959,8 @@ export default function OntologyInspector({
             )}
             {relationship && (
               <div className="grid grid-cols-2 gap-3">
-                <EntitySelect entities={relationshipEntities} endpoint="from" value={from} onValueChange={setFrom} disabled={!canEdit} />
-                <EntitySelect entities={relationshipEntities} endpoint="to" value={to} onValueChange={setTo} disabled={!canEdit} />
+                <EntitySelect entities={relationshipEntities} endpoint="from" value={from} onValueChange={(value) => editField('from', value)} disabled={!canEdit} />
+                <EntitySelect entities={relationshipEntities} endpoint="to" value={to} onValueChange={(value) => editField('to', value)} disabled={!canEdit} />
               </div>
             )}
             {functionItem || metric ? (
@@ -1655,7 +1968,7 @@ export default function OntologyInspector({
                 label={localize('com_ui_description')}
                 hint={localize('com_ui_ontology_description_hint')}
                 value={description}
-                onChange={setDescription}
+                onChange={(value) => editField('description', value)}
                 model={model}
                 exclude={
                   functionItem
@@ -1665,34 +1978,50 @@ export default function OntologyInspector({
                       : undefined
                 }
                 disabled={!canEdit}
+                confirmationSlot={renderConfirmationSlot('description')}
+                highlightField={
+                  activeConfirmationJumpField === 'description' ? 'description' : undefined
+                }
               />
             ) : (
               <Field
                 label={localize('com_ui_description')}
                 hint={localize('com_ui_ontology_description_hint')}
                 value={description}
-                onChange={setDescription}
+                onChange={(value) => editField('description', value)}
                 multiline
                 disabled={!canEdit}
+                confirmationSlot={renderConfirmationSlot('description')}
+                highlightField={
+                  activeConfirmationJumpField === 'description' ? 'description' : undefined
+                }
               />
             )}
             {functionItem && (
               <MentionTextarea
                 label={localize('com_ui_ontology_definition')}
                 value={definition}
-                onChange={setDefinition}
+                onChange={(value) => editField('definition', value)}
                 model={model}
                 exclude={{ kind: 'function', name: functionItem.name }}
                 disabled={!canEdit}
+                confirmationSlot={renderConfirmationSlot('definition')}
+                highlightField={
+                  activeConfirmationJumpField === 'definition' ? 'definition' : undefined
+                }
               />
             )}
             {standard && (
               <Field
                 label={localize('com_ui_ontology_definition')}
                 value={definition}
-                onChange={setDefinition}
+                onChange={(value) => editField('definition', value)}
                 multiline
                 disabled={!canEdit}
+                confirmationSlot={renderConfirmationSlot('definition')}
+                highlightField={
+                  activeConfirmationJumpField === 'definition' ? 'definition' : undefined
+                }
               />
             )}
             {metric && (
@@ -1700,10 +2029,14 @@ export default function OntologyInspector({
                 <MentionTextarea
                   label={localize('com_ui_ontology_guidance')}
                   value={guidance}
-                  onChange={setGuidance}
+                  onChange={(value) => editField('guidance', value)}
                   model={model}
                   exclude={{ kind: 'metric', name: metric.name }}
                   disabled={!canEdit}
+                  confirmationSlot={renderConfirmationSlot('guidance')}
+                  highlightField={
+                    activeConfirmationJumpField === 'guidance' ? 'guidance' : undefined
+                  }
                 />
                 <MetricReferenceEditor
                   metric={metric}
@@ -1726,7 +2059,7 @@ export default function OntologyInspector({
                 <input
                   type="checkbox"
                   checked={instantiable}
-                  onChange={(event) => setInstantiable(event.target.checked)}
+                  onChange={(event) => editField('instantiable', event.target.checked)}
                   disabled={!canEdit}
                   className="size-4 accent-primary"
                 />
@@ -1738,7 +2071,7 @@ export default function OntologyInspector({
                 <input
                   type="checkbox"
                     checked={required}
-                    onChange={(event) => setRequired(event.target.checked)}
+                    onChange={(event) => editField('required', event.target.checked)}
                     disabled={!canEdit}
                     className="size-4 accent-primary"
                 />
@@ -1750,7 +2083,7 @@ export default function OntologyInspector({
                 <span>{localize('com_ui_ontology_cardinality')}</span>
                 <select
                   value={cardinality}
-                  onChange={(event) => setCardinality(event.target.value)}
+                  onChange={(event) => editField('cardinality', event.target.value)}
                   disabled={!canEdit}
                   className="h-10 w-full rounded-lg border border-border-light bg-presentation px-3 text-sm text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
                 >
@@ -1767,12 +2100,27 @@ export default function OntologyInspector({
         )}
 
         {!creating && metric && metricTab !== 'metric' && (
-          <div className="space-y-3">
+          <div
+            className="space-y-3"
+            data-confirmation-highlight={
+              activeConfirmationJumpField === 'dimensions' ? 'dimensions' : undefined
+            }
+            style={
+              activeConfirmationJumpField === 'dimensions'
+                ? {
+                    outline: `2px solid ${CONFIRMATION_PENDING_COLOR}`,
+                    outlineOffset: '2px',
+                    borderRadius: '0.5rem',
+                  }
+                : undefined
+            }
+          >
             <MetricReferenceEditor
               metric={metric}
               model={model}
               disabled={!canEdit}
               fields={[metricTab]}
+              fieldSlots={{ dimensions: renderConfirmationSlot('dimensions') }}
               onChange={applyMetricReferences}
               onSelectClass={(className) => onSelectTarget({ kind: 'class', name: className })}
               onSelectMetric={(metricName) => onSelectTarget({ kind: 'metric', name: metricName })}
@@ -1823,6 +2171,10 @@ export default function OntologyInspector({
                 diagnostics?.severityForProperty(item.owner, item.name) ?? null;
               const propertyIssues =
                 diagnostics?.issuesForProperty(item.owner, item.name) ?? [];
+              const propertyConfirmation =
+                showConfirmations && confirmationIndex
+                  ? confirmationIndex.stateForItem('class', item.owner, item.name)
+                  : null;
               const borderColor = severityDotColor(propertySeverity);
               return (
               <div
@@ -1834,7 +2186,7 @@ export default function OntologyInspector({
                   <button
                     type="button"
                     onClick={() =>
-                      openClassChild({ kind: 'property', owner: item.owner, name: item.name })
+                      onSelectTarget({ kind: 'property', owner: item.owner, name: item.name })
                     }
                     className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left"
                   >
@@ -1842,6 +2194,7 @@ export default function OntologyInspector({
                       {item.name}
                     </span>
                     <span className="shrink-0 text-xs text-text-tertiary">{item.datatype}</span>
+                    <ConfirmationMark state={propertyConfirmation} />
                     <SeverityDot severity={propertySeverity} />
                   </button>
                   {canEdit && (
@@ -1867,7 +2220,7 @@ export default function OntologyInspector({
               className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-border-medium text-sm text-text-secondary hover:bg-surface-hover disabled:opacity-40"
             >
               <Plus className="size-4" />
-              {localize('com_ui_ontology_add_property')}
+              {localize('com_ui_ontology_class_add_property')}
             </button>
           </div>
         )}
@@ -1889,7 +2242,7 @@ export default function OntologyInspector({
                 <button
                   type="button"
                   onClick={() =>
-                    openClassChild({ kind: 'function', owner: item.owner, name: item.name })
+                    onSelectTarget({ kind: 'function', owner: item.owner, name: item.name })
                   }
                   className="flex min-h-11 w-full flex-col justify-center px-3 text-left"
                 >
@@ -1914,7 +2267,7 @@ export default function OntologyInspector({
               className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-border-medium text-sm text-text-secondary hover:bg-surface-hover disabled:opacity-40"
             >
               <Plus className="size-4" />
-              {localize('com_ui_ontology_add_function')}
+              {localize('com_ui_ontology_class_add_function')}
             </button>
           </div>
         )}
@@ -1938,7 +2291,7 @@ export default function OntologyInspector({
               >
                 <button
                   type="button"
-                  onClick={() => openClassChild({ kind: 'metric', name: item.name })}
+                  onClick={() => onSelectTarget({ kind: 'metric', name: item.name })}
                   className="flex min-h-11 w-full items-center gap-3 px-3 text-left"
                 >
                   <span className="min-w-0 flex-1">
@@ -1990,7 +2343,7 @@ export default function OntologyInspector({
               >
                 <button
                   type="button"
-                  onClick={() => openClassChild({ kind: 'relationship', id: item.id })}
+                  onClick={() => onSelectTarget({ kind: 'relationship', id: item.id })}
                   className="flex min-h-11 w-full flex-col justify-center px-3 text-left"
                 >
                   <span className="flex w-full items-center gap-2 truncate text-sm text-text-primary">
@@ -2023,7 +2376,7 @@ export default function OntologyInspector({
           </div>
         )}
 
-        {classItem && classTab === 'binding' && historicalBindingContent === undefined && onBindingContentChange && onBindingSave && onBindingCancel && (
+        {classItem && classTab === 'binding' && historicalBindingContent === undefined && onBindingContentChange && onBindingCancel && (
           <ClassBindingEditor
             content={bindingContent}
             metadata={model.metadata}
@@ -2032,10 +2385,10 @@ export default function OntologyInspector({
             relationships={model.relationships}
             readOnly={bindingReadOnly || !canEdit}
             saving={bindingSaving}
-            canSave={bindingCanSave}
+            dirty={bindingDirty}
             onChange={onBindingContentChange}
             onReplace={(nextBinding) => onChange(source, { kind: 'class', name: classItem.name }, nextBinding)}
-            onSave={onBindingSave}
+
             onCancel={onBindingCancel}
           />
         )}
@@ -2058,48 +2411,16 @@ export default function OntologyInspector({
         )}
       </div>
 
-      {!panelFormOpen && (canRemove || canEdit) && !relationshipBindingTab && (
+      {!panelFormOpen && canRemove && !relationshipBindingTab && (
         <div className="flex items-center gap-2 border-t border-border-light p-3">
-          {canRemove && (
-            <button
-              type="button"
-              onClick={() => openDeleteSelection()}
-              className="flex size-11 items-center justify-center rounded-lg border border-border-light text-text-destructive hover:bg-surface-hover"
-              aria-label={localize('com_ui_delete')}
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-            </button>
-          )}
-          {canEdit && editingForm && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  void applyChange();
-                }}
-                disabled={readOnly || !dirty || saving}
-                aria-busy={saving}
-                title={saving || dirty ? undefined : localize('com_ui_ontology_no_unsaved_changes')}
-                className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {saving ? (
-                  <Spinner className="size-4 text-primary-foreground" />
-                ) : (
-                  <Save className="size-4" aria-hidden="true" />
-                )}
-                {localize(saving ? 'com_ui_ontology_saving' : 'com_ui_save')}
-              </button>
-              {lastSavedAt != null && !dirty && !saving && (
-                <span
-                  className="flex shrink-0 items-center gap-1 text-xs text-morandi-sage-600"
-                  data-testid="inspector-last-saved"
-                >
-                  <Check className="size-3.5" aria-hidden="true" />
-                  {localize('com_ui_ontology_saved_state')}
-                </span>
-              )}
-            </>
-          )}
+          <button
+            type="button"
+            onClick={openDeleteSelection}
+            className="flex size-11 items-center justify-center rounded-lg border border-border-light text-text-destructive hover:bg-surface-hover"
+            aria-label={localize('com_ui_delete')}
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
+          </button>
         </div>
       )}
 
@@ -2119,19 +2440,12 @@ export default function OntologyInspector({
           </button>
           <button
             type="button"
-            onClick={() => {
-              void createNewChild();
-            }}
-            disabled={!canCreateChild || saving}
-            aria-busy={saving}
+            onClick={createNewChild}
+            disabled={!canCreateChild}
             className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {saving ? (
-              <Spinner className="size-4 text-primary-foreground" />
-            ) : (
-              <Save className="size-4" aria-hidden="true" />
-            )}
-            {localize(saving ? 'com_ui_ontology_saving' : 'com_ui_save')}
+            <Plus className="size-4" aria-hidden="true" />
+            {localize('com_ui_ontology_canvas_add')}
           </button>
         </div>
       )}
@@ -2150,8 +2464,8 @@ export default function OntologyInspector({
             form={NEW_RELATIONSHIP_FORM_ID}
             className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90"
           >
-            <Save className="size-4" aria-hidden="true" />
-            {localize('com_ui_save')}
+            <Plus className="size-4" aria-hidden="true" />
+            {localize('com_ui_ontology_canvas_add')}
           </button>
         </div>
       )}

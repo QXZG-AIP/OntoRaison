@@ -47,7 +47,7 @@ describe('ClassBindingEditor table picker', () => {
         relationships={[]}
         onChange={vi.fn()}
         onReplace={vi.fn()}
-        onSave={vi.fn()}
+
         onCancel={vi.fn()}
       />,
     );

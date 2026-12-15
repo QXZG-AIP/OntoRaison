@@ -12,7 +12,7 @@ platforms: [linux, macos, windows]
 > **本包内引用约定**：本文件属于 `aol` 技能包，与其他子技能平级。文中「`aol` §x」指包根 `../../SKILL.md` 的对应章节；文中其他子技能名（如 `aol-creator`）指同级 `../<名字>/SKILL.md`。一律用文件读取工具按路径读取，不要按技能名加载。
 
 > **依赖技能（进入对应环节必须实际查阅，不凭记忆复制规范）**：
-> - **本体语义与语法**：查阅 `agent-ontology-language`（`classes`、`relationships`、`aliases`、顶层 `metrics` 的 `facts / dimensions / derivedFrom / judgedBy / guidance`、顶层 `standards`、类级 `functions`）。
+> - **本体语义与语法**：查阅 `agent-ontology-language`（`classes`、`relationships`、`aliases`、`labels`、顶层 `metrics` 的 `facts / dimensions / derivedFrom / judgedBy / guidance`、顶层 `standards`、类级 `functions`）。
 > - **单次虚拟 ABox 取数与前置校验**：查阅 `aol-virtual-abox`（P0–P4 平台取数、V1–V6 前置校验、R1 按类查实例、R2 沿关系展开、R3 单指标 SQL 聚合）。
 > - **数据源探查与只读 SQL 执行**：查阅 `aol-db`（`connections / tables / views / schema / query / test / config show`）。
 > - **分析口径铁律与能力边界**：见本技能 `references/metric-guardrails.md`（Track A/B/C 轨道划分 + G1–G5 口径铁律）。
@@ -28,8 +28,8 @@ platforms: [linux, macos, windows]
 
 | 用途 | 本仓怎么做 |
 | --- | --- |
-| 启动平台 | 按 `aol` §0.2 的统一命令启动（有 `$DATA` 加 `--data-dir`，交给当前环境的受管后台任务执行），首次启动最多等 45 秒。不要自行动手安装。实际端口按 `aol` §0.2 读端口文件，缺省 API `3088` / Web `3091` |
-| 取 TBox + 绑定 | **平台 REST P0–P4**（唯一获取路径，见 `aol-virtual-abox` 的 `references/platform-retrieval.md`）；本地草稿仅在用户明确指定时使用 |
+| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，有 `$DATA` 时加 `--data-dir`，交给当前环境的受管后台任务执行），首次启动最多等 45 秒，首次使用先 `./install.sh`。沿用入口选定的 API 与编辑器地址；所有 `aol-db` 命令传 `--api-base-url "$BASE"` |
+| 取 TBox + 绑定 | **平台 REST P0–P4**（唯一获取路径，见 `aol-virtual-abox` 的 `references/platform-retrieval.md`）；取最新保存版本 |
 | 项目数据目录 | `$DATA`（读指针第三行 `project-data:` 得到）；没有 `$DATA` 时用仓库 `data/` |
 | 校验本体 / 绑定 | `node "$ROOT/tools/aol-validator/dist/bin.js" <file>`；不要用 `npx aol-validate`（npm 上没有这个包） |
 | 列已登记数据源 | `aol-db connections`（一行一个逻辑连接 `name`，不是主机名或 JDBC URL） |
@@ -114,9 +114,9 @@ platforms: [linux, macos, windows]
 ### Stage 1 · 本体语义对齐与分析规划（Semantic Grounding & Plan）
 
 1. **加载本体与绑定**：
-   - 按 `aol-virtual-abox` 的 `references/platform-retrieval.md`（P0–P4）从平台拉取本体与绑定正文（含 `imports` 的 `Prefix:Term` 解析，被引用本体同样从平台获取）；工作区上传导入的本体只存在于平台，**不得**以本地目录搜索 `.aol.yaml` 代替平台查询。仅当用户明确指定使用本地草稿时才读本地文件，并在报告中注明来源。多本体或多绑定并存时遵守 **V3**，列候选请用户指定，不代选。
+   - 按 `aol-virtual-abox` 的 `references/platform-retrieval.md`（P0–P4）从同一份最新保存版本读取本体和绑定正文（含 `imports` 的 `Prefix:Term` 解析，被引用本体同样从平台获取）；工作区上传导入的本体只存在于平台，**不得**以本地目录搜索 `.aol.yaml` 代替平台查询。本次分析沿用开始时取得的版本并在报告中注明版本号。多本体或多绑定并存时遵守 **V3**，列候选请用户指定，不代选。
 2. **术语与别名归一（查阅 `agent-ontology-language`）**：
-   - 将用户问题中的业务俗称（如「生产线」「好品数」「采购单」）通过 `displayName` 与 `aliases` 映射到规范术语名（如 `Line`、`throughput`、`PurchaseOrder`）。**别名仅用于理解意图，绝不进入 SQL。**
+   - 将用户问题中的业务俗称（如「生产线」「好品数」「采购单」）通过 `displayName` 与 `aliases` 映射到规范术语名（如 `Line`、`throughput`、`PurchaseOrder`）。**别名仅用于理解意图，绝不进入 SQL。** 用户点名业务域（如「支付域有哪些指标」）时，用 `labels` 精确过滤圈定术语范围；标签同样不进 SQL。
 3. **判定分析模式与能力轨道（详见 `references/metric-guardrails.md` §1–§2）**：
    - 检查问题命中了**显式顶层 `metrics`**（如 `production-line`），还是属于**无顶层 `metrics` 的即席类聚合**（如 `erp`）。
    - 将每个分析子问题归入三条轨道之一：
@@ -189,7 +189,7 @@ platforms: [linux, macos, windows]
 
 ## 5. 常见坑速查
 
-1. **把属性名或别名写进 SQL**：`orgName`（属性名）和「生产线」（`aliases`）不能进 SQL——必须先归一到规范术语，再经 `mappings` 反查为物理列名 `org_name`、`line_id`。
+1. **把属性名、别名或标签写进 SQL**：`orgName`（属性名）、「生产线」（`aliases`）和「支付」（`labels`）都不能进 SQL——必须先归一到规范术语，再经 `mappings` 反查为物理列名 `org_name`、`line_id`。
 2. **上卷时对平均值再求平均**：工位级 `avgCycleSeconds` 必须回到 `cycles` 事实表按工位重新求平均，不能对设备级平均节拍做 `AVG`。
 3. **混淆 PayPoint 边与结构包含边**：`production-line` 算产量时，`guidance` 指定走 `hasStationPaypoint` / `hasAssetPaypoint`，不要误走 `containsStations` / `containsAssets`。
 4. **不核对适用性就强行给 `judgedBy` 打分**：`attainmentGrade` 需要班次目标产量才能算达成率；按自然月算出的绝对好品数不在适用对象内，必须置 `grade = null` 并解释原因。

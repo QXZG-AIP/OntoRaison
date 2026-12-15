@@ -1,3 +1,4 @@
+import { usePendingForm } from '../pendingForms';
 import { useMemo, useState } from 'react';
 import { OGDialog, OGDialogTemplate } from '@librechat/client';
 import { useLocalize } from '~/hooks';
@@ -47,6 +48,8 @@ export default function ClassBindingReplacementDialog({
   const [choices, setChoices] = useState(() => new Map<string, string>());
   const [chosenKeys, setChosenKeys] = useState<string[] | null>(null);
   const [error, setError] = useState('');
+  usePendingForm(true);
+
   const primaryKeys = chosenKeys ?? plan.primaryKeys;
   const related = relationshipsUsingBindingSource(model, binding.className, binding.source, relationships);
 

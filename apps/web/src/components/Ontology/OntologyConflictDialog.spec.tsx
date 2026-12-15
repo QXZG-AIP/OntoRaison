@@ -11,6 +11,7 @@ vi.mock('@monaco-editor/react', () => ({
 
 const props = {
   open: true,
+  retrySave: false,
   remote: {
     content: 'ontology: remote\n',
     bindingContent: 'binding: remote\n',

@@ -81,6 +81,7 @@ export default function RelationshipInlineForm({
   initialSource,
   classes,
   error,
+  onDraftChange,
   onSubmit,
   onCancel,
 }: {
@@ -88,6 +89,7 @@ export default function RelationshipInlineForm({
   initialSource: string;
   classes: ClassOption[];
   error: string;
+  onDraftChange: (draft: RelationshipDraft | null) => void;
   onSubmit: (draft: RelationshipDraft) => void;
   onCancel: () => void;
 }) {
@@ -104,7 +106,10 @@ export default function RelationshipInlineForm({
 
   const update = <K extends keyof RelationshipDraft>(key: K, value: RelationshipDraft[K]) => {
     setLocalError('');
-    setDraft((current) => ({ ...current, [key]: value }));
+    const next = { ...draft, [key]: value };
+    setDraft(next);
+    onDraftChange(next.name || next.displayName || next.description || next.to || next.cardinality ||
+      next.from !== initialSource ? next : null);
   };
 
   const submit = () => {

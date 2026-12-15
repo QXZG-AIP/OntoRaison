@@ -26,6 +26,7 @@
     "cmdk": "^1.1.1",
     "d3-force": "^3.0.0",
     "lucide-react": "^0.484.0",
+    "semver": "^7.8.6",
     "tailwind-merge": "^2.6.0",
     "yaml": "^2.9.1"
   },
@@ -37,6 +38,7 @@
     "@types/d3-force": "^3.0.10",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
+    "@types/semver": "^7.8.0",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.21",
     "jsdom": "^29.1.1",

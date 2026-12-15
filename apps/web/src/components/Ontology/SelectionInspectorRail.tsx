@@ -1,10 +1,14 @@
+import type { PendingInspectorEdit } from './inspectorChanges';
 import type { ReactNode } from 'react';
+import { useMemo } from 'react';
 import { useLocalize } from '~/hooks';
-import OntologyInspector from './Inspector';
+import OntologyInspector, { selectionConfirmationProgress } from './Inspector';
 import type { GraphSelection } from './Inspector';
 import type { OntologyModel } from './model';
 import type { OntologyEntityTarget } from './Graph';
 import type { DiagnosticsIndex } from './diagnostics';
+import { buildConfirmationIndex } from './confirmations';
+import type { TOntologyConfirmation, TOntologyConfirmationSummary } from '@ontology/shared';
 import { PanelResizer, defaultInspectorWidth, useResizableWidth } from './PanelResizer';
 
 const INSPECTOR_MIN_WIDTH = 256;
@@ -15,10 +19,7 @@ type SelectionInspectorRailProps = {
   model: OntologyModel;
   source: string;
   onChange: (source: string, nextTarget?: OntologyEntityTarget | null, binding?: string) => void;
-  /** Persist an inspector edit; resolves false when the save did not go through. */
-  onPersistChange?: (source: string) => Promise<boolean>;
-  /** Signals a just-created entity; the caller skips its next autosave debounce. */
-  onDeferAutoSave?: () => void;
+  onPendingEdit?: (edit: PendingInspectorEdit | null) => void;
   onSelectTarget: (target: OntologyEntityTarget) => void;
   onClose: () => void;
   /** Optional strip above the inspector (status, actions, etc.) */
@@ -29,14 +30,18 @@ type SelectionInspectorRailProps = {
   historicalBindingContent?: string | null;
   bindingReadOnly?: boolean;
   bindingSaving?: boolean;
-  bindingCanSave?: boolean;
   bindingDirty?: boolean;
   relationshipCreationDisabled?: boolean;
   readOnly?: boolean;
   onBindingContentChange?: (content: string) => void;
-  onBindingSave?: () => void;
   onBindingCancel?: () => void;
   diagnostics?: DiagnosticsIndex | null;
+  /** 口径确认记录；用于标题进度与字段旁核验控件。 */
+  confirmations?: TOntologyConfirmation[] | null;
+  confirmationSummary?: TOntologyConfirmationSummary | null;
+  showConfirmations?: boolean;
+  /** 手动切换核验状态：待核验→确认，已核验→撤销。 */
+  onToggleConfirmation?: (unitIds: string[], nextConfirmed: boolean) => void;
 };
 
 /** Right-hand selection panel shared by Master / Product / Workspace. */
@@ -45,8 +50,7 @@ export default function SelectionInspectorRail({
   model,
   source,
   onChange,
-  onPersistChange,
-  onDeferAutoSave,
+  onPendingEdit,
   onSelectTarget,
   onClose,
   header,
@@ -55,14 +59,16 @@ export default function SelectionInspectorRail({
   historicalBindingContent,
   bindingReadOnly = false,
   bindingSaving = false,
-  bindingCanSave = false,
   bindingDirty = false,
   relationshipCreationDisabled = false,
   readOnly = false,
   onBindingContentChange,
-  onBindingSave,
   onBindingCancel,
   diagnostics = null,
+  confirmations = null,
+  confirmationSummary = null,
+  showConfirmations = true,
+  onToggleConfirmation,
 }: SelectionInspectorRailProps) {
   const localize = useLocalize();
   const { width, resizing, startResize, handleKeyDown } = useResizableWidth({
@@ -72,6 +78,17 @@ export default function SelectionInspectorRail({
     handleEdge: 'left',
     storageKey: 'ontology_inspector_width',
   });
+  const confirmationIndex = useMemo(
+    () => buildConfirmationIndex(confirmations, confirmationSummary),
+    [confirmations, confirmationSummary],
+  );
+  const confirmationProgress = useMemo(
+    () =>
+      selection && showConfirmations
+        ? selectionConfirmationProgress(selection, confirmationIndex, model)
+        : null,
+    [selection, showConfirmations, confirmationIndex, model],
+  );
 
   if (!selection || model.error) {
     return null;
@@ -102,8 +119,7 @@ export default function SelectionInspectorRail({
             model={model}
             source={source}
             onChange={onChange}
-            onPersistChange={onPersistChange}
-            onDeferAutoSave={onDeferAutoSave}
+            onPendingEdit={onPendingEdit}
             onSelectTarget={onSelectTarget}
             onClose={onClose}
             ontologyId={ontologyId}
@@ -111,14 +127,16 @@ export default function SelectionInspectorRail({
             historicalBindingContent={historicalBindingContent}
             bindingReadOnly={bindingReadOnly}
             bindingSaving={bindingSaving}
-            bindingCanSave={bindingCanSave}
             bindingDirty={bindingDirty}
             relationshipCreationDisabled={relationshipCreationDisabled}
             readOnly={readOnly}
             onBindingContentChange={onBindingContentChange}
-            onBindingSave={onBindingSave}
             onBindingCancel={onBindingCancel}
             diagnostics={diagnostics}
+            confirmationProgress={confirmationProgress}
+            confirmationIndex={confirmationIndex}
+            showConfirmations={showConfirmations}
+            onToggleConfirmation={onToggleConfirmation}
           />
         </div>
       </aside>

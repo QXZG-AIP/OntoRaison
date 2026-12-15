@@ -1,8 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Search } from 'lucide-react';
 import { usePortalContainer } from '@librechat/client';
 import type { OntologyModel } from '../model';
+import { CONFIRMATION_PENDING_COLOR, type TConfirmationSlot } from '../confirmations';
 import { HintTip } from '../HintTip';
 import { useLocalize } from '~/hooks';
 import { getTextareaCaretViewportPoint } from './caret';
@@ -57,6 +58,8 @@ export function MentionTextarea({
   disabled = false,
   placeholder,
   className = '',
+  confirmationSlot,
+  highlightField,
 }: {
   label: string;
   value: string;
@@ -69,10 +72,15 @@ export function MentionTextarea({
   disabled?: boolean;
   placeholder?: string;
   className?: string;
+  /** 贴在标签旁的核验控件（口径确认状态 + 手动切换）。 */
+  confirmationSlot?: ReactNode;
+  /** 进度圈点击定位时高亮的字段（供滚动定位与视觉提示）。 */
+  highlightField?: TConfirmationSlot;
 }) {
   const localize = useLocalize();
   const portalContainer = usePortalContainer();
   const listboxId = useId();
+  const fieldId = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -188,13 +196,27 @@ export function MentionTextarea({
   const kindLabel = (kind: MentionKind) => localize(KIND_KEY[kind]);
 
   return (
-    <label className={`block space-y-1.5 text-xs font-medium text-text-secondary ${large ? 'flex min-h-0 flex-1 flex-col' : ''}`}>
-      <span className="flex items-center gap-1">
-        {label}
+    <div
+      className={`block space-y-1.5 text-xs font-medium text-text-secondary ${large ? 'flex min-h-0 flex-1 flex-col' : ''}`}
+      data-confirmation-highlight={highlightField}
+      style={
+        highlightField
+          ? {
+              outline: `2px solid ${CONFIRMATION_PENDING_COLOR}`,
+              outlineOffset: '2px',
+              borderRadius: '0.5rem',
+            }
+          : undefined
+      }
+    >
+      <div className="flex items-center gap-1">
+        <label htmlFor={fieldId}>{label}</label>
         {hint && <HintTip text={hint} />}
-      </span>
+        {confirmationSlot}
+      </div>
       <textarea
         ref={textareaRef}
+        id={fieldId}
         value={value}
         rows={rows}
         placeholder={placeholder ?? label}
@@ -319,6 +341,6 @@ export function MentionTextarea({
           </div>,
           portalContainer ?? document.body,
         )}
-    </label>
+    </div>
   );
 }

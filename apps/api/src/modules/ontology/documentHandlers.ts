@@ -11,7 +11,8 @@ import {
   saveOntologyWithBinding,
   updateOntologyDocument,
 } from './documentService.js';
-import { getOntologyVersion, listOntologyVersions } from './versionService.js';
+import { getHeadOntologyVersion, getOntologyVersion, listOntologyVersions } from './versionService.js';
+import { getStore } from '../../storage/index.js';
 import { respondDuplicateKey } from '../../storage/errors.js';
 import type { AuthedRequest } from '../../auth.js';
 
@@ -21,8 +22,8 @@ export type OntologyDocumentHandlers = {
   getRevision: RequestHandler;
   create: RequestHandler;
   update: RequestHandler;
-  publish: RequestHandler;
-  saveDraft: RequestHandler;
+  saveVersion: RequestHandler;
+  latestVersion: RequestHandler;
   apply: RequestHandler;
   remove: RequestHandler;
   listVersions: RequestHandler;
@@ -99,45 +100,9 @@ export function createOntologyDocumentHandlers(): OntologyDocumentHandlers {
     }
   };
 
-  const update: RequestHandler = async (req, res) => {
+  const writeVersion = (update: boolean): RequestHandler => async (req, res) => {
     try {
-      const body = (req.body ?? {}) as {
-        content?: string;
-        expectedRevision?: number;
-        products?: Array<{
-          id: string;
-          name: string;
-          code: string;
-          entityNames: string[];
-          thumbnail?: string;
-          createdAt: string;
-          updatedAt: string;
-        }>;
-        recordVersion?: boolean;
-      };
-      if (typeof body.content !== 'string' || typeof body.expectedRevision !== 'number') {
-        throw new OntologyDocumentError(
-          'content and expectedRevision are required.',
-          400,
-          'INVALID_INPUT',
-        );
-      }
-      const ontology = await updateOntologyDocument(String(req.params.id), {
-        content: body.content,
-        expectedRevision: body.expectedRevision,
-        products: body.products,
-        actorId: actorId(req),
-        recordVersion: body.recordVersion === true,
-      });
-      res.status(200).json({ ontology });
-    } catch (error) {
-      sendError(res, error);
-    }
-  };
-
-  const saveWithBinding = (publish: boolean): RequestHandler => async (req, res) => {
-    try {
-      const { content, expectedRevision, products, binding = null, source } = req.body ?? {};
+      const { content, expectedRevision, products, binding, source, changeDescription } = req.body ?? {};
       if (typeof content !== 'string' || !Number.isInteger(expectedRevision) || expectedRevision < 1) {
         throw new OntologyDocumentError('content and expectedRevision are required.', 400, 'INVALID_INPUT');
       }
@@ -145,7 +110,7 @@ export function createOntologyDocumentHandlers(): OntologyDocumentHandlers {
       if (source !== undefined && !ONTOLOGY_VERSION_SOURCES.includes(source)) {
         throw new OntologyDocumentError('Invalid version source.', 400, 'INVALID_INPUT');
       }
-      if (binding !== null && (
+      if (binding != null && (
         typeof binding.content !== 'string' || !binding.content.trim() ||
         (binding.id === undefined
           ? binding.expectedRevision !== undefined
@@ -154,12 +119,18 @@ export function createOntologyDocumentHandlers(): OntologyDocumentHandlers {
       )) {
         throw new OntologyDocumentError('Invalid binding draft.', 400, 'INVALID_INPUT');
       }
-      const result = await saveOntologyWithBinding(String(req.params.id), {
-        content, expectedRevision, products, binding,
+      const input = {
+        content, expectedRevision, products, binding, changeDescription,
         ...(source === undefined ? {} : { source: source as OntologyVersionSource }),
         actorId: actorId(req),
-      }, publish);
-      res.status(publish ? 201 : 200).json(result);
+      };
+      const id = String(req.params.id);
+      if (update) {
+        const ontology = await updateOntologyDocument(id, input);
+        res.status(200).json({ ontology });
+      } else {
+        res.status(201).json(await saveOntologyWithBinding(id, input));
+      }
     } catch (error) {
       sendError(res, error);
     }
@@ -240,9 +211,22 @@ export function createOntologyDocumentHandlers(): OntologyDocumentHandlers {
     getOne,
     getRevision,
     create,
-    update,
-    publish: saveWithBinding(true),
-    saveDraft: saveWithBinding(false),
+    update: writeVersion(true),
+    saveVersion: writeVersion(false),
+    latestVersion: async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      try {
+        const id = String(req.params.id);
+        if (await getStore().ontologies.revisionOf(id) === null) {
+          throw new OntologyDocumentError('Ontology not found.', 404, 'NOT_FOUND');
+        }
+        const version = await getHeadOntologyVersion(id);
+        if (!version) throw new OntologyDocumentError('No saved version yet.', 404, 'NOT_FOUND');
+        res.json({ version });
+      } catch (error) {
+        sendError(res, error);
+      }
+    },
     apply,
     remove,
     listVersions,

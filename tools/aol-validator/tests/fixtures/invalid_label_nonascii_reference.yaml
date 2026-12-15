@@ -1,0 +1,24 @@
+# 反例：拿中文标签值当引用名。「支付」不合 refString 的 termName 正则 → SCHEMA 错误，
+# 且 schema 短路语义检查，不会走到 R53 / R58。标签可含中文，引用名不可。
+ontology: qxzg.label-bad-ref-nonascii
+version: 1.0.0
+
+classes:
+  PaymentOrder:
+    properties:
+      orderNo: { type: string, required: true }
+
+  PaymentMethod:
+    labels: [支付]
+    properties:
+      methodCode: { type: string, required: true }
+
+metrics:
+  paymentSuccessRate:
+    displayName: 支付成功率
+    description: 支付成功笔数占发起笔数的比率
+    guidance: |
+      # 支付成功率计算指南
+      成功笔数 / 发起笔数。
+    facts: [支付]
+    judgedBy: [支付]

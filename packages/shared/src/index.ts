@@ -4,3 +4,5 @@ export * from './sqlReadonly.js';
 export * from './types/ontology.js';
 export * from './types/datasource.js';
 export * from './types/binding.js';
+export * from './constants/confirmation.js';
+export * from './types/confirmation.js';

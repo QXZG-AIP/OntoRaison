@@ -9,7 +9,12 @@
 1. **先说它是什么。** 用一句“这是一个……，它能帮你……”开头。让第一次听说 RAISON 的人也能明白，自己定下的业务规则，下次让智能体查数据时还能用得上。
 2. **“比如我们之前做过的……”** 点出当时要回答的业务问题。挑一条会改变答案的规则，用一两句话说明：哪项判断得由用户来定，对应到什么数据，有了它就能直接回答什么。
 3. **“还有……”** 换一件一起做过的事。讲一个看得见的变化，比如下次复盘时能少核对哪一步，或临时多问一个什么问题。能确认几件就讲几件。如果上下文不足，可以问“最近哪次查数，你特意跟同事交代过怎么算？”如果现有做法已经够用，就告诉用户理由。
-4. **用「你还可以尝试问：」收尾。** 接着列两三个用户可能真的会问的新问题，每个单独一行。沿用前面例子里的业务对象和已确认的规则，让用户一眼看懂问题在问什么，也知道可以拿什么核对答案。
+4. **根据安装情况引出提问示例。** 查看当前智能体的可用技能或安装记录，自行判断是否装有 RAISON 的入口技能 `aol`。能读到仓库里的技能文件不代表已经安装。无需询问用户，也不要自行安装。
+
+   - **已安装且当前可用**，可以邀请用户试问，比如「咱们可以用 RAISON 接着做上次的渠道复盘。你可以试着问……」
+   - **确认未安装**，展示装好后的用法，比如「装好 RAISON 后，下次做渠道复盘时就可以这样问……」
+
+   沿用前面讲过的任务、数据和规则，列两三个用户可能真的会问的问题，每个单独一行，让用户看得出能拿什么核对答案。不要要求用户现在就提供数据。
 
 ## English
 
@@ -20,4 +25,9 @@ Answer in the user's language, as you would in a conversation with a colleague.
 1. **Say what it is.** Open with a sentence like “It's a … that helps you ….” Use everyday words to explain how the agent can reuse a rule the user defines the next time it looks at their data.
 2. **“Remember when we …?”** Name the question behind the first task. In a sentence or two, pick a rule that changes the answer, identify the decision the user owns, and show what they could ask once that rule is connected to their data.
 3. **“Another example is …”** Use a different task you worked on together. Show one concrete benefit, such as a check the user could skip next time or a follow-up they could answer during a meeting. Use as many examples as the history supports. If you lack context, ask “When did you last have to explain to a colleague how to count something?” If their current approach already serves them well, explain why.
-4. **Finish with “You could try asking:”** Give two or three new questions, one per line, phrased as the user might ask them. Reuse the business terms and confirmed rules from the examples so they can picture what they would ask and how they could check the answer.
+4. **Tailor the closing examples to the installation status.** Check the current agent’s available skills or installation records for `aol`, RAISON’s entry skill. Access to the repository alone doesn’t establish that it’s installed. Don’t ask the user to check. Don’t install RAISON as part of this explanation.
+
+   - **Installed and available here.** Invite the user to try a question. For example, “We can pick up our last channel review with RAISON. You could try asking…”
+   - **Confirmed absent.** Show what the user could do after installation. For example, “Once you’ve installed RAISON, here’s what you could ask at your next channel review…”
+
+   Draw on the tasks, data, and rules from the earlier examples. List two or three questions in the user’s own words, one per line. Make it clear how they could check the answers. Don’t ask the user to provide data now.
