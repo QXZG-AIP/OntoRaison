@@ -17,6 +17,7 @@ import { resolveSelectedOntologyId, searchParamsWithOntology } from './selection
 import { useQueryClient } from '@tanstack/react-query';
 import logoUrl from '~/assets/logo.svg';
 import {
+  ScanSearch,
   AlignLeft,
   BookOpen,
   CirclePlus,
@@ -244,10 +245,11 @@ type ConflictState = {
   intent: ConflictIntent;
 };
 
-export type OntologyPageTab = 'ontology' | 'datasources';
+export type OntologyPageTab = 'ontology' | 'datasources' | 'audit';
 
 type OntologyWorkspaceProps = {
   pageTab?: OntologyPageTab;
+  inactive?: boolean;
   onPageTabChange?: (tab: OntologyPageTab) => void;
   datasourcesPanel?: ReactNode;
 };
@@ -423,6 +425,7 @@ function rememberSelectedOntologyId(id: string | null): void {
  */
 export default function OntologyWorkspace({
   pageTab = 'ontology',
+  inactive = false,
   onPageTabChange,
   datasourcesPanel,
 }: OntologyWorkspaceProps) {
@@ -3804,6 +3807,7 @@ export default function OntologyWorkspace({
     // Keyboard editing matches the canvas tools: available on the master graph and
     // on the product layers.
     if (
+      inactive ||
       !showOntologyWorkspace ||
       (mode !== 'graph' && mode !== 'products') ||
       !editable ||
@@ -4047,6 +4051,7 @@ export default function OntologyWorkspace({
     needsMigration,
     pendingImportSource,
     reuseMode,
+    inactive,
     showOntologyWorkspace,
     showToast,
     standardDialog,
@@ -4296,6 +4301,19 @@ export default function OntologyWorkspace({
         sidebarCollapsed ? 'flex-col items-center px-1.5 py-2' : 'flex-col gap-1.5 p-2',
       )}
     >
+      <button
+        type="button"
+        title={localize('com_ui_ontology_tab_audit')}
+        aria-label={localize('com_ui_ontology_tab_audit')}
+        onClick={() => onPageTabChange?.('audit')}
+        className={cn(
+          'flex items-center justify-center gap-2 rounded-lg text-sm text-text-primary hover:bg-surface-hover',
+          sidebarCollapsed ? SIDE_ICON_BUTTON : 'px-2 py-2',
+        )}
+      >
+        <ScanSearch className="size-4" aria-hidden />
+        {!sidebarCollapsed && localize('com_ui_ontology_tab_audit')}
+      </button>
       {import.meta.env.ONTORAISON_VERSION && (
         <PlatformUpdateNotice currentVersion={import.meta.env.ONTORAISON_VERSION} collapsed={sidebarCollapsed} />
       )}

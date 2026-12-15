@@ -1,6 +1,6 @@
 import mongoose, { type Schema } from 'mongoose';
 import { isUniqueViolation } from '../errors.js';
-import type { Sequence, Storage } from '../ports.js';
+import type { AuditRecord, Sequence, Storage } from '../ports.js';
 import ontologySchema from './schemas/ontology.js';
 import ontologyVersionSchema from './schemas/version.js';
 import ontologyBindingSchema from './schemas/binding.js';
@@ -107,8 +107,23 @@ export async function createMongoStore(config: MongoConfig): Promise<Storage> {
     createIndexesQuietly('ontology_confirmations', confirmations),
   ]);
 
+  const audits = mongoose.connection.collection<AuditRecord & { _id: string }>('ontology_numeric_audits');
+  await audits.createIndex({ owner: 1, createdAt: -1 });
   return {
     driver: 'mongo',
+    audits: {
+      async put(record) {
+        const _id = record.owner + ':' + record.id;
+        await audits.updateOne({ _id }, { $setOnInsert: { _id, ...record } }, { upsert: true });
+      },
+      async list(owner) {
+        return audits.find({ owner }, { projection: { _id: 0, owner: 0, payload: 0 } })
+          .sort({ createdAt: -1 }).limit(100).toArray();
+      },
+      async get(owner, id) {
+        return audits.findOne({ _id: owner + ':' + id, owner }, { projection: { _id: 0 } });
+      },
+    },
     ontologies: createOntologyRepo(ontologies),
     versions: createVersionRepo(versions),
     sequence: createSequence(mongoose.connection),

@@ -6,3 +6,4 @@ export * from './types/datasource.js';
 export * from './types/binding.js';
 export * from './constants/confirmation.js';
 export * from './types/confirmation.js';
+export type * from './audit.js';

@@ -239,7 +239,17 @@ export type ConfirmationRepo = {
   orphanMissing(ontologyId: string, keepUnitIds: string[], orphanedAt: Date): Promise<number>;
 };
 
+export type { AuditSummary } from '@ontology/shared';
+import type { AuditSummary } from '@ontology/shared';
+export type AuditRecord = AuditSummary & { owner: string; payload: string };
+export interface AuditRepo {
+  put(record: AuditRecord): Promise<void>;
+  list(owner: string): Promise<AuditSummary[]>;
+  get(owner: string, id: string): Promise<AuditRecord | null>;
+}
+
 export type Storage = {
+  audits: AuditRepo;
   readonly driver: StorageDriver;
   ontologies: OntologyRepo;
   versions: VersionRepo;

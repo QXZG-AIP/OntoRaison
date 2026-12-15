@@ -1,0 +1,365 @@
+{
+  "schemaVersion": "1.0.0",
+  "kind": "numeric-audit-bundle",
+  "generatedAt": "2026-12-15T14:45:55+08:00",
+  "generator": {
+    "name": "numeric-audit skill",
+    "script": "scripts/audit.py build",
+    "spec": "example.spec.json",
+    "deterministic": true
+  },
+  "requirement": {
+    "title": "数值审计",
+    "userStory": "业务人员能够对智能体回复中的任一数字进行审计，以便确认数值的可信度。",
+    "acceptanceCriteria": [
+      {
+        "id": "AC1",
+        "text": "回复中每一项数字可 hover 提示、点击发起审计；纯前端实现，不影响智能体",
+        "jsonSupport": "audits[].target.{value,description,sourceMessageId,answerExcerpt,occurrences}"
+      },
+      {
+        "id": "AC2",
+        "text": "审计面板侧边展开；点击时生成、不随回复默认生成；生成后保存，可重新审计",
+        "jsonSupport": "lifecycle + audits[].auditId"
+      },
+      {
+        "id": "AC3",
+        "text": "待审计数值与回复一致，下方小字为数值描述",
+        "jsonSupport": "target.value.display + target.description"
+      },
+      {
+        "id": "AC4",
+        "text": "总结一句话，范围不超过最终结果节点的爷爷节点",
+        "jsonSupport": "audits[].summary + summaryScope.maxDepth"
+      },
+      {
+        "id": "AC5",
+        "text": "置信度：每步有本体依据 2 分、无依据 1 分；总分 / 满分 × 100%",
+        "jsonSupport": "graph.nodes[].score + confidence"
+      },
+      {
+        "id": "AC6",
+        "text": "计算步骤画布：每步展示标题与值，左侧最终结果、向右为上游",
+        "jsonSupport": "graph.nodes[].{title,value,depth} + graph.edges"
+      },
+      {
+        "id": "AC7",
+        "text": "步骤详情：标题/值/描述/本体依据（默认折叠）/计算过程（可跳转）/实际取数（库.表、SQL、参数）",
+        "jsonSupport": "nodes[].{title,value,description,ontologyBasis,calculation,dataFetch}"
+      }
+    ]
+  },
+  "provenance": {
+    "conversationFile": "",
+    "conversationId": "",
+    "exportAt": "",
+    "title": "一车间 · 设备开机率",
+    "messages": {
+      "答复": {
+        "messageId": "m-answer-1",
+        "createdAt": "2026-12-15T00:00:00Z"
+      }
+    },
+    "method": "手动摘录上一条助手回复原文，仅使用本轮会话中用户给定的样例数据",
+    "limitations": [
+      "本审计仅使用本轮对话中用户给定的联调样例数据（20 台设备、15 台运行）与口述口径，未查询任何数据库或本体实例。",
+      "运行台数、总台数无法从业务源独立复核，开机率结果仅是对给定数据的算术复算。",
+      "开机率口径来自用户消息，未在本体中登记指标定义。"
+    ]
+  },
+  "lifecycle": {
+    "trigger": "on_click",
+    "generatedOnReply": false,
+    "note": "审计只在点击数字时生成；回复到达时不预生成。",
+    "cacheable": true,
+    "cacheKey": "{messageId}#{auditId}@{ontologyVersion}",
+    "saved": true,
+    "regenerate": "支持“重新审计”：用同一 auditId 重跑并覆盖"
+  },
+  "uiMapping": [
+    {
+      "requirement": "1.1 数字 hover 提示 / 点击审计",
+      "jsonPath": "audits[].target",
+      "note": "target.answerExcerpt 可直接用于在回复 markdown 中定位高亮"
+    },
+    {
+      "requirement": "2.1 点击时生成、不默认生成",
+      "jsonPath": "lifecycle.generatedOnReply"
+    },
+    {
+      "requirement": "2.2 生成后保存、再次点击不重新生成",
+      "jsonPath": "lifecycle.cacheKey + audits[].generatedAt"
+    },
+    {
+      "requirement": "2.3 重新审计按钮",
+      "jsonPath": "lifecycle.regenerate"
+    },
+    {
+      "requirement": "3.1 待审计数值 + 描述",
+      "jsonPath": "audits[].target.value.display / .description"
+    },
+    {
+      "requirement": "3.2 总结（≤ 爷爷节点）",
+      "jsonPath": "audits[].summary / .summaryScope.maxDepth"
+    },
+    {
+      "requirement": "3.3 置信度",
+      "jsonPath": "audits[].confidence.{score,max,percent,level}"
+    },
+    {
+      "requirement": "3.4 画布步骤卡（标题 + 值）",
+      "jsonPath": "audits[].graph.nodes[].{title,value,depth}"
+    },
+    {
+      "requirement": "3.4 画布连线（左结果 → 右上游）",
+      "jsonPath": "audits[].graph.{rootNodeId,edges,direction}"
+    },
+    {
+      "requirement": "3.5.1–3.5.3 标题 / 值 / 描述",
+      "jsonPath": "nodes[].{title,value.display,description}"
+    },
+    {
+      "requirement": "3.5.4 本体依据（默认折叠）",
+      "jsonPath": "nodes[].ontologyBasis[]"
+    },
+    {
+      "requirement": "3.5.5 计算过程（含上游、可跳转）",
+      "jsonPath": "nodes[].calculation.{expression,template,inputs}"
+    },
+    {
+      "requirement": "3.5.6 实际取数（库.表 / SQL / 参数）",
+      "jsonPath": "nodes[].dataFetch + sqlLibrary + datasources"
+    }
+  ],
+  "datasources": [],
+  "sqlLibrary": [],
+  "ontology": null,
+  "audits": [
+    {
+      "auditId": "audit-75pct",
+      "answerSection": "正文数值：开机率",
+      "target": {
+        "value": {
+          "display": "75%",
+          "number": 75.0,
+          "unit": "%",
+          "type": "percentage"
+        },
+        "description": "车间设备开机率（运行台数 ÷ 总台数 × 100%）",
+        "answerExcerpt": "75%（15 ÷ 20 × 100%）",
+        "occurrences": [
+          "正文"
+        ],
+        "sourceMessageId": "m-answer-1"
+      },
+      "summary": "开机率 75% 由运行台数 15 台除以设备总台数 20 台再乘以 100% 得出；口径与数据均来自本轮用户给定的联调样例，未查询数据库或本体实例。",
+      "summaryScope": {
+        "maxDepth": 2,
+        "note": "总结只描述深度 ≤ 2 的节点（最终结果及其上游 2 层）"
+      },
+      "confidence": {
+        "score": 4,
+        "max": 6,
+        "percent": 66.7,
+        "level": "中",
+        "rule": "每个计算步骤：有本体依据 2 分，无依据 1 分；置信度 = 所有节点总分 / (2 × 节点数) × 100%",
+        "nodeCount": 3,
+        "fullScoreNodes": 1
+      },
+      "graph": {
+        "rootNodeId": "n-rate",
+        "direction": "left_to_right = 下游 → 上游（从结果回溯到数据源）",
+        "maxDepth": 1,
+        "nodes": [
+          {
+            "nodeId": "n-rate",
+            "title": "开机率",
+            "value": {
+              "display": "75%",
+              "number": 75.0,
+              "unit": "%",
+              "type": "percentage"
+            },
+            "description": "运行设备台数占设备总台数的百分比",
+            "kind": "metric-result",
+            "method": "按给定口径把运行台数与总台数换算为百分比，是本次问题的最终结果",
+            "score": 2,
+            "scoreReason": "有本体依据（1 条）",
+            "ontologyBasis": [
+              {
+                "kind": "metric",
+                "title": "开机率口径（用户给定）",
+                "source": "本轮用户消息（联调样例口径，非本体定义）",
+                "quote": "开机率等于运行台数除以总台数再乘以 100%",
+                "ref": "metric:kaijilv",
+                "score": 2
+              }
+            ],
+            "calculation": {
+              "expression": "15 ÷ 20 × 100%",
+              "template": "运行台数 15 台 ÷ 总台数 20 台 × 100% = 75%",
+              "inputs": [
+                {
+                  "nodeId": "n-run",
+                  "label": "运行设备台数",
+                  "value": "15 台"
+                },
+                {
+                  "nodeId": "n-total",
+                  "label": "设备总台数",
+                  "value": "20 台"
+                }
+              ]
+            },
+            "depth": 0
+          },
+          {
+            "nodeId": "n-run",
+            "title": "运行设备台数",
+            "value": {
+              "display": "15 台",
+              "number": 15,
+              "unit": "台",
+              "type": "integer"
+            },
+            "description": "车间中正在运行的设备数量（用户给定）",
+            "kind": "count",
+            "method": "作为开机率的分子，缺少运行台数就无法计算运行占比",
+            "score": 1,
+            "scoreReason": "无本体依据：口径自建 / 经验阈值 / 未确认假设",
+            "ontologyBasis": [],
+            "depth": 1
+          },
+          {
+            "nodeId": "n-total",
+            "title": "设备总台数",
+            "value": {
+              "display": "20 台",
+              "number": 20,
+              "unit": "台",
+              "type": "integer"
+            },
+            "description": "车间设备总数（用户给定）",
+            "kind": "count",
+            "method": "作为开机率的分母，缺少总台数就无法把运行数量归一化为比例",
+            "score": 1,
+            "scoreReason": "无本体依据：口径自建 / 经验阈值 / 未确认假设",
+            "ontologyBasis": [],
+            "depth": 1
+          }
+        ],
+        "edges": [
+          {
+            "from": "n-rate",
+            "to": "n-run",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-rate",
+            "to": "n-total",
+            "kind": "depends_on"
+          }
+        ]
+      },
+      "caveats": [
+        "数据为联调样例中用户给定的数值，非系统查询结果。",
+        "未查询任何业务库或本体实例，不能作为已核实的现场事实。"
+      ]
+    }
+  ],
+  "auditIndex": [
+    {
+      "auditId": "audit-75pct",
+      "value": "75%",
+      "description": "车间设备开机率（运行台数 ÷ 总台数 × 100%）",
+      "section": "正文数值：开机率",
+      "confidence": 66.7,
+      "level": "中",
+      "nodes": 3
+    }
+  ],
+  "coverage": {
+    "replies": [
+      {
+        "messageId": "m-answer-1"
+      }
+    ],
+    "audited": [
+      {
+        "number": "75%",
+        "auditId": "audit-75pct"
+      }
+    ],
+    "coveredAsNode": [
+      {
+        "number": "15",
+        "auditId": "audit-75pct",
+        "nodeIds": [
+          "n-run"
+        ]
+      },
+      {
+        "number": "20",
+        "auditId": "audit-75pct",
+        "nodeIds": [
+          "n-total"
+        ]
+      },
+      {
+        "number": "100%",
+        "auditId": "audit-75pct",
+        "nodeIds": [
+          "n-rate"
+        ]
+      }
+    ],
+    "notAudited": []
+  },
+  "consistency": {
+    "description": "对给定数据和算术结果做交叉校验",
+    "checks": [
+      {
+        "name": "运行台数不超过总台数",
+        "passed": true,
+        "detail": "15 ≤ 20"
+      },
+      {
+        "name": "开机率算术复算",
+        "passed": true,
+        "detail": "15 ÷ 20 × 100% = 75%"
+      }
+    ],
+    "passed": 2,
+    "total": 2,
+    "allPassed": true
+  },
+  "weakSpots": [
+    {
+      "id": "ws-1",
+      "severity": "高",
+      "claim": "运行台数 15 台、总台数 20 台为已核实数据",
+      "issue": "两个数均来自用户本轮消息中的联调样例，未查询任何数据库或本体实例，无法独立复核",
+      "suggestion": "需要以设备台账和运行状态数据源核实后再作为业务结论使用"
+    },
+    {
+      "id": "ws-2",
+      "severity": "中",
+      "claim": "开机率口径来自本体指标定义",
+      "issue": "口径仅由用户在消息中口述，未在本体中登记为指标定义",
+      "suggestion": "在对应本体中补充开机率指标定义及绑定后，可提升依据置信度"
+    }
+  ],
+  "stats": {
+    "audits": 1,
+    "totalNodes": 3,
+    "avgConfidence": 66.7,
+    "minConfidence": 66.7,
+    "maxConfidence": 66.7,
+    "nodesWithBasis": 1,
+    "nodesWithoutBasis": 2,
+    "sqlStatements": 0,
+    "datasources": 0,
+    "consistencyChecks": 2,
+    "weakSpots": 2
+  }
+}

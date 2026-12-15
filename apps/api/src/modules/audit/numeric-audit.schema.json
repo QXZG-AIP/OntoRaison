@@ -1,0 +1,506 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qxzg.local/schema/numeric-audit-bundle-1.0.0.json",
+  "title": "数值审计数据包（numeric-audit-bundle）",
+  "description": "把智能体回复中的数字拆成可回溯的计算步骤图：每个步骤带标题、值、描述、本体依据、计算过程与实际取数，并按“有本体依据 2 分 / 无依据 1 分”计算置信度。",
+  "type": "object",
+  "required": ["schemaVersion", "kind", "generatedAt", "requirement", "provenance", "lifecycle",
+               "uiMapping", "datasources", "sqlLibrary", "audits", "auditIndex",
+               "coverage", "consistency", "weakSpots", "stats"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "kind": { "const": "numeric-audit-bundle" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "generator": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "script": { "type": "string" },
+        "deterministic": { "type": "boolean" }
+      },
+      "required": ["name"],
+      "additionalProperties": true
+    },
+    "requirement": {
+      "type": "object",
+      "required": ["title", "userStory", "acceptanceCriteria"],
+      "properties": {
+        "title": { "type": "string" },
+        "userStory": { "type": "string" },
+        "sourceUrl": { "type": "string" },
+        "localSnapshot": { "type": "string" },
+        "acceptanceCriteria": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "text", "jsonSupport"],
+            "properties": {
+              "id": { "type": "string" },
+              "text": { "type": "string" },
+              "jsonSupport": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["conversationFile", "messages", "method", "limitations"],
+      "properties": {
+        "conversationFile": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "exportAt": { "type": "string" },
+        "title": { "type": "string" },
+        "messages": { "type": "object" },
+        "method": { "type": "string" },
+        "limitations": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": true
+    },
+    "lifecycle": {
+      "type": "object",
+      "required": ["trigger", "generatedOnReply", "cacheable", "saved", "regenerate"],
+      "properties": {
+        "trigger": { "enum": ["on_click", "on_reply"] },
+        "generatedOnReply": { "const": false },
+        "note": { "type": "string" },
+        "cacheable": { "type": "boolean" },
+        "cacheKey": { "type": "string" },
+        "saved": { "type": "boolean" },
+        "savedAt": { "type": "string" },
+        "regenerate": { "type": "string" },
+        "freshness": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "uiMapping": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["requirement", "jsonPath"],
+        "properties": {
+          "requirement": { "type": "string" },
+          "jsonPath": { "type": "string" },
+          "note": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "datasources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["datasourceId", "type", "name"],
+        "properties": {
+          "datasourceId": { "type": "string" },
+          "type": { "type": "string" },
+          "name": { "type": "string" },
+          "database": { "type": "string" },
+          "access": { "type": "string" },
+          "tableRows": { "type": "object" },
+          "maxEventTime": { "type": "string" },
+          "note": { "type": "string" }
+        },
+        "additionalProperties": true
+      }
+    },
+    "sqlLibrary": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["sqlId", "name", "dialect", "datasourceId", "sql", "sqlTextSource"],
+        "properties": {
+          "sqlId": { "type": "string" },
+          "name": { "type": "string" },
+          "dialect": { "type": "string" },
+          "datasourceId": { "type": "string" },
+          "sql": { "type": "string", "minLength": 20 },
+          "sqlTextSource": { "enum": ["original", "reconstructed"] },
+          "sqlTextSourceNote": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "ontology": {
+      "type": ["object", "null"],
+      "description": "可选：被审计答复所依据的本体结构（类/关系/指标/口径边界）。非本体场景可为 null。",
+      "required": ["name", "version", "classes", "relations", "metrics", "stats", "layers",
+                   "boundaries", "gaps", "deliveryStatus"],
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "anchorClass": { "type": "string" },
+        "binding": { "type": "object" },
+        "layers": { "type": "array", "items": { "type": "object" } },
+        "stats": {
+          "type": "object",
+          "required": ["classes", "relations", "metrics", "boundClasses", "boundRelations"],
+          "properties": {
+            "classes": { "type": "integer", "minimum": 1 },
+            "relations": { "type": "integer", "minimum": 0 },
+            "metrics": { "type": "integer", "minimum": 0 },
+            "boundClasses": { "type": "integer", "minimum": 0 },
+            "boundRelations": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": true
+        },
+        "classes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["classId", "layer", "grain", "naturalKey", "properties", "instances", "bound"],
+            "properties": {
+              "classId": { "type": "string" },
+              "label": { "type": "string" },
+              "layer": { "type": "string" },
+              "grain": { "type": "string" },
+              "naturalKey": { "type": "string" },
+              "properties": { "type": ["integer", "null"] },
+              "instances": {
+                "type": "object",
+                "required": ["display", "source", "verifiedInSession"],
+                "properties": {
+                  "display": { "type": "string" },
+                  "number": { "type": ["number", "null"] },
+                  "scope": { "type": "string" },
+                  "source": { "type": "string" },
+                  "verifiedInSession": { "const": false },
+                  "auditNote": { "type": "string" }
+                },
+                "additionalProperties": true
+              },
+              "bound": { "type": "boolean" }
+            },
+            "additionalProperties": true
+          }
+        },
+        "relations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "from", "to", "cardinality", "bound"],
+            "properties": {
+              "name": { "type": "string" },
+              "from": { "type": "string" },
+              "to": { "type": "string" },
+              "cardinality": { "type": "string" },
+              "edgeProperty": { "type": ["string", "null"] },
+              "bound": { "type": "boolean" }
+            },
+            "additionalProperties": true
+          }
+        },
+        "metrics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "entities", "dimensions", "definition"],
+            "properties": {
+              "name": { "type": "string" },
+              "label": { "type": "string" },
+              "entities": { "type": "array", "items": { "type": "string" } },
+              "dimensions": { "type": "array", "items": { "type": "string" } },
+              "definition": { "type": "string" },
+              "bound": { "type": "boolean" },
+              "materialized": { "type": "boolean" }
+            },
+            "additionalProperties": true
+          }
+        },
+        "boundaries": { "type": "array", "items": { "type": "object" } },
+        "gaps": { "type": "array", "items": { "type": "object" } },
+        "deliveryStatus": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "audits": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/audit" }
+    },
+    "auditIndex": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["auditId", "value", "confidence", "level", "nodes"],
+        "properties": {
+          "auditId": { "type": "string" },
+          "value": { "type": "string" },
+          "description": { "type": "string" },
+          "section": { "type": "string" },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 100 },
+          "level": { "enum": ["高", "中高", "中", "低"] },
+          "nodes": { "type": "integer", "minimum": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["replies", "audited", "coveredAsNode", "notAudited"],
+      "properties": {
+        "replies": { "type": "array", "items": { "type": "object" } },
+        "audited": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["number", "auditId"],
+            "properties": { "number": { "type": "string" }, "auditId": { "type": "string" } },
+            "additionalProperties": false
+          }
+        },
+        "coveredAsNode": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["number", "auditId", "nodeIds"],
+            "properties": {
+              "number": { "type": "string" },
+              "auditId": { "type": "string" },
+              "nodeIds": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+            },
+            "additionalProperties": false
+          }
+        },
+        "notAudited": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["number", "reason"],
+            "properties": { "number": { "type": "string" }, "reason": { "type": "string" } },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "consistency": {
+      "type": "object",
+      "required": ["checks", "passed", "total", "allPassed"],
+      "properties": {
+        "description": { "type": "string" },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "passed", "detail"],
+            "properties": {
+              "name": { "type": "string" },
+              "passed": { "type": "boolean" },
+              "detail": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "passed": { "type": "integer" },
+        "total": { "type": "integer" },
+        "allPassed": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "weakSpots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "severity", "claim", "issue", "suggestion"],
+        "properties": {
+          "id": { "type": "string" },
+          "severity": { "enum": ["高", "中", "低"] },
+          "claim": { "type": "string" },
+          "issue": { "type": "string" },
+          "suggestion": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "stats": {
+      "type": "object",
+      "required": ["audits", "totalNodes", "avgConfidence", "nodesWithBasis", "nodesWithoutBasis"],
+      "additionalProperties": true
+    }
+  },
+  "$defs": {
+    "value": {
+      "type": "object",
+      "required": ["display", "type"],
+      "properties": {
+        "display": { "type": "string" },
+        "number": { "type": ["number", "null"] },
+        "unit": { "type": ["string", "null"] },
+        "type": { "enum": ["integer", "decimal", "percentage", "text", "series"] },
+        "precision": { "type": "integer" }
+      },
+      "additionalProperties": false
+    },
+    "target": {
+      "type": "object",
+      "required": ["value", "description", "answerExcerpt", "occurrences", "sourceMessageId"],
+      "properties": {
+        "value": { "$ref": "#/$defs/value" },
+        "description": { "type": "string", "minLength": 1 },
+        "answerExcerpt": { "type": "string", "minLength": 1 },
+        "occurrences": { "type": "array", "items": { "type": "string" } },
+        "sourceMessageId": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "basis": {
+      "type": "object",
+      "required": ["ref", "kind", "title", "score", "source", "quote"],
+      "properties": {
+        "ref": { "type": "string" },
+        "kind": { "type": "string" },
+        "title": { "type": "string" },
+        "score": { "const": 2 },
+        "source": { "type": "string" },
+        "quote": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "node": {
+      "type": "object",
+      "required": ["nodeId", "title", "value", "description", "kind", "method", "score",
+                   "scoreReason", "ontologyBasis", "depth"],
+      "properties": {
+        "nodeId": { "type": "string", "pattern": "^n-[a-z0-9-]+$" },
+        "title": { "type": "string", "minLength": 1 },
+        "value": { "$ref": "#/$defs/value" },
+        "description": { "type": "string", "minLength": 1 },
+        "kind": {
+          "enum": ["metric-result", "aggregate", "dedup", "filter", "window", "assumption",
+                   "derived", "count", "datasource", "reference", "ontology-count",
+                   "ontology-source", "validation"]
+        },
+        "method": { "type": "string", "minLength": 10 },
+        "score": { "enum": [1, 2] },
+        "scoreReason": { "type": "string" },
+        "ontologyBasis": { "type": "array", "items": { "$ref": "#/$defs/basis" } },
+        "calculation": {
+          "type": "object",
+          "required": ["expression", "template", "inputs"],
+          "properties": {
+            "expression": { "type": "string" },
+            "template": { "type": "string" },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["nodeId", "label", "value"],
+                "properties": {
+                  "nodeId": { "type": "string" },
+                  "label": { "type": "string" },
+                  "value": { "type": "string" }
+                },
+                "additionalProperties": false
+              }
+            },
+            "note": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "dataFetch": {
+          "type": "object",
+          "required": ["datasourceId", "sqlRef", "params", "readOnly"],
+          "properties": {
+            "datasourceId": { "type": "string" },
+            "sqlRef": { "type": "string" },
+            "params": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["key", "type", "value", "meaning"],
+                "properties": {
+                  "key": { "type": "string" },
+                  "type": { "type": "string" },
+                  "value": { "type": ["string", "number"] },
+                  "meaning": { "type": "string" }
+                },
+                "additionalProperties": false
+              }
+            },
+            "readOnly": { "const": true },
+            "rowsRead": { "type": "integer" },
+            "note": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "relatedNodeIds": { "type": "array", "items": { "type": "string" } },
+        "refAuditId": { "type": "string" },
+        "series": {
+          "type": "object",
+          "required": ["dates", "values", "sum"],
+          "properties": {
+            "dates": { "type": "array", "items": { "type": "string" } },
+            "values": { "type": "array", "items": { "type": "number" } },
+            "sum": { "type": "number" }
+          },
+          "additionalProperties": false
+        },
+        "depth": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "edge": {
+      "type": "object",
+      "required": ["from", "to", "kind"],
+      "properties": {
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "kind": { "enum": ["depends_on", "related"] }
+      },
+      "additionalProperties": false
+    },
+    "audit": {
+      "type": "object",
+      "required": ["auditId", "answerSection", "target", "summary", "summaryScope",
+                   "confidence", "graph", "caveats"],
+      "properties": {
+        "auditId": { "type": "string", "pattern": "^audit-[a-z0-9-]+$" },
+        "answerSection": { "type": "string" },
+        "target": { "$ref": "#/$defs/target" },
+        "summary": { "type": "string", "minLength": 10, "maxLength": 160 },
+        "summaryScope": {
+          "type": "object",
+          "required": ["maxDepth", "note"],
+          "properties": {
+            "maxDepth": { "type": "integer", "minimum": 0, "maximum": 2 },
+            "note": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "confidence": {
+          "type": "object",
+          "required": ["score", "max", "percent", "level", "rule", "nodeCount", "fullScoreNodes"],
+          "properties": {
+            "score": { "type": "integer", "minimum": 1 },
+            "max": { "type": "integer", "minimum": 2 },
+            "percent": { "type": "number", "minimum": 0, "maximum": 100 },
+            "level": { "enum": ["高", "中高", "中", "低"] },
+            "rule": { "type": "string" },
+            "nodeCount": { "type": "integer", "minimum": 1 },
+            "fullScoreNodes": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
+        "graph": {
+          "type": "object",
+          "required": ["rootNodeId", "direction", "maxDepth", "nodes", "edges"],
+          "properties": {
+            "rootNodeId": { "type": "string" },
+            "direction": { "type": "string" },
+            "maxDepth": { "type": "integer", "minimum": 0 },
+            "nodes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/node" } },
+            "edges": { "type": "array", "items": { "$ref": "#/$defs/edge" } }
+          },
+          "additionalProperties": false
+        },
+        "caveats": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -136,6 +136,21 @@ function describeStorageContract(
       await close(store);
     });
 
+    it('keeps audit snapshots immutable and returns only the current owner’s summaries', async () => {
+      const record = {
+        owner: 'alice', id: 'id', source: 'generated' as const, title: 'Rate',
+        count: 1, createdAt: '2026-12-15T00:00:00Z', payload: '{"sensitive":true}',
+      };
+      await store.audits.put(record);
+      await store.audits.put({ ...record, payload: 'changed' });
+      expect(await store.audits.get('alice', 'id')).toEqual(record);
+      expect(await store.audits.get('bob', 'id')).toBeNull();
+      expect(await store.audits.list('bob')).toEqual([]);
+      expect(await store.audits.list('alice')).toEqual([{
+        id: 'id', source: 'generated', title: 'Rate', count: 1, createdAt: record.createdAt,
+      }]);
+    });
+
     it('casUpdate bumps revision only when expectedRevision matches', async () => {
       await store.ontologies.insert(ontology());
 

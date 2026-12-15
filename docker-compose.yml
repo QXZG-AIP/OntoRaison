@@ -21,6 +21,8 @@ services:
       STORAGE_DRIVER: "sqlite"
       STORAGE_URL: "/app/data/ontology.db"
       AUTH_MODE: "none"
+      ONTO_AUDIT_SERVICE_URL: "${ONTO_AUDIT_SERVICE_URL:-}"
+      ONTO_AUDIT_SUBSCRIPTION: "${ONTO_AUDIT_SUBSCRIPTION:-}"
     volumes:
       - ontology-data:/app/data
 

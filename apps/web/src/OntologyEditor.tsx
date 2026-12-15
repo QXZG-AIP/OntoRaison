@@ -3,14 +3,12 @@ import type { JSX } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { OntologyStyleScope, ToastProvider } from '@librechat/client';
+import AuditWorkspace from './components/Audit/Workspace';
 import DatasourcesSettings from './components/Datasources';
 import OntologyWorkspace from './components/Ontology/Workspace';
 import type { OntologyPageTab } from './components/Ontology/Workspace';
 import { useLocalize } from './hooks';
-import {
-  OntologyRuntimeProvider,
-  type OntologyRuntimeConfig,
-} from './runtime';
+import { OntologyRuntimeProvider, type OntologyRuntimeConfig } from './runtime';
 
 export type OntologyEditorProps = OntologyRuntimeConfig & {
   /**
@@ -28,27 +26,37 @@ export type OntologyEditorProps = OntologyRuntimeConfig & {
   showDatasources?: boolean;
   /** Create an isolated QueryClient when the host does not provide one. */
   provideQueryClient?: boolean;
+  /** Hosts may allow personal audits without exposing ontology administration. */
+  auditOnly?: boolean;
+  /** Resolve an existing answer to its stored audit ID, using the host's credentials. */
+  auditLaunch?: { target?: string; run: () => Promise<string> };
+  onCloseAudit?: () => void;
+  onReturnToOntology?: () => void;
 };
 
 function EditorShell({
   embedded = false,
   showDatasources = true,
-}: {
-  embedded?: boolean;
-  showDatasources?: boolean;
-}) {
+  auditOnly,
+  auditLaunch,
+  onCloseAudit,
+  onReturnToOntology,
+}: OntologyEditorProps) {
   const localize = useLocalize();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const requestedTab = searchParams.get('tab');
-  const activeTab: OntologyPageTab = useMemo(
-    () => (showDatasources && requestedTab === 'datasources' ? 'datasources' : 'ontology'),
-    [requestedTab, showDatasources],
-  );
+  const inAudit = auditOnly || requestedTab === 'audit';
+  const activeTab: OntologyPageTab =
+    showDatasources && requestedTab === 'datasources' ? 'datasources' : 'ontology';
+  const [visited, setVisited] = useState(!inAudit);
 
   const selectTab = (tab: OntologyPageTab) => {
     const next = new URLSearchParams(searchParams);
+    next.delete('auditId');
+    if (tab === 'audit') setVisited(true);
     if (tab === 'ontology') {
+      onReturnToOntology?.();
       next.delete('tab');
     } else {
       next.set('tab', tab);
@@ -62,13 +70,23 @@ function EditorShell({
       style={embedded ? { height: '100%' } : { height: '100dvh' }}
       aria-label={localize('com_ui_ontology_tab_ontology')}
     >
-      <div className="min-w-0 flex-1">
-        <OntologyWorkspace
-          pageTab={activeTab}
-          onPageTabChange={selectTab}
-          datasourcesPanel={showDatasources ? <DatasourcesSettings /> : undefined}
+      {!auditOnly && (visited || !inAudit) && (
+        <div className="min-w-0 flex-1" hidden={inAudit}>
+          <OntologyWorkspace
+            inactive={inAudit}
+            pageTab={activeTab}
+            onPageTabChange={selectTab}
+            datasourcesPanel={showDatasources ? <DatasourcesSettings /> : undefined}
+          />
+        </div>
+      )}
+      {inAudit && (
+        <AuditWorkspace
+          launch={auditLaunch}
+          onClose={onCloseAudit}
+          onBack={auditOnly ? undefined : () => selectTab('ontology')}
         />
-      </div>
+      )}
     </div>
   );
 }
@@ -84,6 +102,10 @@ export default function OntologyEditor({
   hostAuthenticated = false,
   showDatasources = true,
   provideQueryClient = false,
+  auditOnly,
+  auditLaunch,
+  onCloseAudit,
+  onReturnToOntology,
   apiBaseUrl,
   aolApiBaseUrl,
   getAccessToken,
@@ -124,7 +146,14 @@ export default function OntologyEditor({
     <OntologyStyleScope>
       <OntologyRuntimeProvider value={runtime}>
         <ToastProvider>
-          <EditorShell embedded={embedded || hostAuthenticated} showDatasources={showDatasources} />
+          <EditorShell
+            auditOnly={auditOnly}
+            auditLaunch={auditLaunch}
+            onCloseAudit={onCloseAudit}
+            onReturnToOntology={onReturnToOntology}
+            embedded={embedded || hostAuthenticated}
+            showDatasources={showDatasources}
+          />
         </ToastProvider>
       </OntologyRuntimeProvider>
     </OntologyStyleScope>

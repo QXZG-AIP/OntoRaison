@@ -185,6 +185,7 @@ AOL 把业务的概念、属性、关系、指标和评判标准写成智能体�
 参与贡献与开源规范：
 
 - [贡献指南](CONTRIBUTING.md) · [行为准则](CODE_OF_CONDUCT.md) · [安全报告](SECURITY.md)
+- [数值追溯与订阅技能](docs/numeric-audit.md) · 直接追问回答中的数字，查看计算过程和证据
 - [开源发布自检清单](docs/OPEN_SOURCE.md) · [依赖许可证审计](docs/DEPENDENCY_LICENSES.md)
 - 版本记录：[CHANGELOG.md](CHANGELOG.md)
 

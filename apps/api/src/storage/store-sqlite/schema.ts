@@ -9,6 +9,12 @@ import { DatabaseSync } from 'node:sqlite';
  * never touching `content`.
  */
 export const DDL: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS numeric_audits(
+    owner TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, createdAt TEXT NOT NULL,
+    source TEXT NOT NULL, count INTEGER NOT NULL, payload TEXT NOT NULL,
+    PRIMARY KEY(owner, id)
+  )`,
+  'CREATE INDEX IF NOT EXISTS idx_audits_recent ON numeric_audits(owner, createdAt DESC)',
   `CREATE TABLE IF NOT EXISTS ontologies(
     id TEXT PRIMARY KEY, slug TEXT NOT NULL, display_name TEXT NOT NULL, ontology_key TEXT NOT NULL,
     version TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', content TEXT NOT NULL,

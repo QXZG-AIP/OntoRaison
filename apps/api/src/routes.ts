@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { auditRouter } from './modules/audit/router.js';
 import { createOntologyDocumentHandlers } from './modules/ontology/documentHandlers.js';
 import { createDatasourceHandlers } from './modules/datasource/handlers.js';
 import { createBindingHandlers } from './modules/binding/handlers.js';
@@ -56,6 +57,8 @@ export function createApiRouter(): Router {
   router.get('/me', requireJwtAuth, requireAdmin, (req: AuthedRequest, res) => {
     meHandler(req, res);
   });
+
+  router.use('/audits', requireJwtAuth, auditRouter());
 
   const ontologyRouter = Router();
   ontologyRouter.get('/', ontology.list);

@@ -83,6 +83,9 @@ RUN npm run build:shared && npm run build:api
 # 运行阶段
 # ---------------------------------------------------------------------------
 FROM ${DEPS_IMAGE} AS runtime
+USER root
+RUN apk add --no-cache python3
+COPY --from=compile --chown=10001:10001 /app/apps/api/audit ./apps/api/audit
 
 USER 10001:10001
 WORKDIR /app
