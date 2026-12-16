@@ -37,16 +37,20 @@ export default function Observatory({ data, model, onExit, onFailure }: Props) {
   useEffect(() => {
     const host = stage.current!;
     const modal = dialog.current!;
-    const canvas = document.createElement('canvas');
     let active = true;
     const fail = () => { if (active) onFailure(); };
     const start = async () => {
-      const context = canvas.getContext('webgl2', { antialias: true, alpha: true });
-      if (!context || !modal.showModal) return fail();
+      if (!modal.showModal) return fail();
       modal.showModal();
       const { mountScene } = await import('./scene');
       if (!active) return;
-      controller.current = mountScene(host, canvas, context, data, select, fail);
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('webgl2', { antialias: true, alpha: true });
+      if (!context) return fail();
+      controller.current = mountScene(host, canvas, context, data, id => {
+        setQuery('');
+        select(id);
+      }, fail);
       setLoading(false);
     };
     void start().catch(fail);
@@ -77,7 +81,7 @@ export default function Observatory({ data, model, onExit, onFailure }: Props) {
       <div className="orbit-body">
         <div className="orbit-stage" ref={stage} />
         {loading && <span role="status">{t('com_ui_space_loading')}</span>}
-        <aside className="orbit-browser">
+        <aside className="orbit-browser" aria-busy={loading}>
           <label>
             <Search size={15} />
             <input type="search" aria-label={t('com_ui_space_search')} placeholder={t('com_ui_space_search')}
@@ -87,13 +91,13 @@ export default function Observatory({ data, model, onExit, onFailure }: Props) {
             <div className="orbit-directory">
               {!results.length && <p>{t('com_ui_space_none')}</p>}
               {results.map(n => (
-                <button type="button" key={n.id} onClick={() => focus(n.id)}>
+                <button type="button" key={n.id} disabled={loading} onClick={() => focus(n.id)}>
                   <i data-kind={n.kind} />{n.label}<small>{t(kindKeys[n.kind])}</small>
                 </button>
               ))}
             </div>
           ) : (
-            <div className="orbit-details">
+            <div className="orbit-details" key={node.id}>
               <div><i data-kind={node.kind} />{t(kindKeys[node.kind])}
                 <button type="button" aria-label={t('com_ui_close')} onClick={() => focus(null)}><X size={17} /></button>
               </div>
@@ -105,7 +109,7 @@ export default function Observatory({ data, model, onExit, onFailure }: Props) {
                 const outgoing = edge.source === selected;
                 const other = nodes.get(outgoing ? edge.target : edge.source)!;
                 return (
-                  <button type="button" key={index} onClick={() => focus(other.id)}>
+                  <button type="button" key={index} disabled={loading} onClick={() => focus(other.id)}>
                     <i data-kind={other.kind} />{other.label}
                     <small>{edge.label} {!edge.directed ? '↔' : outgoing ? '→' : '←'}</small>
                   </button>

@@ -87,10 +87,10 @@ interface EntitySidebarProps {
 type ChildKind = 'property' | 'function' | 'relationship' | 'standard';
 
 // Also reused outside the tree (the canvas add actions), so a kind keeps one mark.
-export const DOT_CLASS = 'size-2.5 shrink-0 rounded-full border border-[#527FAE] bg-[#E3EBF2]';
+export const DOT_CLASS = 'size-2.5 shrink-0 rounded-full border border-[#7fe6ff] bg-[#19abdf]';
 const DOT_RELATIONSHIP = 'size-2.5 shrink-0 rotate-45 border border-[#7E8D98] bg-[#ecece8]';
-const DOT_METRIC = 'size-2.5 shrink-0 rounded-full border border-[#A05D45] bg-[#FDE8DF]';
-export const DOT_STANDARD = 'size-2.5 shrink-0 rounded-sm border border-[#7E8D98] bg-[#ecece8]';
+const DOT_METRIC = 'h-2 w-3 shrink-0 rounded-full border border-[#ffdc97] bg-[#e9a23e]';
+export const DOT_STANDARD = 'size-2.5 shrink-0 rotate-45 rounded-sm border border-[#dac3ff] bg-[#9979df]';
 const DOT_BY_KIND: Record<ChildKind, string> = {
   property: 'size-2 shrink-0 rounded-sm border border-[#7E8D98] bg-transparent',
   function: 'size-2 shrink-0 rounded-full border border-[#7E8D98] bg-transparent',

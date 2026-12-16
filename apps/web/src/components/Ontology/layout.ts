@@ -138,7 +138,9 @@ export function placeBeside(
   const anchorRadius = Math.max(anchorSize.width, anchorSize.height) / 2;
   const nodeRadius = Math.max(nodeSize.width, nodeSize.height) / 2;
   const distance = Math.max(anchorRadius + ANCHOR_GAP, anchorRadius + nodeRadius + 36);
-  const center = freeSlotNear(anchorCenter, occupiedCenters, distance, nodeRadius * 2 * 0.9);
+  // A second ring of capsules on the same ray needs their full width plus a gap.
+  const clearance = nodeSize.width > nodeSize.height ? nodeSize.width + 12 : nodeRadius * 1.8;
+  const center = freeSlotNear(anchorCenter, occupiedCenters, distance, clearance);
   return {
     center,
     position: {

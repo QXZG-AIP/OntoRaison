@@ -1,0 +1,299 @@
+/* Include the host's portal surface, but never the Data Sources tab or host app. */
+[data-observatory], .ontology-editor-host:has([data-observatory]) {
+  color-scheme: dark;
+  color: #deedff;
+  --onto-presentation: 10 19 36;
+  --onto-surface-primary: 15 29 51;
+  --onto-surface-secondary: 20 37 63;
+  --onto-surface-active-alt: 24 57 85;
+  --onto-surface-hover: 26 50 77;
+  --onto-text-primary: 232 242 255;
+  --onto-text-secondary: 180 200 224;
+  --onto-text-tertiary: 142 166 195;
+  --onto-text-destructive: 255 143 152;
+  --onto-border-light: 34 54 80;
+  --onto-border-medium: 50 77 109;
+  --onto-border-destructive: 129 61 85;
+  --onto-primary: 88 212 255;
+  --onto-primary-foreground: 3 25 44;
+  --onto-morandi-blue-50: 12 34 60;
+  --onto-morandi-blue-100: 19 51 79;
+  --onto-morandi-blue-200: 41 86 123;
+  --onto-morandi-blue-300: 84 136 171;
+  --onto-morandi-blue-400: 118 210 251;
+  --onto-morandi-blue-500: 100 215 255;
+  --onto-morandi-blue-600: 76 176 230;
+  --onto-morandi-blue-700: 151 220 255;
+  --onto-morandi-clay-50: 51 37 31;
+  --onto-morandi-clay-100: 67 44 32;
+  --onto-morandi-clay-500: 252 183 97;
+  --onto-morandi-clay-700: 255 208 139;
+  --onto-morandi-sage-50: 12 44 51;
+  --onto-morandi-sage-100: 18 57 62;
+  --onto-morandi-sage-200: 32 94 92;
+  --onto-morandi-sage-500: 42 162 140;
+  --onto-morandi-sage-600: 94 219 190;
+  --onto-morandi-sage-700: 142 238 200;
+  --onto-morandi-amber-50: 49 37 31;
+  --onto-morandi-amber-100: 57 43 36;
+  --onto-morandi-amber-600: 238 183 112;
+  --onto-morandi-amber-700: 255 199 116;
+  --onto-morandi-amber-900: 255 219 160;
+  --onto-morandi-mauve-50: 34 29 61;
+  --onto-morandi-mauve-100: 44 36 72;
+  --onto-morandi-mauve-700: 202 178 255;
+  --onto-morandi-rose-50: 56 27 45;
+  --onto-morandi-rose-200: 115 54 76;
+  --onto-morandi-rose-500: 201 75 99;
+  --onto-morandi-rose-700: 155 45 69;
+  --onto-morandi-stone-100: 28 44 63;
+  --onto-morandi-stone-300: 81 101 133;
+  --onto-morandi-stone-700: 2 6 17;
+  --space-line: 1px solid #7eacde38;
+  --space-panel: linear-gradient(120deg, #12233cf5, #0a1528ed);
+}
+
+[data-observatory] {
+  position: relative;
+  background: #081225;
+  font-family: Inter, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  scrollbar-color: #365479 transparent;
+  scrollbar-width: thin;
+}
+[data-observatory] > aside {
+  background: linear-gradient(170deg, #102442, #0a1528 29%, #091325);
+  box-shadow: 10px 0 30px #01091c3b;
+}
+[data-observatory] :is(.text-amber-800,.text-amber-700) { color: #ffcb81; }
+[data-observatory] :is(button, input, select, textarea):focus-visible { outline: 2px solid #62d5ff; outline-offset: -2px; }
+[data-observatory] :is(button, input, select, textarea) { accent-color: #47c4fb; }
+[data-observatory] [role="tab"][aria-selected="true"] { color: #93e3ff; background: #173857; }
+[data-observatory] button.bg-morandi-blue-500 {
+  background: linear-gradient(110deg, #77e7ff, #69b4ff);
+  box-shadow: 0 0 20px #299cff35;
+  font-weight: 650;
+}
+.orbit-toolbar { background: var(--space-panel); container-type: inline-size; }
+.orbit-switch, .orbit-switch > *, .orbit-notice,
+.orbit-legend, .orbit-view :is(header,footer,button,label,.orbit-details > div) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.orbit-switch {
+  padding: 3px;
+  gap: 2px;
+  border: var(--space-line);
+  border-radius: 10px;
+  background: #061121;
+  color: #c5d7ee;
+}
+.orbit-switch > * { font-size: 13px; padding: 7px 11px; white-space: nowrap; border-radius: 7px; }
+.orbit-switch > span { color: #8de6ff; background: #123759; box-shadow: inset 0 0 0 1px #41bfff66; }
+.orbit-switch b { font-weight: 550; }
+.orbit-switch button:hover, .orbit-view button:hover { background: #244769; color: white; }
+.orbit-switch button:disabled { opacity: .45; cursor: not-allowed; }
+.orbit-notice { padding: 10px 15px; color: #ffdc9b; background: #3b2e21; font-size: 13px; }
+.orbit-notice button { margin-left: auto; }
+@container (max-width: 715px) {
+  .orbit-switch > span { display: none; }
+  .orbit-switch button { color: #82dbff; padding: 6px; }
+}
+@container (max-width: 520px) {
+  .orbit-switch b { display: none; }
+  .orbit-toolbar > div { gap: 2px; }
+  .orbit-toolbar button[aria-haspopup="dialog"] { width: 90px; padding-inline: 6px; gap: 2px; }
+  .orbit-toolbar button.bg-morandi-blue-500 { padding-inline: 10px; }
+  .orbit-toolbar [role="status"]:not(.sr-only) { font-size: 0; gap: 0; margin: 0 3px; }
+  .orbit-actions > div > button { width: 32px; justify-content: center; }
+}
+@container (max-width: 310px) {
+  .orbit-toolbar button[aria-haspopup="dialog"] { width: 38px; justify-content: center; }
+  .orbit-toolbar button[aria-haspopup="dialog"] span { display: none; }
+}
+@media (max-width: 640px) {
+  [data-observatory] > aside[data-expanded=true] {
+    position: absolute;
+    max-width: 90%;
+    box-shadow: 12px 0 32px #02061699;
+  }
+  [data-observatory] .orbit-main { min-width: 0; }
+  [data-observatory] .orbit-toolbar { gap: 3px; padding-inline: 4px; }
+  [data-observatory] .orbit-main aside { max-width: 100%; }
+}
+
+/* A fixed sky, separate from the pannable X6 layer and its pointer targets. */
+.orbit-map, .orbit-body, .orbit-empty {
+  background:
+    radial-gradient(ellipse 57% 62% at 28% 36%, #0a658939, transparent),
+    radial-gradient(ellipse 65% 55% at 82% 76%, #55359338, transparent),
+    radial-gradient(ellipse 85% 70% at 52% 52%, #0e2445, #050c1c);
+  position: relative;
+  isolation: isolate;
+}
+.orbit-map::before, .orbit-body::before, .orbit-empty::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 25% 55%, #87d8ff8c .65px, transparent 1.5px) 0 0 / 137px 119px,
+    radial-gradient(circle at 63% 29%, #b2d2ff66 .75px, transparent 1.25px) 0 0 / 83px 77px,
+    radial-gradient(circle at 48% 72%, #a9dcff44 .65px, transparent 1.05px) 0 0 / 63px 49px,
+    radial-gradient(circle at 22% 81%, #a7f0ff99 .9px, #419dff44 1.5px, transparent 4px) 0 0 / 293px 213px;
+}
+.orbit-map::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background-image: linear-gradient(#64bdff0d 1px, transparent 1px), linear-gradient(90deg, #64bdff0d 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse, black, #0005);
+}
+.orbit-crystal { filter: drop-shadow(0 0 9px #21c8ff56); }
+.orbit-map .x6-node:hover .orbit-crystal { filter: drop-shadow(0 0 13px #58ddffa8); }
+.orbit-metric { filter: drop-shadow(0 0 6px #ffac3936); }
+.orbit-standard { filter: drop-shadow(0 0 6px #a681ff45); }
+.orbit-map .x6-node text, .orbit-map .x6-edge text { font-family: inherit; }
+.orbit-legend, .orbit-zoom {
+  background: #0d1e35da;
+  border: var(--space-line);
+  box-shadow: 0 6px 18px #03071355;
+  backdrop-filter: blur(14px);
+}
+.orbit-legend {
+  position: absolute;
+  pointer-events: none;
+  bottom: 14px;
+  left: 16px;
+  border-radius: 10px;
+  padding: 9px 15px;
+  color: #c1d6ed;
+  font-size: 12px;
+}
+.orbit-legend i:not(:first-child) { margin-left: 9px; }
+.orbit-empty > div { max-width: 680px; padding: 30px; background: var(--space-panel); border: var(--space-line); border-radius: 24px; }
+.orbit-empty h2 { font-size: 23px; }
+.orbit-empty svg.size-8 { width: 54px; height: 54px; filter: drop-shadow(0 0 12px #33baff88); }
+.orbit-map { container-type: inline-size; }
+@container (max-width: 540px) { .orbit-legend { display: none; } }
+
+/* A native modal keeps the mounted editor inert, including portalled controls. */
+.orbit-view[open] {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  background: #050d1b;
+  color: #deedff;
+  font-size: 14px;
+  border: none;
+}
+.orbit-view::backdrop { background: #050d1b; }
+.orbit-view header, .orbit-view footer {
+  flex: none;
+  gap: 14px;
+  padding: 12px 22px;
+  background: var(--space-panel);
+}
+.orbit-view header { border-bottom: var(--space-line); }
+.orbit-view header strong { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orbit-view header span, .orbit-view header button {
+  border: 1px solid #418cc666;
+  color: #8de6ff;
+  border-radius: 8px;
+  padding: 5px 10px;
+  background: #0e3452;
+  font-size: 13px;
+}
+.orbit-view header button, .orbit-view footer button, .orbit-details > div button {
+  flex-shrink: 0;
+  margin-left: auto;
+  border: var(--space-line);
+  border-radius: 8px;
+  color: #e3f3ff;
+  padding: 7px 12px;
+}
+.orbit-view footer {
+  border-top: var(--space-line);
+  color: #a0b9d3;
+  font-size: 13px;
+  padding-block: 8px;
+}
+.orbit-view footer span { margin-left: auto; }
+.orbit-view :is(header,footer) > svg { color: #69d4ff; }
+.orbit-body { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+.orbit-stage { position: relative; flex: 1; overflow: hidden; min-width: 0; min-height: 0; }
+.orbit-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+.orbit-stage canvas:last-child { pointer-events: none; }
+.orbit-body > [role="status"] { position: absolute; top: 48%; left: 35%; }
+.orbit-browser {
+  display: flex;
+  flex-direction: column;
+  width: clamp(266px, 22vw, 370px);
+  padding: 16px;
+  margin: 18px 18px 18px 0;
+  border-radius: 18px;
+  border: var(--space-line);
+  background: var(--space-panel);
+  box-shadow: 0 16px 45px #0004;
+  overflow: hidden;
+}
+.orbit-browser label {
+  border-radius: 9px;
+  padding: 10px;
+  background: #061326;
+  border: var(--space-line);
+  color: #99b5d5;
+  margin-bottom: 12px;
+}
+.orbit-browser input { background: transparent; border: none; flex: 1; min-width: 0; }
+.orbit-browser :is(.orbit-details,.orbit-directory) { overflow-y: auto; overflow-wrap: anywhere; }
+.orbit-browser :is(.orbit-details,.orbit-directory) > button, .orbit-details > div {
+  width: 100%;
+  padding: 10px;
+  border-radius: 7px;
+  text-align: left;
+  gap: 10px;
+  border-bottom: 1px solid #91bdff10;
+}
+.orbit-browser :is(.orbit-details,.orbit-directory) > button:hover { background: #1a3c61; }
+.orbit-view small { font: 12px ui-monospace, monospace; color: #93afcb; }
+.orbit-browser small { margin-left: auto; text-align: right; }
+.orbit-legend i, .orbit-browser i {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: #5bddff;
+  color: #5bddff;
+  box-shadow: 0 0 9px currentColor;
+  border-radius: 50%;
+}
+.orbit-legend i[data-kind=metric], .orbit-browser i[data-kind=metric] { color: #ffb859; background: currentColor; width: 13px; border-radius: 6px; }
+.orbit-legend i[data-kind=standard], .orbit-browser i[data-kind=standard] { color: #b698ff; background: currentColor; transform: rotate(45deg); border-radius: 1px; }
+.orbit-browser i[data-kind=view] { color: #55f5cc; background: currentColor; }
+.orbit-details h2 { font-size: 22px; padding-top: 12px; font-weight: 600; }
+.orbit-details h3 { margin: 22px 0 6px; font-size: 13px; font-weight: 600; color: #80dfff; }
+.orbit-details code { color: #95badf; }
+.orbit-details p { margin-top: 10px; color: #c4d5ea; line-height: 1.7; }
+@media (max-width: 760px) {
+  .orbit-view header, .orbit-view footer { padding: 8px; gap: 6px; font-size: 12px; }
+  .orbit-view header span, .orbit-view header small, .orbit-view footer span { display: none; }
+  .orbit-body { flex-direction: column; }
+  .orbit-browser { width: auto; height: min(33%, 220px); margin: 0 8px 8px; padding: 8px; }
+  .orbit-browser label { padding: 5px; margin-bottom: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-observatory] * { animation-duration: .01ms; transition-duration: .01ms; }
+}

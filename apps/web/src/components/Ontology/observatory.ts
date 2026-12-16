@@ -64,15 +64,33 @@ interface Candidate {
 export function placeLabels(candidates: Candidate[], width: number, height: number) {
   const placed: Candidate[] = [];
   const limit = Math.min(80, Math.ceil(width * height / 8000));
-  for (const item of candidates.sort((a, b) => b.priority - a.priority)) {
-    if (placed.length >= limit && item.priority <= 0) break;
+  // Bucket projected nodes by row to avoid scanning the full graph per label.
+  const rows = new Map<number, Candidate[]>();
+  const row = (y: number) => Math.floor(y / 32);
+  const visible = candidates.filter(c => c.x >= 0 && c.x <= width && c.y >= 0 && c.y <= height);
+  for (const c of visible) {
+    for (let i = row(c.y - c.radius - 12); i <= row(c.y + c.radius + 12); i++) {
+      const bucket = rows.get(i);
+      if (bucket) bucket.push(c);
+      else rows.set(i, [c]);
+    }
+  }
+  for (const item of visible.sort((a, b) => b.priority - a.priority)) {
+    if (placed.length >= limit && item.priority < 2) break;
     const { x, y, radius: r, width: w } = item;
+    let fallback: Candidate | undefined;
     for (const [cx, cy] of [[x, y + r + 16], [x, y - r - 16], [x + r + w/2 + 6, y], [x - r - w/2 - 6, y]]) {
       if (cx < w/2 || cx > width - w/2 || cy < 13 || cy > height - 13) continue;
       if (placed.some(p => Math.abs(cx - p.x) < (w + p.width)/2 + 4 && Math.abs(cy - p.y) < 26)) continue;
+      if (rows.get(row(cy))?.some(n => Math.abs(cx - n.x) < w/2 + n.radius && Math.abs(cy - n.y) < n.radius + 12)) {
+        if (item.priority >= 2) fallback ??= { ...item, x: cx, y: cy };
+        continue;
+      }
       placed.push({ ...item, x: cx, y: cy });
+      fallback = undefined;
       break;
     }
+    if (fallback) placed.push(fallback);
   }
   return placed;
 }

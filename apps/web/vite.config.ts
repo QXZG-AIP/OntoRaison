@@ -13,6 +13,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    // Discover these before the first lazy scene import. Otherwise Vite can
+    // reload the mounted editor while switching views in development.
+    optimizeDeps: { include: ['three', 'three/addons/controls/OrbitControls.js'] },
     // Only the standalone platform can be upgraded from the public repository.
     define: { 'import.meta.env.ONTORAISON_VERSION': JSON.stringify(version) },
     resolve: {

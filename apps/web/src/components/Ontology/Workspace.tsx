@@ -70,8 +70,9 @@ import {
   useToggleCaliberConfirmationMutation,
 } from '~/data-provider';
 import { useLocalize } from '~/hooks';
-import Observatory from './Observatory';
+import Observatory from './ObservatoryView';
 import type { SceneData } from './observatory';
+import './observatory.css';
 import { api } from '~/api/client';
 import { QueryKeys } from '~/shims/data-provider';
 import { useOntologyRuntime } from '~/runtime';
@@ -658,7 +659,7 @@ export default function OntologyWorkspace({
   useEffect(() => {
     setScene(null);
     setSceneNotice('');
-  }, [selectedId, graphModel, products, historyVersion, mode, pageTab]);
+  }, [selectedId, graphModel, products, historyVersion, mode, pageTab, activeProductId, graphLayer, metricLayer, blackBox]);
   const yamlError = editable && draft.length > 0 ? model.error : null;
   /** The canvas may only render once `draft` holds the content of the selected ontology. */
   const contentReady = selectedId != null && contentOntologyId === selectedId;
@@ -4521,6 +4522,7 @@ export default function OntologyWorkspace({
         <Observatory data={scene} model={model} onExit={() => setScene(null)} onFailure={sceneUnavailable} />
       )}
       <aside
+        data-expanded={!sidebarCollapsed}
         // 宽度始终由 hook 持有：拖动时跟手、收起/展开时平滑过渡，不靠 class 跳变。
         style={{ width: sidebarWidth }}
         className={cn(
@@ -4620,7 +4622,7 @@ export default function OntologyWorkspace({
           保存按钮 ≈ 296px，留些余量取 320px。再宽由工具栏按真实剩余宽度自己增减低优先级按钮。
           之前钉死在 480px，窄预览下主区被撑到 480、右对齐的保存按钮会被顶出可视区。 */}
       <div
-        className="flex min-h-0 min-w-[320px] flex-1 flex-col overflow-hidden bg-presentation"
+        className="orbit-main flex min-h-0 min-w-[320px] flex-1 flex-col overflow-hidden bg-presentation"
         role={hasDatasources ? 'tabpanel' : undefined}
         aria-labelledby={hasDatasources ? `${pageTabId}-${pageTab}` : undefined}
       >
@@ -4650,7 +4652,7 @@ export default function OntologyWorkspace({
             ) : null}
 
             {canvasToolsEnabled && editable ? (
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="orbit-actions flex shrink-0 items-center gap-1">
                 <div className="orbit-switch">
                   <span><Network size={15} />{localize('com_ui_space_edit')}</span>
                   <button type="button" onClick={openScene}
@@ -5122,10 +5124,10 @@ export default function OntologyWorkspace({
           )}
 
           {!listQuery.isLoading && !listQuery.isError && ontologies.length === 0 && (
-            <div className="flex h-full flex-col items-center overflow-y-auto p-4 text-center text-text-secondary">
+            <div className="orbit-empty flex h-full flex-col items-center overflow-y-auto p-4 text-center text-text-secondary">
               <div className="my-auto flex w-full max-w-md flex-col items-center gap-6">
                 <div className="flex flex-col items-center gap-3">
-                  <FileQuestion className="size-8 text-text-tertiary" aria-hidden="true" />
+                  <Box className="size-8 text-primary" aria-hidden="true" />
                   <div className="flex flex-col items-center gap-2">
                     <h2 className="text-base font-semibold text-text-primary">
                       {localize('com_ui_ontology_empty_title')}
@@ -5399,7 +5401,7 @@ export default function OntologyWorkspace({
               </Suspense>
             )}
           {showOntologyWorkspace && (mode === 'graph' || mode === 'products') && editable ? (
-            <div className="absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-xl border border-border-light bg-surface-primary/95 p-1 shadow-md backdrop-blur">
+            <div className="orbit-zoom absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-xl border border-border-light bg-surface-primary/95 p-1 shadow-md backdrop-blur">
               {canvasToolsEnabled ? (
                 <CanvasFloatingButton
                   onClick={() => graphControls.current?.autoLayout()}

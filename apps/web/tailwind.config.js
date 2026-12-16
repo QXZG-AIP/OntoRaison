@@ -1,9 +1,20 @@
+// Keep the original fallback palette outside the ontology workspace, including
+// Data Sources and embedded hosts. RGB triples preserve Tailwind's /opacity.
+function scopedColors(colors, prefix = 'onto') {
+  return Object.fromEntries(Object.entries(colors).map(([name, value]) => {
+    const token = `${prefix}-${name}`;
+    if (typeof value !== 'string') return [name, scopedColors(value, token)];
+    const rgb = value.slice(1).match(/../g).map(channel => parseInt(channel, 16)).join(' ');
+    return [name, `rgb(var(--${token}, ${rgb}) / <alpha-value>)`];
+  }));
+}
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
-      colors: {
+      colors: scopedColors({
         presentation: '#f7f7f5',
         'text-primary': '#363b42',
         'text-secondary': '#5b6167',
@@ -76,7 +87,7 @@ export default {
             700: '#5b6167',
           },
         },
-      },
+      }),
     },
   },
   plugins: [],

@@ -41,3 +41,11 @@ it('reserves space for selected and hovered labels before hiding collisions or o
   expect(Math.abs(labels[0].y - labels[1].y)).toBeGreaterThanOrEqual(24);
   expect(placeLabels(candidates, 20, 20)).toEqual([]);
 });
+
+it('moves a label off a neighboring crystal and rejects labels for hidden nodes', () => {
+  const crystal = { id: 'selected', priority: 3, x: 80, y: 60, width: 100, radius: 12 };
+  const labels = placeLabels([crystal, { ...crystal, id: 'next', y: 88, priority: 0 },
+    { ...crystal, id: 'outside', x: -1 }], 160, 140);
+  expect(labels[0].y).toBeLessThan(60);
+  expect(labels.some(l => l.id === 'outside')).toBe(false);
+});

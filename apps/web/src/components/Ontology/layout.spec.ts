@@ -20,6 +20,15 @@ describe('freeSlotNear', () => {
 });
 
 describe('placeBeside', () => {
+  it('leaves room for metric capsules when every first-ring slot is occupied', () => {
+    const occupied = Array.from({ length: 8 }, (_, i) => ({
+      x: 154 * Math.cos(i * Math.PI / 4), y: 154 * Math.sin(i * Math.PI / 4),
+    }));
+    const { center } = placeBeside({ x: -44, y: -44 }, { width: 88, height: 88 },
+      { width: 148, height: 32 }, occupied);
+    expect(Math.min(...occupied.map(p => Math.hypot(center.x - p.x, center.y - p.y)))).toBeGreaterThanOrEqual(148);
+  });
+
   it('puts a wide node in a different slot from the one already taken', () => {
     const anchor = { x: 200, y: 200 };
     const size = { width: 148, height: 32 };

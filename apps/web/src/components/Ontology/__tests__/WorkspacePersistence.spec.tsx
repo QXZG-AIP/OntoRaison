@@ -19,6 +19,10 @@ import {
 } from '../workspaceViewStore';
 
 const graphSources = vi.hoisted(() => [] as string[]);
+const disposeScene = vi.hoisted(() => vi.fn());
+vi.mock('../scene', () => ({
+  mountScene: () => ({ dispose: disposeScene, reset: vi.fn(), focus: vi.fn() }),
+}));
 
 vi.mock('../Graph', () => ({
   __esModule: true,
@@ -283,10 +287,45 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe('Workspace draft persistence', () => {
+describe('Workspace 3D browsing', () => {
+  beforeEach(() => {
+    // jsdom has neither a GPU nor the top-layer dialog methods.
+    const prototype = HTMLDialogElement.prototype;
+    const original = { showModal: prototype.showModal, close: prototype.close };
+    prototype.showModal = function () { this.open = true; };
+    prototype.close = function () { this.open = false; };
+    return () => { Object.assign(prototype, original); };
+  });
+
+  it('keeps the same draft, selection and undo history behind the read-only scene', async () => {
+    mockApi({ headContent: () => content });
+    const post = vi.spyOn(api, 'post');
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as WebGL2RenderingContext);
+    renderWorkspace();
+    const graph = await screen.findByTestId('graph-source');
+    fireEvent.click(screen.getByText('mock-graph-edit'));
+    await waitFor(() => expect(graph).toHaveTextContent('# local'));
+    fireEvent.click(screen.getByText('inspect-class'));
+    fireEvent.click(screen.getByRole('button', { name: '3D view' }));
+    const viewer = await screen.findByRole('dialog', { name: '3D view' });
+    expect(within(viewer).getByRole('heading', { name: 'Thing' })).toBeInTheDocument();
+    await waitFor(() => expect(within(viewer).queryByRole('status')).toBeNull());
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'Delete' });
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Back to 2D' }));
+    expect(disposeScene).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByTestId('graph-source')).toBe(graph);
+    expect(screen.getAllByDisplayValue('Thing').length).toBeGreaterThan(0);
+    expect(graph).toHaveTextContent('# local');
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    await waitFor(() => expect(graph).not.toHaveTextContent('# local'));
+  });
+
   it('falls back from 3D without replacing the editor or losing local changes', async () => {
     mockApi({ headContent: () => content });
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const post = vi.spyOn(api, 'post');
     renderWorkspace();
     const graph = await screen.findByTestId('graph-source');
@@ -294,6 +333,7 @@ describe('Workspace draft persistence', () => {
     await waitFor(() => expect(graph).toHaveTextContent('# local'));
     fireEvent.click(screen.getByRole('button', { name: '3D view' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('WebGL');
+    expect(context).toHaveBeenCalledWith('webgl2', expect.any(Object));
     expect(screen.getByTestId('graph-source')).toBe(graph);
     expect(graph).toHaveTextContent('# local');
     expect(post).not.toHaveBeenCalled();
@@ -301,6 +341,9 @@ describe('Workspace draft persistence', () => {
     await waitFor(() => expect(graph).not.toHaveTextContent('# local'));
   });
 
+});
+
+describe('Workspace draft persistence', () => {
   it('keeps an unchanged saved version clean even when its binding contains an obsolete mapping', async () => {
     const binding = 'binding: test.binding\nboundOntology: test\nboundOntologyVersion: 1.0.0\nclassBindings: { Removed: { source: db.tables.removed } }\n';
     mockApi({ headContent: () => content, headBinding: binding, binding: { id: 'b1', revision: 1, content: binding } });

@@ -154,38 +154,43 @@ interface VisualGraph {
   relationships: Map<string, OntologyRelationship>;
 }
 
-// Morandi palette (low chroma, grey undertone). Keep in sync with tailwind.config.js.
-const CLASS_FILL = '#E3EBF2';
-const CLASS_STROKE = '#527FAE';
-const CLASS_TEXT = '#363B42';
-const CLASS_STROKE_WIDTH = 2;
-const EXTERNAL_FILL = '#f7f7f5';
-const EXTERNAL_TEXT = '#5B6167';
-const MUTED_TEXT = '#5B6167';
-const RELATIONSHIP_STROKE = '#7E8D98';
-const INHERITANCE_STROKE = '#9AA6AE';
-const SELECTED_STROKE = '#6B8C74';
-const SELECTED_FILL = '#DDE7DB';
-const REUSE_SELECTED_FILL = '#F2DFE2';
-const REUSE_SELECTED_STROKE = '#B0697A';
-const HOVER_FILL = '#F8EBDC';
-const HOVER_STROKE = '#DCA570';
-const METRIC_FILL = '#FDE8DF';
-const METRIC_STROKE = '#A05D45';
+const CLASS_FILL = {
+  type: 'radialGradient' as const,
+  attrs: { cx: '35%', cy: '20%', r: '82%' },
+  stops: [
+    { offset: '0%', color: '#227091' },
+    { offset: '50%', color: '#113755' },
+    { offset: '90%', color: '#092541' },
+    { offset: '100%', color: '#145470' },
+  ],
+};
+const CLASS_STROKE = '#5cdcff';
+const CLASS_TEXT = '#f1fbff';
+const CLASS_STROKE_WIDTH = 1.6;
+const EXTERNAL_FILL = '#172642';
+const EXTERNAL_TEXT = '#a6bdd1';
+const MUTED_TEXT = '#bcd3ed';
+const RELATIONSHIP_STROKE = '#498db7';
+const INHERITANCE_STROKE = '#879ec9';
+const SELECTED_STROKE = '#6dfbdb';
+const SELECTED_FILL = '#0b524f';
+const REUSE_SELECTED_FILL = '#53264a';
+const REUSE_SELECTED_STROKE = '#ff91b9';
+const HOVER_FILL = '#105482';
+const HOVER_STROKE = '#a2efff';
+const METRIC_FILL = '#402d1c';
+const METRIC_STROKE = '#ffc069';
+const METRIC_TEXT = '#ffda93';
 const NON_INSTANTIABLE_DASH = '5 4';
 const METRIC_NODE_WIDTH = 148;
 const METRIC_NODE_HEIGHT = 32;
-const STANDARD_FILL = '#ECECE8';
-const STANDARD_STROKE = '#7E8D98';
-const STANDARD_TEXT = '#4A4F55';
-const HIGHLIGHT_TEXT = '#363B42';
+const STANDARD_FILL = '#292050';
+const STANDARD_STROKE = '#bca0ff';
+const STANDARD_TEXT = '#dfd1ff';
+const HIGHLIGHT_TEXT = '#ffffff';
 const NODE_SIZE = 88;
-/**
- * Ring drawn around entities that an existing view already covers.
- * Muted brick / terracotta red on purpose: it contrasts with the blue class
- * outline and stays clear of the sage / rose / amber accents used elsewhere.
- */
-const VIEW_RING_STROKE = '#CE6E58';
+// Coverage must remain distinct from selection, hover and reuse.
+const VIEW_RING_STROKE = '#ff946f';
 const VIEW_RING_GAP = 6;
 const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 2.5;
@@ -383,6 +388,14 @@ function classNodeAttrs(
       strokeWidth: item.external ? 0 : CLASS_STROKE_WIDTH,
       cursor,
     },
+    facet: {
+      d: 'M 7 30 L 26 9 L 54 4 L 81 29 L 65 16 L 45 23 L 26 9 Z M 10 67 L 38 79 L 72 68 L 53 84 L 28 81 Z',
+      fill: '#a6f4ff', fillOpacity: .16, pointerEvents: 'none',
+    },
+    orbit: {
+      cx: 44, cy: 44, r: 39, fill: 'none', stroke: '#99eaff', strokeOpacity: .46,
+      strokeDasharray: '26 4 2 8 58 15 2 6', pointerEvents: 'none',
+    },
     title: {
       text: label,
       refX: '50%',
@@ -390,7 +403,7 @@ function classNodeAttrs(
       textAnchor: 'middle' as const,
       textVerticalAnchor: 'middle' as const,
       opacity: 1,
-      fontSize: 12,
+      fontSize: 14,
       fontWeight: 600,
       fill: item.external ? EXTERNAL_TEXT : CLASS_TEXT,
       textWrap: { width: NODE_SIZE - 20, height: NODE_SIZE - 20, ellipsis: true },
@@ -543,7 +556,7 @@ function confirmationBadgeAnchor(
 }
 
 /** Morandi strokes for view group boxes; cycled by box index. */
-const VIEW_BOX_STROKES = ['#527FAE', '#6B8C74', '#B0697A', '#C0964E', '#7E8D98', '#8C6BAE'];
+const VIEW_BOX_STROKES = ['#65c8ff', '#67e4bb', '#f98cb0', '#ffc069', '#aec4db', '#c1a2ff'];
 /** Collapsed boxes: inset and sizes of the internal mini map. */
 const THUMB_INSET = 18;
 const THUMB_TOP_GAP = 36;
@@ -647,7 +660,7 @@ function viewBoxSkin(
     height: panelHeight,
     rx: 10,
     ry: 10,
-    fill: '#ffffff',
+    fill: '#0a172b',
     fillOpacity: 0.5,
     stroke,
     strokeOpacity: 0.32,
@@ -684,7 +697,7 @@ function viewBoxSkin(
       height: THUMB_MARK_HEIGHT,
       rx: 3,
       ry: 3,
-      fill: CLASS_FILL,
+      fill: '#175071',
       stroke: node.shared ? VIEW_RING_STROKE : CLASS_STROKE,
       strokeWidth: node.shared ? 1.6 : 1.1,
       pointerEvents: 'none',
@@ -775,7 +788,7 @@ function addViewBoxLinks(
             label: { text, fill: shared ? VIEW_RING_STROKE : MUTED_TEXT, fontSize: 10, fontWeight: 600 },
             body: {
               ref: 'label',
-              fill: '#ffffff',
+              fill: '#0c1e35',
               stroke: 'none',
               rx: 4,
               ry: 4,
@@ -922,7 +935,7 @@ function clearCellHighlight(cell: Cell, index: VisualIndex): void {
   }
   if (cell.isNode()) {
     const data = cell.getData() as {
-      defaultFill?: string;
+      defaultFill?: string | typeof CLASS_FILL;
       kind?: string;
       diagnosticSeverity?: IssueSeverity | null;
     } | null;
@@ -933,7 +946,7 @@ function clearCellHighlight(cell: Cell, index: VisualIndex): void {
           ? STANDARD_STROKE
           : CLASS_STROKE;
     const kindText =
-      data?.kind === 'metric' ? '#7A3B2E' : data?.kind === 'standard' ? STANDARD_TEXT : CLASS_TEXT;
+      data?.kind === 'metric' ? METRIC_TEXT : data?.kind === 'standard' ? STANDARD_TEXT : CLASS_TEXT;
     cell.attr('body/stroke', kindStroke);
     cell.attr(
       'body/strokeWidth',
@@ -1985,7 +1998,7 @@ export default function OntologyGraph({
         container,
         async: false,
         autoResize: true,
-        background: { color: 'var(--surface-secondary)' },
+        background: { color: 'transparent' },
         panning: { enabled: true, eventTypes: ['leftMouseDown'] },
         mousewheel: { enabled: true, minScale: VIEWPORT_MIN_ZOOM, maxScale: VIEWPORT_MAX_ZOOM },
         interacting: (cellView) =>
@@ -2062,7 +2075,9 @@ export default function OntologyGraph({
         markup: [
           { tagName: 'rect', selector: 'diagHalo' },
           { tagName: 'rect', selector: 'halo' },
-          { tagName: 'rect', selector: 'body' },
+          { tagName: 'rect', selector: 'body', className: 'orbit-crystal' },
+          { tagName: 'path', selector: 'facet' },
+          { tagName: 'circle', selector: 'orbit' },
           { tagName: 'text', selector: 'title' },
           { tagName: 'text', selector: 'referenceStatus' },
           ...(badge?.markup ?? []),
@@ -2138,7 +2153,8 @@ export default function OntologyGraph({
           data: { defaultFill: METRIC_FILL, kind: 'metric', diagnosticSeverity: metricSeverity },
           markup: [
             { tagName: 'rect', selector: 'diagHalo' },
-            { tagName: 'rect', selector: 'body' },
+            { tagName: 'rect', selector: 'body', className: 'orbit-metric' },
+            { tagName: 'path', selector: 'trend' },
             { tagName: 'text', selector: 'title' },
             ...(badge?.markup ?? []),
           ],
@@ -2154,16 +2170,20 @@ export default function OntologyGraph({
               strokeWidth: 1.5,
               cursor: 'pointer',
             },
+            trend: {
+              d: 'M 10 17 H 14 L 17 11 L 20 21 L 23 15 H 27',
+              stroke: METRIC_STROKE, fill: 'none', strokeWidth: 1.8, pointerEvents: 'none',
+            },
             title: {
               text: metric.displayName || metric.name,
-              refX: 14,
+              refX: 33,
               refY: '50%',
               textAnchor: 'start',
               textVerticalAnchor: 'middle',
-              fontSize: 11,
+              fontSize: 13,
               fontWeight: 600,
-              fill: '#7A3B2E',
-              textWrap: { width: METRIC_NODE_WIDTH - 28, height: 20, ellipsis: true },
+              fill: METRIC_TEXT,
+              textWrap: { width: METRIC_NODE_WIDTH - 46, height: 20, ellipsis: true },
               cursor: 'pointer',
             },
             ...(badge?.attrs ?? {}),
@@ -2256,7 +2276,8 @@ export default function OntologyGraph({
           },
           markup: [
             { tagName: 'rect', selector: 'diagHalo' },
-            { tagName: 'rect', selector: 'body' },
+            { tagName: 'rect', selector: 'body', className: 'orbit-standard' },
+            { tagName: 'path', selector: 'diamond' },
             { tagName: 'text', selector: 'title' },
             ...(badge?.markup ?? []),
           ],
@@ -2272,16 +2293,20 @@ export default function OntologyGraph({
               strokeWidth: 1.5,
               cursor: 'pointer',
             },
+            diamond: {
+              d: 'M 11 16 L 18 9 L 25 16 L 18 23 Z M 14 16 L 18 12 L 22 16 L 18 20 Z',
+              fill: STANDARD_STROKE, fillRule: 'evenodd', pointerEvents: 'none',
+            },
             title: {
               text: standard.displayName || standard.name,
-              refX: 14,
+              refX: 33,
               refY: '50%',
               textAnchor: 'start',
               textVerticalAnchor: 'middle',
-              fontSize: 11,
+              fontSize: 13,
               fontWeight: 600,
               fill: STANDARD_TEXT,
-              textWrap: { width: METRIC_NODE_WIDTH - 28, height: 20, ellipsis: true },
+              textWrap: { width: METRIC_NODE_WIDTH - 46, height: 20, ellipsis: true },
               cursor: 'pointer',
             },
             ...(badge?.attrs ?? {}),
@@ -2353,15 +2378,15 @@ export default function OntologyGraph({
               label: {
                 text: relationshipLabel(relationship),
                 fill: MUTED_TEXT,
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: 500,
                 cursor: 'pointer',
               },
               body: {
                 ref: 'label',
-                fill: '#ffffff',
-                stroke: 'none',
-                strokeWidth: 0,
+                fill: '#0b1c31',
+                stroke: '#254462',
+                strokeWidth: 0.8,
                 rx: 4,
                 ry: 4,
                 refWidth: '116%',
@@ -2826,7 +2851,7 @@ export default function OntologyGraph({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-surface-secondary">
+    <div className="orbit-map flex h-full min-h-0 flex-col">
       {renderToolbar && (
         <div className="flex min-h-12 shrink-0 items-center gap-1.5 border-b border-border-light bg-surface-primary px-2">
           <button
@@ -2854,6 +2879,11 @@ export default function OntologyGraph({
           aria-label={localize('com_ui_ontology_graph')}
           onContextMenu={(event) => event.preventDefault()}
         />
+        <div className="orbit-legend" aria-hidden="true">
+          <i data-kind="class" />{localize('com_ui_ontology_class_section')}
+          {metricLayer && <><i data-kind="metric" />{localize('com_ui_ontology_metric_section')}
+            <i data-kind="standard" />{localize('com_ui_ontology_standard_section')}</>}
+        </div>
         {badgeTip && (
           <div
             role="tooltip"
