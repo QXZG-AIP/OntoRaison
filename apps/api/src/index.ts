@@ -45,6 +45,8 @@ async function main(): Promise<void> {
     }),
   );
   app.use(express.json({ limit: '4mb' }));
+  app.use(express.text({ type: 'text/csv', limit: '24mb' }));
+  app.use(express.raw({ type: 'application/octet-stream', limit: '24mb' }));
   app.use('/api', createApiRouter());
 
   app.listen(port, host, () => {

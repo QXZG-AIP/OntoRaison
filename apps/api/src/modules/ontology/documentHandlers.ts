@@ -11,7 +11,12 @@ import {
   saveOntologyWithBinding,
   updateOntologyDocument,
 } from './documentService.js';
-import { getHeadOntologyVersion, getOntologyVersion, listOntologyVersions } from './versionService.js';
+import {
+  getHeadOntologyVersion,
+  getOntologyVersion,
+  getOntologyVersionAgainst,
+  listOntologyVersions,
+} from './versionService.js';
 import { getStore } from '../../storage/index.js';
 import { respondDuplicateKey } from '../../storage/errors.js';
 import type { AuthedRequest } from '../../auth.js';
@@ -24,6 +29,7 @@ export type OntologyDocumentHandlers = {
   update: RequestHandler;
   saveVersion: RequestHandler;
   latestVersion: RequestHandler;
+  versionAgainst: RequestHandler;
   apply: RequestHandler;
   remove: RequestHandler;
   listVersions: RequestHandler;
@@ -231,5 +237,28 @@ export function createOntologyDocumentHandlers(): OntologyDocumentHandlers {
     remove,
     listVersions,
     getVersion,
+    versionAgainst: async (req, res) => {
+      const versionNumber = Number(req.params.versionNumber);
+      const againstNumber = Number(req.params.againstNumber);
+      if (!Number.isInteger(versionNumber) || versionNumber < 1 ||
+          !Number.isInteger(againstNumber) || againstNumber < 1) {
+        sendError(
+          res,
+          new OntologyDocumentError(
+            'versionNumber and againstNumber must be positive integers.',
+            400,
+            'INVALID_INPUT',
+          ),
+        );
+        return;
+      }
+      try {
+        const ontology = await getOntologyDocument(String(req.params.id));
+        const diff = await getOntologyVersionAgainst(ontology.id, versionNumber, againstNumber);
+        res.status(200).json({ diff });
+      } catch (error) {
+        sendError(res, error);
+      }
+    },
   };
 }
