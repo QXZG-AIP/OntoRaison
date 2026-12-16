@@ -48,6 +48,14 @@ describe('resolveStorageConfig', () => {
     });
   });
 
+  it('keeps a project-scoped sqlite file when MONGO_URI is also configured', () => {
+    const file = path.join(os.tmpdir(), 'project data', 'ontology.db');
+
+    expect(
+      resolveStorageConfig({ STORAGE_DRIVER: 'sqlite', STORAGE_URL: file, MONGO_URI: 'mongodb://x/y' }),
+    ).toEqual({ driver: 'sqlite', file });
+  });
+
   it('normalizes STORAGE_DRIVER case and whitespace', () => {
     const config = resolveStorageConfig({ STORAGE_DRIVER: ' Mongo ', MONGO_URI: 'mongodb://x/y' });
 
