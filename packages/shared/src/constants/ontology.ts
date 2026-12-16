@@ -116,6 +116,29 @@ export interface TOntologyVersionResponse {
   version: TOntologyVersionDetail;
 }
 
+/** One side of a saved-version diff. */
+export interface TOntologyDiffSide {
+  versionNumber: number;
+  changeDescription?: string;
+  createdAt: string;
+}
+
+/**
+ * Two saved versions side by side, normalized by the API so formatting-only
+ * differences never show up as content changes.
+ */
+export interface TOntologyVersionDiff {
+  version: TOntologyDiffSide;
+  against: TOntologyDiffSide;
+  /** An empty `binding` means that version was published without a binding. */
+  ontology: { version: string; against: string };
+  binding: { version: string; against: string };
+}
+
+export interface TOntologyVersionDiffResponse {
+  diff: TOntologyVersionDiff;
+}
+
 export interface TOntologyBinding {
   id: string;
   ontologyId: string;

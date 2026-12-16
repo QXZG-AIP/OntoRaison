@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { createOntologyDocumentHandlers } from './modules/ontology/documentHandlers.js';
+import { createReverseDraftHandler } from './modules/ontology/reverseHandlers.js';
+import { createAnalysisHandlers } from './modules/analysis/handlers.js';
 import { createDatasourceHandlers } from './modules/datasource/handlers.js';
+import { createCsvImportHandler } from './modules/datasource/ingest.js';
+import { QUERY_LOG_CAPACITY, readQueryLog } from './modules/datasource/queryLog.js';
 import { createBindingHandlers } from './modules/binding/handlers.js';
 import { createConfirmationHandlers } from './modules/confirmation/handlers.js';
 import {
@@ -16,6 +20,7 @@ import { instantiateCallbackHandler } from './modules/aol/instantiateCallback.js
 export function createApiRouter(): Router {
   const router = Router();
   const ontology = createOntologyDocumentHandlers();
+  const analyses = createAnalysisHandlers();
   const datasources = createDatasourceHandlers();
   const bindings = createBindingHandlers();
   const confirmations = createConfirmationHandlers();
@@ -59,12 +64,22 @@ export function createApiRouter(): Router {
 
   const ontologyRouter = Router();
   ontologyRouter.get('/', ontology.list);
+  ontologyRouter.post('/generate/draft', createReverseDraftHandler());
   ontologyRouter.post('/', ontology.create);
   ontologyRouter.get('/:id/revision', ontology.getRevision);
   ontologyRouter.get('/:id/versions', ontology.listVersions);
   ontologyRouter.post('/:id/versions', ontology.saveVersion);
   ontologyRouter.get('/:id/versions/latest', ontology.latestVersion);
   ontologyRouter.get('/:id/versions/:versionNumber', ontology.getVersion);
+  ontologyRouter.get('/:id/versions/:versionNumber/against/:againstNumber', ontology.versionAgainst);
+
+  const analysisRouter = Router();
+  analysisRouter.get('/', analyses.list);
+  analysisRouter.post('/', analyses.create);
+  analysisRouter.get('/:analysisId', analyses.getOne);
+  analysisRouter.post('/:analysisId/rerun', analyses.rerun);
+  analysisRouter.delete('/:analysisId', analyses.remove);
+  router.use('/ontologies/:id/analyses', analysisRouter);
   ontologyRouter.get('/:id', ontology.getOne);
   ontologyRouter.put('/:id', ontology.update);
   ontologyRouter.post('/:id/apply', ontology.apply);
@@ -88,6 +103,12 @@ export function createApiRouter(): Router {
 
   const datasourceRouter = Router();
   datasourceRouter.get('/', datasources.list);
+  datasourceRouter.post('/import', createCsvImportHandler());
+  // In-memory audit ring; newest first, optional ?datasource=<id> filter.
+  datasourceRouter.get('/_query_log', (_req, res) => {
+    const filter = typeof _req.query.datasource === 'string' ? _req.query.datasource : undefined;
+    res.status(200).json({ entries: readQueryLog(filter), capacity: QUERY_LOG_CAPACITY });
+  });
   datasourceRouter.post('/test', datasources.test);
   datasourceRouter.post('/', datasources.create);
   datasourceRouter.get('/:id/schema', datasources.schema);

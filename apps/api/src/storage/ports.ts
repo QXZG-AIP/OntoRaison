@@ -2,6 +2,7 @@ import type {
   DatasourceConnection,
   DatasourceDbType,
   DatasourceStatus,
+  IAnalysisRecord,
   OntologyProductGroup,
   OntologySource,
   OntologyStats,
@@ -239,6 +240,24 @@ export type ConfirmationRepo = {
   orphanMissing(ontologyId: string, keepUnitIds: string[], orphanedAt: Date): Promise<number>;
 };
 
+export type AnalysisInsert = Omit<IAnalysisRecord, 'createdAt' | 'updatedAt'> &
+  Partial<Pick<IAnalysisRecord, 'createdAt' | 'updatedAt'>>;
+
+export type AnalysisPatch = Partial<Omit<IAnalysisRecord, 'id' | 'ontologyId' | 'createdAt'>>;
+
+export type AnalysisRecord = IAnalysisRecord;
+
+export type AnalysisRepo = {
+  /** Live rows only, newest first. */
+  listByOntology(ontologyId: string): Promise<AnalysisRecord[]>;
+  findById(ontologyId: string, analysisId: string): Promise<AnalysisRecord | null>;
+  /** Throws UniqueViolationError when (ontologyId, title) is already live. */
+  insert(record: AnalysisInsert): Promise<AnalysisRecord>;
+  /** Unconditional patch; null when the row is gone or soft-deleted. */
+  update(ontologyId: string, analysisId: string, patch: AnalysisPatch): Promise<AnalysisRecord | null>;
+  softDelete(ontologyId: string, analysisId: string, deletedAt: Date): Promise<boolean>;
+};
+
 export type Storage = {
   readonly driver: StorageDriver;
   ontologies: OntologyRepo;
@@ -247,5 +266,6 @@ export type Storage = {
   bindings: BindingRepo;
   datasources: DatasourceRepo;
   confirmations: ConfirmationRepo;
+  analyses: AnalysisRepo;
   close(): Promise<void>;
 };

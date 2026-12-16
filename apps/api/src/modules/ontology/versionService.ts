@@ -24,6 +24,34 @@ export type OntologyVersionDetail = OntologyVersionListItem & {
   } | null;
 };
 
+/** One side of a diff: either a version number or the live draft revision. */
+export type OntologyDiffSide = {
+  versionNumber: number;
+  changeDescription?: string;
+  createdAt: string;
+};
+
+export type OntologyVersionDiff = {
+  version: OntologyDiffSide;
+  against: OntologyDiffSide;
+  /** Normalized so formatting-only differences are not reported as content. */
+  ontology: { version: string; against: string };
+  binding: { version: string; against: string };
+};
+
+/**
+ * Re-serializes AOL/binding content through js-yaml so the two sides of a diff
+ * share one canonical shape. Mirrors the editor's `formatOntologyYaml` /
+ * `formatBindingYaml` semantics — the conflict dialog treats formatting-only
+ * differences as unchanged, and this endpoint must agree with it.
+ */
+function normalizeDiffDocument(content: string | null | undefined): string {
+  if (content === null || content === undefined || content.trim() === '') return '';
+  const loaded: unknown = yaml.load(content);
+  if (loaded === null || loaded === undefined) return '';
+  return yaml.dump(loaded, { lineWidth: -1, noRefs: true, sortKeys: false });
+}
+
 /** Replaces the old model-registry guard so the thrown message stays identical. */
 function requireStore(): Storage {
   try {
@@ -93,6 +121,48 @@ export async function getOntologyVersion(
 ): Promise<OntologyVersionDetail | null> {
   const found = await requireStore().versions.get(ontologyId, versionNumber);
   return found ? toDetail(found) : null;
+}
+
+/**
+ * Two saved versions side by side, normalized for diffing.
+ *
+ * Throws when either side is missing so the handler answers 404 instead of
+ * silently diffing against an empty document.
+ */
+export async function getOntologyVersionAgainst(
+  ontologyId: string,
+  versionNumber: number,
+  againstNumber: number,
+): Promise<OntologyVersionDiff> {
+  const store = requireStore();
+  const version = await store.versions.get(ontologyId, versionNumber);
+  if (!version) {
+    throw new Error(`Ontology version ${versionNumber} not found.`);
+  }
+  const against = await store.versions.get(ontologyId, againstNumber);
+  if (!against) {
+    throw new Error(`Ontology version ${againstNumber} not found.`);
+  }
+  return {
+    version: toDiffSide(version),
+    against: toDiffSide(against),
+    ontology: {
+      version: normalizeDiffDocument(version.content),
+      against: normalizeDiffDocument(against.content),
+    },
+    binding: {
+      version: normalizeDiffDocument(version.bindingSnapshot?.content),
+      against: normalizeDiffDocument(against.bindingSnapshot?.content),
+    },
+  };
+}
+
+function toDiffSide(doc: VersionRecord): OntologyDiffSide {
+  return {
+    versionNumber: doc.versionNumber,
+    changeDescription: doc.changeDescription,
+    createdAt: (doc.createdAt ?? new Date()).toISOString(),
+  };
 }
 
 export async function allocateVersionNumber(ontologyId: string): Promise<number> {

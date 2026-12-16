@@ -64,3 +64,5 @@ git push --force https://github.com/QXZG-AIP/OntoRaison.git public-release:main
 ## 7. After Release
 
 Respond to issues/PRs, maintain roadmap visibility, use Topics, share in relevant communities.
+
+Roadmap and feature design: [ROADMAP.md](ROADMAP.md) / [ROADMAP.en.md](ROADMAP.en.md), [feature-design-2026-12.md](feature-design-2026-12.md) / [feature-design-2026-12.en.md](feature-design-2026-12.en.md).

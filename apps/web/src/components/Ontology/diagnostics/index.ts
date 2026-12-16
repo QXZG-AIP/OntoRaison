@@ -14,6 +14,15 @@ export {
 } from './indexIssues';
 export { runOntologyDiagnostics, type OntologyDiagnosticsResult } from './run';
 export {
+  HEALTH_DOMAIN_FIX_KEYS,
+  HEALTH_DOMAIN_LABELS,
+  HEALTH_DOMAIN_MESSAGE_KEYS,
+  runOntologyHealthCheck,
+  type HealthDomain,
+  type HealthItem,
+  type HealthReport,
+} from './health';
+export {
   activateDiagnosticsFromContent,
   createDiagnosticsSession,
   dismissDiagnosticsBanner,

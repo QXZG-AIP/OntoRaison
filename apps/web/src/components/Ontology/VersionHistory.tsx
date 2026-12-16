@@ -32,7 +32,7 @@ function VersionNote({ text }: { text: string }) {
   );
 }
 
-export default function VersionHistory({ versions, activeVersion, currentLabel, selectedLabel, selectedVersion, disabled, onOpen, onSelect }: {
+export default function VersionHistory({ versions, activeVersion, currentLabel, selectedLabel, selectedVersion, disabled, onOpen, onSelect, onCompare }: {
   versions: TOntologyVersionListItem[];
   activeVersion: number | null;
   currentLabel: string;
@@ -41,14 +41,23 @@ export default function VersionHistory({ versions, activeVersion, currentLabel, 
   disabled: boolean;
   onOpen: () => void;
   onSelect: (value: string) => void;
+  /** When omitted the version picker does not offer the comparison action. */
+  onCompare?: (version: number, against: number) => void;
 }) {
   const localize = useLocalize();
   const container = usePortalContainer();
   const [open, setOpen] = useState(false);
+  const [picks, setPicks] = useState<number[]>([]);
   const labelId = useId();
   const select = (value: string) => {
     setOpen(false);
     onSelect(value);
+  };
+  /** At most two rows stay checked; a third pick replaces the oldest one. */
+  const togglePick = (versionNumber: number) => {
+    setPicks((current) => current.includes(versionNumber)
+      ? current.filter((item) => item !== versionNumber)
+      : [...current, versionNumber].slice(-2));
   };
   const rowClass = 'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-surface-hover focus-visible:outline-primary';
 
@@ -66,6 +75,18 @@ export default function VersionHistory({ versions, activeVersion, currentLabel, 
         <Popover.Content align="start" sideOffset={6} collisionPadding={8} aria-label={localize('com_ui_ontology_version_history')}
           className="pointer-events-auto z-[200] flex max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[min(26rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-lg border border-border-light bg-surface-primary text-text-primary shadow-lg">
           <h2 className="border-b border-border-light px-3 py-2 text-sm font-semibold">{localize('com_ui_ontology_version_history')}</h2>
+          {onCompare && versions.length > 1 && (
+            <div className="border-b border-border-light px-3 py-2">
+              <button
+                type="button"
+                disabled={picks.length !== 2}
+                onClick={() => onCompare(picks[1], picks[0])}
+                className="min-h-8 w-full rounded-md bg-surface-secondary px-3 text-sm text-text-primary hover:bg-surface-hover focus-visible:outline-primary disabled:opacity-50"
+              >
+                {localize('com_ui_ontology_version_compare')}
+              </button>
+            </div>
+          )}
           <div className="min-h-0 overflow-y-auto overscroll-contain p-1">
             <button type="button" className={rowClass} aria-current={selectedVersion == null || undefined} onClick={() => select('draft')}>
               {currentLabel}
@@ -76,20 +97,31 @@ export default function VersionHistory({ versions, activeVersion, currentLabel, 
                 const date = new Date(version.createdAt);
                 return (
                   <li key={version.versionNumber} className="border-t border-border-light">
-                    <button type="button" className={rowClass} onClick={() => select(String(version.versionNumber))}
-                      aria-current={version.versionNumber === selectedVersion || undefined}>
-                      <span className="break-all font-semibold">{version.yamlVersion || localize('com_ui_ontology_version_unspecified')}</span>
-                      {version.versionNumber === activeVersion && (
-                        <span className="shrink-0 rounded-full bg-morandi-sage-100 px-2 py-0.5 text-xs font-medium text-morandi-sage-700 dark:bg-morandi-sage-700 dark:text-morandi-sage-50">
-                          {localize('com_ui_ontology_version_active')}
-                        </span>
+                    <div className="flex items-center gap-2 px-3">
+                      {onCompare && (
+                        <input
+                          type="checkbox"
+                          className="size-4 shrink-0"
+                          checked={picks.includes(version.versionNumber)}
+                          onChange={() => togglePick(version.versionNumber)}
+                          aria-label={localize('com_ui_ontology_version_compare_pick', { version: version.versionNumber })}
+                        />
                       )}
-                      <span className="text-xs text-text-secondary">{localize(sourceKeys[version.source])}</span>
-                      <time dateTime={version.createdAt} className="ml-auto text-right text-xs text-text-secondary">
-                        {Number.isNaN(date.getTime()) ? version.createdAt : date.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
-                      </time>
-                      {version.versionNumber === selectedVersion && <Check aria-hidden="true" className="size-4 text-primary" />}
-                    </button>
+                      <button type="button" className={rowClass} onClick={() => select(String(version.versionNumber))}
+                        aria-current={version.versionNumber === selectedVersion || undefined}>
+                        <span className="break-all font-semibold">{version.yamlVersion || localize('com_ui_ontology_version_unspecified')}</span>
+                        {version.versionNumber === activeVersion && (
+                          <span className="shrink-0 rounded-full bg-morandi-sage-100 px-2 py-0.5 text-xs font-medium text-morandi-sage-700 dark:bg-morandi-sage-700 dark:text-morandi-sage-50">
+                            {localize('com_ui_ontology_version_active')}
+                          </span>
+                        )}
+                        <span className="text-xs text-text-secondary">{localize(sourceKeys[version.source])}</span>
+                        <time dateTime={version.createdAt} className="ml-auto text-right text-xs text-text-secondary">
+                          {Number.isNaN(date.getTime()) ? version.createdAt : date.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
+                        </time>
+                        {version.versionNumber === selectedVersion && <Check aria-hidden="true" className="size-4 text-primary" />}
+                      </button>
+                    </div>
                     {version.changeDescription && <VersionNote text={version.changeDescription} />}
                   </li>
                 );

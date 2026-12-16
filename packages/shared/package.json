@@ -16,6 +16,11 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./csvSqlite": {
+      "types": "./dist/csvSqlitePublic.d.ts",
+      "import": "./dist/csvSqlitePublic.js",
+      "default": "./dist/csvSqlitePublic.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
