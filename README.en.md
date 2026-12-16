@@ -102,6 +102,10 @@ Please install OntoRaison into this project (project-level, not global):
 
 It only writes the skill folder, a machine-local pointer, and the project data directory inside the project (the platform database and datasource files live with the project, isolated from other projects); nothing global is touched. Project-level skill directories are supported for Claude Code, Codex, Cursor, Gemini CLI, Copilot, pi, and more—see [docs/project-init.md](docs/project-init.md).
 
+**Upgrade to the latest version**
+
+No command to remember: ask in the chat to upgrade or check for updates. The `aol` entry fetches the latest `main`, overwrites the checkout, and reinstalls dependencies, builds, and the skill pack; it backs up the business database first and restores the previous code commit if installation fails. Upgrades run only when you ask—there are no background update checks.
+
 ### Try it: your first data analysis
 
 Ask a business question in an agent chat with the skills installed (for example, "which channel missed its target last month?"), or hand over your data. The entry skill asks where the data lives (a business system, Excel/CSV files, a data colleague, or no data yet). It computes a first pass, then lists the business definitions it guessed and asks you to confirm them. On first use, it also reads what your current project is about and asks for your role, then drafts a business logic map (ontology) skeleton for you to judge item by item (AI drafts, you decide). Once confirmed, it records those rules as a business logic map (ontology), saves a version with a change description, and opens the editor. Subsequent queries use the latest saved version. It then walks you through creating, editing, and browsing pages with your own business scenario.
