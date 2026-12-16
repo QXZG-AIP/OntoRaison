@@ -43,6 +43,17 @@ node scripts/install.mjs --hosts-json # 打印宿主注册表（机器可读）
 
 安装器先暂存并验收新文件，再替换正式文件。多个宿主的技能、仓库指针和共享命令作为一次安装提交。安装失败时恢复原文件，清除本次新增的文件和空目录。恢复未完成时，安装器会保留备份和恢复记录，并在使用同一安装环境重试时先尝试恢复。仓库、Node、npm 依赖和 `.env` 可以继续用于重试。
 
+### 版本升级
+
+装好后在对话里主动说「升级到最新版」或「检查更新」，`aol` 会按需读取包内 `aol-upgrade` 子技能。它调用 `scripts/upgrade.mjs`：
+
+```bash
+node scripts/upgrade.mjs check     # 拉取 main，只返回是否有更新和版本号（不改工作区）
+node scripts/upgrade.mjs apply     # 覆盖为最新 main、重装依赖/构建/技能；项目级加 --project <目录>
+```
+
+`apply` 直接覆盖本地代码修改，升级前停止正在运行的 local 平台并把业务数据库备份到数据目录的 `.upgrade-backups/`，再调用本安装器完成依赖、构建和技能更新；安装失败时把代码恢复到升级前提交。升级只由用户主动触发，不做后台轮询；Docker 部署需要在仓库根执行 `docker compose build api web && docker compose up -d` 重新构建并启动镜像。
+
 升级时，旧版技能目录也参与回滚。若 Windows 上的宿主占用了旧目录，导致安装器无法移走它，整次升级会以状态码 `1` 退出。关闭占用该目录的应用后，用原命令重试。
 
 支持的宿主（`--tool` 取值）与技能目录：
@@ -71,7 +82,7 @@ Codex CLI 的用户级技能目录就是 `~/.agents/skills`（`~/.codex/` 只放
 
 正在仓库里工作的智能体读仓库根的 [AGENTS.md](../AGENTS.md) 自行适配宿主：不在这张表里的宿主，按同样的包格式追加一行到 `scripts/hosts.mjs` 即可。
 
-安装技能时，会在每个宿主根目录写入 `.ontology-checkout`，内容是本仓库的绝对路径；`aol` 入口按技能目录往上两级读取，`skills/aol/subskills/aol-guide` 往上三级读取，用来在业务项目里找到 OntoRaison 仓库。安装器另在 `<宿主根>/skills/aol/` 写一份，供包内 `scripts/aol-eq.mjs` 解析依赖。启动器环境变量为 `ONTOLOGY_REPO_ROOT`（重装启动器后生效）。
+安装技能时，会在每个宿主根目录写入 `.ontology-checkout`，内容是本仓库的绝对路径；`aol` 入口按技能目录往上两级读取，子技能从各自目录往上四级读取，用来在业务项目里找到 OntoRaison 仓库。安装器另在 `<宿主根>/skills/aol/` 写一份，供包内 `scripts/aol-eq.mjs` 解析依赖。启动器环境变量为 `ONTOLOGY_REPO_ROOT`（重装启动器后生效）。
 
 ### 项目级安装（在业务项目里用）
 

@@ -30,6 +30,7 @@ const SUB_SKILLS = [
   'aol-db',
   'aol-virtual-abox',
   'aol-guide',
+  'aol-upgrade',
 ];
 
 function layout() {
