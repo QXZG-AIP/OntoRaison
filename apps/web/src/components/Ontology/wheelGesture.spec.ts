@@ -19,9 +19,15 @@ function canvas(initialZoom = 1) {
   const dispose = bindCanvasGestures(container, graph);
   onTestFinished(dispose);
   const options = { bubbles: true, cancelable: true, clientX: 320, clientY: 140 };
-  function wheel(input: WheelEventInit, timeStamp = 0) {
+  function wheel(
+    input: WheelEventInit & { wheelDeltaY?: number; momentum?: boolean },
+    timeStamp = 0,
+  ) {
     const event = new WheelEvent('wheel', { ...options, ...input });
     Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+    for (const key of ['wheelDeltaY', 'momentum'] as const) {
+      if (input[key] !== undefined) Object.defineProperty(event, key, { value: input[key] });
+    }
     node.dispatchEvent(event);
     return event;
   }
@@ -89,13 +95,42 @@ describe('ontology canvas gestures', () => {
     expect(mousewheel).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves ordinary mouse wheels to X6', () => {
+  it.each([
+    { deltaY: 120 },
+    { deltaMode: 1, deltaY: -3 },
+    { deltaY: -10 },
+    { deltaY: 1.25 },
+    { deltaY: -50.5 },
+    { deltaY: 100.25 },
+    { deltaY: 4, wheelDeltaY: -120 },
+    { deltaY: -8.5, wheelDeltaY: 120 },
+    { deltaY: 40, wheelDeltaY: -120 },
+  ])('leaves vertical mouse wheel %o to X6 for zooming', (input) => {
     const { graph, wheel, mousewheel } = canvas();
-    expect(wheel({ deltaY: 120 }).defaultPrevented).toBe(false);
-    wheel({ deltaMode: 1, deltaY: -3 });
-    expect(mousewheel).toHaveBeenCalledTimes(2);
+    expect(wheel(input).defaultPrevented).toBe(false);
+    expect(mousewheel).toHaveBeenCalledTimes(1);
     expect(graph.translateBy).not.toHaveBeenCalled();
     expect(graph.zoomTo).not.toHaveBeenCalled();
+  });
+
+  it('pans a vertical two-finger swipe through acceleration and momentum', () => {
+    const { graph, wheel, mousewheel } = canvas();
+    wheel({ deltaY: -3, wheelDeltaY: 9 });
+    expect(graph.translateBy).toHaveBeenLastCalledWith(-0, 3);
+    wheel({ deltaY: -40, wheelDeltaY: 120 }, 16);
+    wheel({ deltaY: -85 }, 32);
+    wheel({ deltaY: -5, momentum: true }, 300);
+    expect(graph.translateBy).toHaveBeenCalledTimes(4);
+    expect(mousewheel).not.toHaveBeenCalled();
+  });
+
+  it('lets a mouse notch interrupt a pan without trapping subsequent small wheel steps', () => {
+    const { graph, wheel, mousewheel } = canvas();
+    wheel({ deltaX: 3, deltaY: 6 });
+    wheel({ deltaY: 4.5, wheelDeltaY: -120 }, 30);
+    wheel({ deltaY: 4.5 }, 60);
+    expect(mousewheel).toHaveBeenCalledTimes(2);
+    expect(graph.translateBy).toHaveBeenCalledTimes(1);
   });
 
   it.each([

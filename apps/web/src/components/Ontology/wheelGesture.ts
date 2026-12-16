@@ -3,10 +3,29 @@ import { VIEWPORT_MAX_ZOOM, VIEWPORT_MIN_ZOOM } from './workspaceViewStore';
 
 type GestureGraph = Pick<Graph, 'zoom' | 'zoomTo' | 'clientToGraph' | 'translateBy'>;
 
-// A wheel event has no device type. Keep a fine, pixel-based scroll classified
-// as a trackpad gesture through the larger deltas of a fast swipe.
 const SCROLL_GAP_MS = 160;
-const WHEEL_STEP_PX = 40;
+const WHEEL_TICK = 120;
+
+function isTrackpadPan(
+  event: WheelEvent & { wheelDeltaY?: number; momentum?: boolean },
+  lastPanTime: number,
+) {
+  const { deltaMode, deltaX, deltaY, wheelDeltaY, momentum, timeStamp } = event;
+  if (deltaMode !== WheelEvent.DOM_DELTA_PIXEL) return false;
+  if (deltaX !== 0 || momentum) return true;
+
+  // Small or fractional deltas also occur on mice. Default vertical input to
+  // zoom unless it continues a swipe or carries a continuous scroll signal.
+  const continuing = timeStamp - lastPanTime < SCROLL_GAP_MS;
+  if (!wheelDeltaY) return continuing;
+
+  // On macOS continuous scrolling can report three legacy units per pixel
+  // with opposite sign and integer rounding. At 40px this also looks like
+  // a wheel notch, so only pan that ambiguous step within an existing swipe.
+  const continuous = Math.abs(wheelDeltaY + 3 * deltaY) < 1;
+  if (wheelDeltaY % WHEEL_TICK === 0) return continuing && continuous;
+  return continuous || continuing;
+}
 
 export function bindCanvasGestures(container: HTMLElement, graph: GestureGraph): () => void {
   let lastTrackpadTime = -Infinity;
@@ -55,13 +74,8 @@ export function bindCanvasGestures(container: HTMLElement, graph: GestureGraph):
     }
 
     if (!ctrlKey && !metaKey) {
-      const trackpad = deltaMode === 0 && (
-        deltaX !== 0 ||
-        Math.abs(deltaY) < WHEEL_STEP_PX ||
-        !Number.isInteger(deltaY) ||
-        timeStamp - lastTrackpadTime < SCROLL_GAP_MS
-      );
-      if (!trackpad) {
+      if (!isTrackpadPan(event, lastTrackpadTime)) {
+        lastTrackpadTime = -Infinity;
         return; // Let X6 zoom by its usual step for a mouse wheel.
       }
       lastTrackpadTime = timeStamp;
