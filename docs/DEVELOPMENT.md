@@ -94,7 +94,7 @@ Codex CLI 的用户级技能目录就是 `~/.agents/skills`（`~/.codex/` 只放
 ```
 
 - 只写项目内：`<项目>/<projectRoot>/skills/aol/`、`<项目>/<projectRoot>/.ontology-checkout`（机器本地指针，请加入项目 `.gitignore`），以及项目数据目录骨架 `<项目>/.ontoraison/data/`；不装 `~/.local/bin` 的 CLI 启动器（技能直接用仓库内工具路径）。
-- **数据落在项目里**：`aol` 入口读指针第三行 `project-data:`，用 `node scripts/dev.mjs local --data-dir <目录>` 启动本项目专属的平台实例——SQLite 库（本体、版本、绑定、数据源注册表）、只读数据源文件与端口记录都在 `<项目>/.ontoraison/data/`，不同项目互不混杂，多个项目可同时各跑一套（端口自动后移）。停止用 `node scripts/dev.mjs stop --data-dir <目录>`；卸载安装不影响已产生的业务数据。docker 模式不支持项目级数据目录。
+- **数据落在项目里**：`aol` 入口读指针第三行 `project-data:`，用 `node scripts/dev.mjs local --data-dir <目录>` 启动本项目专属的平台实例——SQLite 库（本体、版本、绑定、数据源注册表）、只读数据源文件与端口记录都在 `<项目>/.ontoraison/data/`，不同项目互不混杂，多个项目可同时各跑一套（端口自动后移）。项目环境文件显式写入 `STORAGE_DRIVER=sqlite`，因此即使仓库 `.env` 配了 `MONGO_URI` 或 `STORAGE_DRIVER=mongo`，项目级实例仍固定使用项目内 SQLite。停止用 `node scripts/dev.mjs stop --data-dir <目录>`；卸载安装不影响已产生的业务数据。docker 模式不支持项目级数据目录。
 - 仅官方文档写明项目级技能目录的宿主支持：`claudecode .claude`、`cursor .cursor`、`agents .agents`、`gemini .gemini`、`copilot .github`、`pi .pi`；其他宿主传 `--project` 会被拒绝。
 - 自动检测同理：项目里已存在哪个 `<projectRoot>` 目录就装哪个；目标不能是 OntoRaison 仓库本身或其内部目录。
 - 装好后宿主自动发现技能，不需要重启或刷新；宿主不自动加载项目技能时，按 [project-init.md](project-init.md) 把启动片段写进项目的 AGENTS.md / CLAUDE.md。

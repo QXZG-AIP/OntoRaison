@@ -30,6 +30,7 @@ export function projectRuntime(dataDir) {
     envFile: path.join(dataDir, 'platform.env'),
     env: {
       ONTOLOGY_PROJECT_ENV: path.join(dataDir, 'platform.env'),
+      STORAGE_DRIVER: 'sqlite',
       STORAGE_URL: path.join(dataDir, 'ontology.db'),
       SQLITE_DATASOURCE_ROOT: path.join(dataDir, 'datasources'),
       ONTOLOGY_FILES_ROOT: path.join(dataDir, 'ontologies'),
@@ -42,6 +43,7 @@ export function projectEnvFileContent(dataDir) {
   const { env } = projectRuntime(dataDir);
   return [
     '# managed-by: scripts/dev.mjs (project data dir) — 重启时由启动器重写',
+    `STORAGE_DRIVER=${env.STORAGE_DRIVER}`,
     `STORAGE_URL=${env.STORAGE_URL}`,
     `SQLITE_DATASOURCE_ROOT=${env.SQLITE_DATASOURCE_ROOT}`,
     `ONTOLOGY_FILES_ROOT=${env.ONTOLOGY_FILES_ROOT}`,

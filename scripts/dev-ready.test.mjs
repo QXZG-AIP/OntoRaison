@@ -46,6 +46,7 @@ test('projectRuntime points pid/ports/env files inside the data dir with absolut
   assert.equal(files.pid, path.join(dataDir, 'platform.pid'));
   assert.equal(files.ports, path.join(dataDir, 'platform.ports'));
   assert.equal(files.env.ONTOLOGY_PROJECT_ENV, path.join(dataDir, 'platform.env'));
+  assert.equal(files.env.STORAGE_DRIVER, 'sqlite');
   assert.equal(files.env.STORAGE_URL, path.join(dataDir, 'ontology.db'));
   assert.equal(path.isAbsolute(files.env.STORAGE_URL), true);
   assert.equal(files.env.SQLITE_DATASOURCE_ROOT, path.join(dataDir, 'datasources'));
@@ -55,7 +56,9 @@ test('projectRuntime points pid/ports/env files inside the data dir with absolut
 test('projectEnvFileContent carries the project data paths as env assignments', () => {
   const dataDir = path.join(tmpdir(), 'onto-data-fixture', 'data');
   const content = projectEnvFileContent(dataDir);
-  assert.match(content, new RegExp(`^STORAGE_URL=${dataDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\/ontology\.db$`, 'm'));
+  assert.match(content, /^STORAGE_DRIVER=sqlite$/m);
+  const dbLine = path.join(dataDir, 'ontology.db').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  assert.match(content, new RegExp(`^STORAGE_URL=${dbLine}$`, 'm'));
   assert.match(content, /^SQLITE_DATASOURCE_ROOT=.*datasources$/m);
   assert.match(content, /^ONTOLOGY_FILES_ROOT=.*ontologies$/m);
 });
