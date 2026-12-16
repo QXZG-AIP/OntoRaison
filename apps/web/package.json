@@ -28,6 +28,7 @@
     "lucide-react": "^0.484.0",
     "semver": "^7.8.6",
     "tailwind-merge": "^2.6.0",
+    "three": "^0.187.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
@@ -39,6 +40,7 @@
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@types/semver": "^7.8.0",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.21",
     "jsdom": "^29.1.1",

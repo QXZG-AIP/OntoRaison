@@ -19,6 +19,7 @@ import logoUrl from '~/assets/logo.svg';
 import {
   AlignLeft,
   BookOpen,
+  Box,
   CirclePlus,
   Database,
   Download,
@@ -69,6 +70,8 @@ import {
   useToggleCaliberConfirmationMutation,
 } from '~/data-provider';
 import { useLocalize } from '~/hooks';
+import Observatory from './Observatory';
+import type { SceneData } from './observatory';
 import { api } from '~/api/client';
 import { QueryKeys } from '~/shims/data-provider';
 import { useOntologyRuntime } from '~/runtime';
@@ -541,6 +544,12 @@ export default function OntologyWorkspace({
     initialValue: string;
   } | null>(null);
   const graphControls = useRef<OntologyGraphControls | null>(null);
+  const [scene, setScene] = useState<SceneData | null>(null);
+  const [sceneNotice, setSceneNotice] = useState('');
+  const sceneUnavailable = useCallback(() => {
+    setScene(null);
+    setSceneNotice(localize('com_ui_space_failure'));
+  }, [localize]);
   const preserveViewportRef = useRef(false);
   const activeEntityRef = useRef<OntologyEntityTarget | null>(null);
   const loadedVersionRef = useRef('');
@@ -645,6 +654,11 @@ export default function OntologyWorkspace({
     () => (graphSource === draft ? model : parseOntology(graphSource)),
     [draft, graphSource, model],
   );
+  // Remote refresh, history navigation and deep links invalidate a visible slice.
+  useEffect(() => {
+    setScene(null);
+    setSceneNotice('');
+  }, [selectedId, graphModel, products, historyVersion, mode, pageTab]);
   const yamlError = editable && draft.length > 0 ? model.error : null;
   /** The canvas may only render once `draft` holds the content of the selected ontology. */
   const contentReady = selectedId != null && contentOntologyId === selectedId;
@@ -3804,6 +3818,7 @@ export default function OntologyWorkspace({
     // Keyboard editing matches the canvas tools: available on the master graph and
     // on the product layers.
     if (
+      scene ||
       !showOntologyWorkspace ||
       (mode !== 'graph' && mode !== 'products') ||
       !editable ||
@@ -4047,6 +4062,7 @@ export default function OntologyWorkspace({
     needsMigration,
     pendingImportSource,
     reuseMode,
+    scene,
     showOntologyWorkspace,
     showToast,
     standardDialog,
@@ -4061,6 +4077,19 @@ export default function OntologyWorkspace({
   // the exact same editing capability as the full graph.
   const canvasToolsEnabled = mode === 'graph' || mode === 'products';
   const graphDisabled = canvasDisabled || !canvasToolsEnabled;
+  const openScene = () => {
+    if (hasPendingForm) {
+      setSceneNotice(localize('com_ui_space_pending'));
+      return;
+    }
+    const visible = graphControls.current?.snapshot();
+    if (!visible?.nodes.length) {
+      setSceneNotice(localize('com_ui_space_empty'));
+      return;
+    }
+    setSceneNotice('');
+    setScene(visible);
+  };
 
   // The inline add actions are reset once the canvas tools are unavailable, and
   // Escape or a click outside dismisses them while they are expanded.
@@ -4485,8 +4514,12 @@ export default function OntologyWorkspace({
   };
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-1 overflow-x-auto overflow-y-hidden">
+    <div className="flex h-full min-h-0 w-full flex-1 overflow-x-auto overflow-y-hidden"
+      data-observatory={showOntologyWorkspace ? '' : undefined}>
       <PendingFormContext.Provider value={forms.register}>
+      {scene && (
+        <Observatory data={scene} model={model} onExit={() => setScene(null)} onFailure={sceneUnavailable} />
+      )}
       <aside
         // 宽度始终由 hook 持有：拖动时跟手、收起/展开时平滑过渡，不靠 class 跳变。
         style={{ width: sidebarWidth }}
@@ -4598,7 +4631,7 @@ export default function OntologyWorkspace({
         {showOntologyWorkspace ? (
           <div
             ref={toolbarRef}
-            className="flex min-h-14 shrink-0 items-center gap-2 border-b border-border-light px-3"
+            className="orbit-toolbar flex min-h-14 shrink-0 items-center gap-2 border-b border-border-light px-3"
           >
             <input
               ref={importInputRef}
@@ -4618,6 +4651,15 @@ export default function OntologyWorkspace({
 
             {canvasToolsEnabled && editable ? (
               <div className="flex shrink-0 items-center gap-1">
+                <div className="orbit-switch">
+                  <span><Network size={15} />{localize('com_ui_space_edit')}</span>
+                  <button type="button" onClick={openScene}
+                    aria-label={localize('com_ui_space_open')}
+                    title={localize('com_ui_space_open')}
+                    disabled={!contentReady || !!yamlError || graphSource !== draft || reuseMode}>
+                    <Box size={16} /><b>{localize('com_ui_space_open')}</b>
+                  </button>
+                </div>
                 <div className="group relative shrink-0">
                   <button
                     type="button"
@@ -4851,6 +4893,12 @@ export default function OntologyWorkspace({
           </div>
         ) : null}
 
+        {sceneNotice && (
+          <div role="alert" className="orbit-notice">
+            <TriangleAlert size={16} />{sceneNotice}
+            <button type="button" onClick={() => setSceneNotice('')} aria-label={localize('com_ui_close')}><X size={16} /></button>
+          </div>
+        )}
         {showOntologyWorkspace && mode === 'products' && editable && reuseMode && (
           <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-border-light bg-surface-primary px-3 text-xs text-text-secondary">
             <span className="min-w-0 flex-1 truncate">

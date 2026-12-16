@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, useImperativeHandle, type Ref } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
@@ -8,6 +8,7 @@ import { api } from '~/api/client';
 import { QueryKeys } from '~/shims/data-provider';
 import { parseOntology } from '../model';
 import type { GraphSelection } from '../Inspector';
+import type { SceneData } from '../observatory';
 import { parseBinding } from '../binding/model';
 import Workspace from '../Workspace';
 import { readDraft } from '../draftStore';
@@ -21,9 +22,17 @@ const graphSources = vi.hoisted(() => [] as string[]);
 
 vi.mock('../Graph', () => ({
   __esModule: true,
-  default: ({ onChange, onSelectionChange, source }: {
+  default: ({ onChange, onSelectionChange, source, controlsRef }: {
+    controlsRef: Ref<{ snapshot: () => SceneData; selectEntity: () => void }>;
     onChange: (next: string) => void; onSelectionChange: (selection: GraphSelection) => void; source: string;
   }) => {
+    useImperativeHandle(controlsRef, () => ({
+      selectEntity() {},
+      snapshot: () => ({
+        nodes: [{ id: 'a', label: 'Thing', name: 'Thing', description: '', kind: 'class' as const, x: 0, y: 0 }],
+        links: [], selected: 'a',
+      }),
+    }));
     graphSources.push(source);
     return (
       <>
@@ -275,6 +284,23 @@ afterEach(() => {
 });
 
 describe('Workspace draft persistence', () => {
+  it('falls back from 3D without replacing the editor or losing local changes', async () => {
+    mockApi({ headContent: () => content });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const post = vi.spyOn(api, 'post');
+    renderWorkspace();
+    const graph = await screen.findByTestId('graph-source');
+    fireEvent.click(screen.getByText('mock-graph-edit'));
+    await waitFor(() => expect(graph).toHaveTextContent('# local'));
+    fireEvent.click(screen.getByRole('button', { name: '3D view' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('WebGL');
+    expect(screen.getByTestId('graph-source')).toBe(graph);
+    expect(graph).toHaveTextContent('# local');
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    await waitFor(() => expect(graph).not.toHaveTextContent('# local'));
+  });
+
   it('keeps an unchanged saved version clean even when its binding contains an obsolete mapping', async () => {
     const binding = 'binding: test.binding\nboundOntology: test\nboundOntologyVersion: 1.0.0\nclassBindings: { Removed: { source: db.tables.removed } }\n';
     mockApi({ headContent: () => content, headBinding: binding, binding: { id: 'b1', revision: 1, content: binding } });
