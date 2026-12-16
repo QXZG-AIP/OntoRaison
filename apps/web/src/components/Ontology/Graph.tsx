@@ -89,6 +89,7 @@ import type {
   ReuseSelectionSnapshot,
 } from './graphTypes';
 import { selectionForTarget } from './selection';
+import { snapshotGraph } from './observatory';
 
 export type { OntologyEntityTarget, OntologyGraphControls, ReuseSelectionSnapshot } from './graphTypes';
 export { selectionForTarget } from './selection';
@@ -2722,6 +2723,12 @@ export default function OntologyGraph({
       return;
     }
     controlsRef.current = {
+      snapshot: () => {
+        const graph = graphRef.current;
+        if (!graph) return null;
+        const target = selectionRef.current && targetFromSelection(selectionRef.current);
+        return snapshotGraph(graph.model, selectionByCellIdRef.current, target ? entityCellId(target) : null, blackBox);
+      },
       addClass,
       beginRelationship,
       autoLayout,
@@ -2749,6 +2756,7 @@ export default function OntologyGraph({
     addClass,
     autoLayout,
     beginRelationship,
+    blackBox,
     controlsRef,
     fitGraph,
     moveEntity,

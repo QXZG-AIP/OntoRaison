@@ -1,3 +1,5 @@
+import type { SceneData } from './observatory';
+
 export type OntologyEntityTarget =
   | { kind: 'ontology' }
   | { kind: 'class'; name: string }
@@ -12,6 +14,7 @@ export type OntologyCanvasPoint = { clientX: number; clientY: number };
 export type OntologyCanvasEntityKind = 'class' | 'metric' | 'standard';
 
 export type OntologyGraphControls = {
+  snapshot: () => SceneData | null;
   addClass: () => void;
   beginRelationship: () => void;
   autoLayout: () => void;
