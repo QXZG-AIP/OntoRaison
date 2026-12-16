@@ -10,6 +10,7 @@ import { checkReadonlySql } from '@ontology/shared';
 import { AolDbError, createClient, redactSecrets, type AolDbClient } from './client.js';
 import { loadRepoEnv, MAX_PAGE_SIZE, resolveConfig } from './config.js';
 import { mutatePostgres, parseMutationPlan } from './mutate.js';
+import { runCsvImport } from './importCommand.js';
 import {
   formatColumnLines,
   formatConnectionLines,
@@ -42,6 +43,7 @@ Usage:
   aol-db views --connection <name> [--schema <ns>] [--json]
   aol-db schema <[namespace.]table> --connection <name> [--schema <ns>] [--json]
   aol-db query <sql> --connection <name> [--limit <n>] [--timeout <seconds>] [--schema <ns>] [--format table|json]
+  aol-db import <file.csv>
   aol-db mutate <plan.json|-> --connection <name> [--timeout <seconds>] [--apply --expect-preview <token>]
   aol-db test --connection <name>
   aol-db config set <name> --dbtype <type> --host <h> --port <p> --database <d> --user <u> (--password <p> | --password-stdin) [--description <text>]
@@ -535,6 +537,24 @@ async function configCommand(ctx: Ctx): Promise<number> {
   }
 }
 
+async function importCommand(ctx: Ctx): Promise<number> {
+  const filePath = ctx.positionals[1];
+  if (!filePath) {
+    throw new UsageError('import needs a CSV file path');
+  }
+  const { client } = runtime(ctx);
+  const outcome = await runCsvImport(filePath, client, process.env);
+  if (!outcome.ok) {
+    emitError(ctx.io, outcome.code, outcome.message);
+    return outcome.code === 'USAGE' ? 2 : 1;
+  }
+  const { datasourceId, datasourceName, ...rest } = outcome;
+  ctx.io.stdout(
+    JSON.stringify({ datasource: { id: datasourceId, name: datasourceName }, ...rest }, null, 2),
+  );
+  return 0;
+}
+
 async function dispatch(argv: string[], deps: CliDeps, io: CliIo): Promise<number> {
   const { values, positionals } = parseFlags(argv);
   if (values.version === true) {
@@ -559,6 +579,8 @@ async function dispatch(argv: string[], deps: CliDeps, io: CliIo): Promise<numbe
       return 0;
     case 'connections':
       return connectionsCommand(ctx);
+    case 'import':
+      return importCommand(ctx);
     case 'tables':
       return objectsCommand(ctx, 'tables');
     case 'views':

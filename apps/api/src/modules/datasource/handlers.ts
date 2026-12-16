@@ -15,7 +15,9 @@ import {
   updateDatasource,
 } from './service.js';
 import { redactSecrets } from './crypto.js';
+import { lookupDatasourceName } from './service.js';
 import { respondDuplicateKey } from '../../storage/errors.js';
+import { recordQuery, readQueryLog } from './queryLog.js';
 
 export type DatasourceHandlers = {
   list: RequestHandler;
@@ -169,16 +171,34 @@ export function createDatasourceHandlers(): DatasourceHandlers {
   };
 
   const query: RequestHandler = async (req, res) => {
+    const datasourceId = String(req.params.id);
+    const body = (req.body ?? {}) as QueryRequest;
+    const sql = typeof body.sql === 'string' ? body.sql : '';
+    const startedAt = Date.now();
     try {
-      const body = (req.body ?? {}) as QueryRequest;
-      const result = await executeDatasourceQuery(String(req.params.id), {
+      const result = await executeDatasourceQuery(datasourceId, {
         sql: body.sql,
         limit: body.limit,
         timeoutSeconds: body.timeoutSeconds,
         namespace: typeof body.schema === 'string' ? body.schema.trim() || undefined : undefined,
       });
+      recordQuery({
+        datasourceId,
+        datasourceName: await lookupDatasourceName(datasourceId),
+        sql,
+        rowCount: result.rowCount,
+        durationMs: Date.now() - startedAt,
+      });
       res.status(200).json(result);
     } catch (error) {
+      recordQuery({
+        datasourceId,
+        datasourceName: await lookupDatasourceName(datasourceId),
+        sql,
+        rowCount: null,
+        durationMs: Date.now() - startedAt,
+        error: error instanceof DatasourceError ? `${error.code} ${error.message}` : 'INTERNAL_ERROR',
+      });
       sendError(res, error);
     }
   };

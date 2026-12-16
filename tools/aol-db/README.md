@@ -55,6 +55,7 @@ aol-db test --connection practice_clickhouse
 | `views` | `--connection <name>`（必填）、`--schema <ns>`、`--json` | 0 / 1 / 2 |
 | `schema <[namespace.]table>` | `--connection <name>`（必填）、`--schema <ns>`、`--json` | 0 / 1 / 2 |
 | `query <sql>` | `--connection <name>`（必填）、`--limit <n>`、`--timeout <seconds>`、`--schema <ns>`、`--format table\|json`（默认 `json`） | 0 / 1 / 2 |
+| `import <file.csv>` | 把 CSV 导入为只读 SQLite 数据源并登记（表名取文件名主干；列类型按内容推断；写入 `data/datasources/imports/`）。仅支持 .csv / .txt，.xlsx 请先另存为 CSV | 0 / 1 / 2 |
 | `mutate <plan.json\|->` | `--connection <name>`（必填）、`--timeout <seconds>`、`--apply` 和 `--expect-preview <token>`（提交时成对传入） | 0 / 1 / 2 |
 | `test` | `--connection <name>`（必填） | 0 / 1 / 2（探活失败退出 1） |
 | `config set <name>` | `--dbtype <type>`（必填）；`--host --port --database --user` 四个一起给；`--password <p>` 或 `--password-stdin` 二选一；`--description <text>` | 0 / 1 / 2 |

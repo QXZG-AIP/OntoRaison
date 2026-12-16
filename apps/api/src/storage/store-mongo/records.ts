@@ -35,6 +35,7 @@ import type {
   VersionBindingSnapshot,
   VersionMetaRecord,
   VersionRecord,
+  AnalysisRecord,
 } from '../ports.js';
 
 /** A `.lean()` document or a `toObject()` result: the mappers read by key. */
@@ -376,6 +377,40 @@ export function toConfirmationRecord(doc: unknown): ConfirmationRecord | null {
     sourceSession: optionalString(raw, 'sourceSession'),
     revision: Number(raw.revision) || 0,
     orphanedAt: toNullableDate(raw.orphanedAt),
+    createdAt: toDate(raw.createdAt),
+    updatedAt: toDate(raw.updatedAt),
+  };
+}
+
+export function toAnalysisRecord(doc: unknown): AnalysisRecord | null {
+  const raw = asRaw(doc);
+  if (!raw) {
+    return null;
+  }
+  const sql = Array.isArray(raw.sql) ? raw.sql.filter((item): item is string => typeof item === 'string') : [];
+  const resultRaw = asRaw(raw.result);
+  const statements = Array.isArray(resultRaw?.statements)
+    ? (resultRaw.statements as RawDoc[]).map((entry) => ({
+        sql: String(entry.sql ?? ''),
+        rowCount: Number(entry.rowCount) || 0,
+        columns: Array.isArray(entry.columns)
+          ? entry.columns.filter((column): column is string => typeof column === 'string')
+          : [],
+        sample: Array.isArray(entry.sample) ? (entry.sample as Record<string, unknown>[]) : [],
+      }))
+    : [];
+  return {
+    id: String(raw.id),
+    ontologyId: String(raw.ontologyId),
+    title: String(raw.title ?? ''),
+    question: String(raw.question ?? ''),
+    ontologyVersionNumber: Number(raw.ontologyVersionNumber) || 1,
+    bindingId: optionalString(raw, 'bindingId') ?? null,
+    datasourceName: String(raw.datasourceName ?? ''),
+    sql,
+    result: { statements },
+    createdBy: optionalString(raw, 'createdBy'),
+    deletedAt: toNullableDate(raw.deletedAt),
     createdAt: toDate(raw.createdAt),
     updatedAt: toDate(raw.updatedAt),
   };

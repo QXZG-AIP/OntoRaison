@@ -8,6 +8,7 @@ import type {
   TOntologyConfirmationListResponse,
   TOntologyListResponse,
   TOntologyResponse,
+  TOntologyVersionDiffResponse,
   TOntologyVersionListResponse,
   TOntologyVersionResponse,
   TSyncConfirmationsVariables,
@@ -211,6 +212,31 @@ export function useGetOntologyVersionsQuery(
       (await api.get<TOntologyVersionListResponse>(`/ontologies/${id}/versions`)).data,
     {
       enabled: enabled && !!id,
+      refetchOnWindowFocus: false,
+    },
+  );
+}
+
+/**
+ * Two saved versions side by side for diffing. Read-only, so it only needs the
+ * ontology id and both numbers; the API normalizes both bodies.
+ */
+export function useGetOntologyVersionDiffQuery(
+  id: string | null,
+  version: number | null,
+  against: number | null,
+): QueryObserverResult<TOntologyVersionDiffResponse> {
+  return useQuery<TOntologyVersionDiffResponse>(
+    [QueryKeys.ontologyVersionDiff, id, version, against],
+    async () =>
+      (
+        await api.get<TOntologyVersionDiffResponse>(
+          `/ontologies/${id}/versions/${version}/against/${against}`,
+        )
+      ).data,
+    {
+      enabled: !!(id && version && against && version !== against),
+      retry: false,
       refetchOnWindowFocus: false,
     },
   );

@@ -39,7 +39,8 @@ import {
   TriangleAlert,
   Upload,
   X,
-} from 'lucide-react';
+
+  Archive,} from 'lucide-react';
 import {
   Spinner,
   useToastContext,
@@ -104,6 +105,13 @@ import { selectionForTarget } from './selection';
 import FirstVisitHint from './FirstVisitHint';
 import OntologyNameDialog from './NameDialog';
 import VersionHistory from './VersionHistory';
+import VersionDiffDialog from './VersionDiffDialog';
+import HealthDialog from './diagnostics/HealthDialog';
+import AnalysisList from './AnalysisList';
+import ReverseDraftDialog from './ReverseDraftDialog';
+import { runOntologyHealthCheck } from './diagnostics/health';
+import { useGetOntologyVersionDiffQuery } from '~/data-provider';
+import { useGetDatasourcesQuery } from '~/data-provider';
 import { useVersionSaveDialog } from './VersionSaveDialog';
 import ClassDialog from './ClassDialog';
 import type { ClassDraft } from './ClassDialog';
@@ -208,7 +216,9 @@ import {
   replayBindingDraftChange,
   setBindingOntologyVersion,
   type BindingRemovals,
+  resolveSource,
 } from './binding/model';
+import type { MetricSqlBindingTable } from '@ontology/shared';
 import BindingCreatePanel from './binding/CreatePanel';
 import { cn } from '~/utils';
 
@@ -244,7 +254,7 @@ type ConflictState = {
   intent: ConflictIntent;
 };
 
-export type OntologyPageTab = 'ontology' | 'datasources';
+export type OntologyPageTab = 'ontology' | 'datasources' | 'analyses';
 
 type OntologyWorkspaceProps = {
   pageTab?: OntologyPageTab;
@@ -394,6 +404,7 @@ function deleteSelectedEntity(source: string, selection: GraphSelection): string
 const PAGE_TABS = [
   { id: 'ontology' as const, labelKey: 'com_ui_ontology_tab_ontology', icon: Network },
   { id: 'datasources' as const, labelKey: 'com_nav_setting_datasources', icon: Database },
+  { id: 'analyses' as const, labelKey: 'com_ui_ontology_tab_analyses', icon: Archive },
 ] as const;
 
 const SELECTED_ONTOLOGY_KEY = 'ontology_editor_selected_id';
@@ -421,6 +432,50 @@ function rememberSelectedOntologyId(id: string | null): void {
  * Standalone ontology editing workspace backed by MongoDB documents.
  * Import still only updates the local draft until the user saves.
  */
+/** Owns the diff query so the workspace only tracks which pair was picked. */
+function VersionDiffHost({ ontologyId, pair, onClose }: {
+  ontologyId: string | null;
+  pair: { version: number; against: number };
+  onClose: () => void;
+}) {
+  const localize = useLocalize();
+  const diffQuery = useGetOntologyVersionDiffQuery(
+    ontologyId,
+    pair.version,
+    pair.against,
+  );
+  if (diffQuery.isError) {
+    return (
+      <div
+        role="alert"
+        className="fixed bottom-4 right-4 z-[300] rounded-md border border-border-light bg-surface-primary px-4 py-3 text-sm text-text-primary shadow-lg"
+      >
+        <div className="flex items-center gap-3">
+          <span>{localize('com_ui_ontology_diff_failed')}</span>
+          <button
+            type="button"
+            className="min-h-7 rounded px-2 text-sm text-primary hover:underline focus-visible:outline-primary"
+            onClick={() => void diffQuery.refetch()}
+          >
+            {localize('com_ui_retry')}
+          </button>
+          <button
+            type="button"
+            className="min-h-7 rounded px-2 text-sm text-text-secondary hover:underline focus-visible:outline-primary"
+            onClick={onClose}
+          >
+            {localize('com_ui_ontology_diff_close')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (!diffQuery.data) {
+    return null;
+  }
+  return <VersionDiffDialog open diff={diffQuery.data.diff} onClose={onClose} />;
+}
+
 export default function OntologyWorkspace({
   pageTab = 'ontology',
   onPageTabChange,
@@ -523,6 +578,9 @@ export default function OntologyWorkspace({
   } | null>(null);
   const { ask: askForDescription, clearDescription, dialog: versionSaveDialog } = useVersionSaveDialog(selectedId);
   const [caseGuideOpen, setCaseGuideOpen] = useState(false);
+  const [diffPair, setDiffPair] = useState<{ version: number; against: number } | null>(null);
+  const [healthOpen, setHealthOpen] = useState(false);
+  const [reverseOpen, setReverseOpen] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [pendingImportSource, setPendingImportSource] = useState<string | null>(null);
   const [pendingImportBindings, setPendingImportBindings] = useState<OntologyBindingTransfer[]>([]);
@@ -1345,6 +1403,41 @@ export default function OntologyWorkspace({
     () => activeBindingContent.trim() ? parseBinding(activeBindingContent) : null,
     [activeBindingContent],
   );
+  // Metric trial-run inputs: physical table names per bound class + datasource id.
+  const datasourcesListQuery = useGetDatasourcesQuery();
+  const metricTrialTables = useMemo(() => {
+    const binding = activeBindingModel;
+    if (!binding || binding.error) {
+      return { tables: {} as Record<string, MetricSqlBindingTable>, datasourceId: null as string | null };
+    }
+    const tables: Record<string, MetricSqlBindingTable> = {};
+    let datasourceId: string | null = null;
+    const nameToId = new Map<string, string>();
+    const list = (datasourcesListQuery.data as { datasources?: { id: string; name: string }[] } | undefined)?.datasources;
+    for (const item of Array.isArray(list) ? list : []) {
+      if (item?.id && item?.name) {
+        nameToId.set(item.name, item.id);
+      }
+    }
+    for (const [className, classBinding] of binding.classBindings) {
+      const source = resolveSource(binding, classBinding.source);
+      if (!source || source.kind !== 'tables') {
+        continue;
+      }
+      const mappings: Record<string, string> = {};
+      for (const mapping of classBinding.mappings) {
+        mappings[mapping.property] = mapping.column;
+      }
+      tables[className] = { source: classBinding.source, table: source.name, mappings };
+      if (!datasourceId) {
+        const aliasEntry = binding.datasources.find((item) => item.alias === source.datasource);
+        if (aliasEntry) {
+          datasourceId = nameToId.get(aliasEntry.connection) ?? null;
+        }
+      }
+    }
+    return { tables, datasourceId };
+  }, [activeBindingModel, datasourcesListQuery.data]);
 
   const changeDraft = useCallback((nextSource: string, removeBindings = false, nextBinding?: string) => {
     if (historyVersionRef.current != null) {
@@ -4591,7 +4684,12 @@ export default function OntologyWorkspace({
         role={hasDatasources ? 'tabpanel' : undefined}
         aria-labelledby={hasDatasources ? `${pageTabId}-${pageTab}` : undefined}
       >
-        {!showOntologyWorkspace ? (
+        {!showOntologyWorkspace && pageTab === 'analyses' ? (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
+            <AnalysisList ontologyId={selectedId} active={pageTab === 'analyses'} />
+          </div>
+        ) : null}
+        {!showOntologyWorkspace && pageTab !== 'analyses' ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">{datasourcesPanel}</div>
         ) : null}
 
@@ -4772,7 +4870,17 @@ export default function OntologyWorkspace({
                 disabled={!selectedId}
                 onOpen={() => void versionsQuery.refetch()}
                 onSelect={selectVersion}
+                onCompare={(version, against) => setDiffPair({ version, against })}
               />
+              <button
+                type="button"
+                onClick={() => setHealthOpen(true)}
+                aria-label={localize('com_ui_ontology_health_action')}
+                className="flex h-10 shrink-0 items-center rounded-lg border border-border-light bg-surface-primary px-3 text-sm text-text-primary focus-visible:outline-primary disabled:opacity-50"
+                disabled={!selectedId}
+              >
+                {localize('com_ui_ontology_health_action')}
+              </button>
               <div ref={toolbarLowPriorityRef} className="flex items-center gap-2">
                 {lowPriorityActions
                   .filter((action) => !droppedLowPriorityActions.has(action))
@@ -5111,6 +5219,14 @@ export default function OntologyWorkspace({
                   <Plus className="size-5" aria-hidden="true" />
                   {localize('com_ui_ontology_new_document')}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setReverseOpen(true)}
+                  className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-border-light px-4 text-sm text-text-primary transition-colors duration-200 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <Database className="size-4" aria-hidden="true" />
+                  {localize('com_ui_ontology_reverse_action')}
+                </button>
                 <div className="flex flex-wrap justify-center gap-2">
                   <div className="group relative shrink-0">
                     <button
@@ -5443,6 +5559,25 @@ export default function OntologyWorkspace({
       ) : null}
 
       {caseGuideOpen && <CaseGuideDialog onClose={() => setCaseGuideOpen(false)} />}
+      {diffPair && <VersionDiffHost ontologyId={selectedId} pair={diffPair} onClose={() => setDiffPair(null)} />}
+      {reverseOpen && <ReverseDraftDialog onClose={() => setReverseOpen(false)} />}
+      {healthOpen && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[250] flex items-center justify-center bg-black/40 p-4">
+          <div className="max-h-[80vh] w-[min(36rem,92vw)] overflow-y-auto rounded-xl border border-border-light bg-surface-primary p-4 shadow-xl">
+            <HealthDialog
+              report={runOntologyHealthCheck({
+                model,
+                bindingContent: activeBindingContent,
+                pendingCalibers: confirmationsQuery.data?.summary.pending ?? 0,
+                appliedVersionNumber: selectedMeta?.appliedVersionNumber ?? null,
+                headVersionNumber: versionHead?.versionNumber ?? null,
+                issues: diagnosticsSession.issues,
+              })}
+              onClose={() => setHealthOpen(false)}
+            />
+          </div>
+        </div>
+      )}
 
       <ProductGroupDialog
         open={productDialogOpen}
@@ -5481,6 +5616,11 @@ export default function OntologyWorkspace({
         onErrorClear={() =>
           setMetricDialog((current) => (current?.error ? { ...current, error: '' } : current))
         }
+        trialTables={metricTrialTables.tables}
+        trialDatasourceId={metricTrialTables.datasourceId}
+        trialProperties={model.properties.filter((property) =>
+          model.metrics.some((metric) => metric.facts.includes(property.owner)),
+        )}
       />
 
       <StandardDialog

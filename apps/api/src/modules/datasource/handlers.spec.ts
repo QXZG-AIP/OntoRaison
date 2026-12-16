@@ -16,6 +16,7 @@ vi.mock('./service.js', () => ({
   listDatasourceViews: vi.fn(),
   readDatasourceColumns: vi.fn(),
   executeDatasourceQuery: vi.fn(),
+  lookupDatasourceName: vi.fn(async (id: string) => id),
 }));
 
 type FakeResponse = Response & { statusCode: number; payload: unknown };

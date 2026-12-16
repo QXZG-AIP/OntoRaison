@@ -1,13 +1,15 @@
 import { usePendingForm } from '../pendingForms';
 import { useEffect, useRef, useState } from 'react';
 import { OGDialog, OGDialogTemplate } from '@librechat/client';
-import type { OntologyMetric, OntologyMetricReferenceField, OntologyModel } from '../model';
+import type { OntologyDataProperty, OntologyMetric, OntologyMetricReferenceField, OntologyModel } from '../model';
 import AliasInput from '../AliasInput';
 import { MetricReferenceEditor } from './editor';
 import { HintTip } from '../HintTip';
 import { MentionTextarea } from '../mention';
 import { isValidOntologyIdentifier } from '../issues';
 import { useLocalize } from '~/hooks';
+import { MetricTrialRun } from './trial';
+import type { MetricSqlBindingTable } from '@ontology/shared';
 
 export type MetricDraft = Pick<
   OntologyMetric,
@@ -119,6 +121,10 @@ export function MetricDialog({
   onClose,
   onSave,
   onErrorClear,
+  /** Physical table bindings + the datasource to run the trial against. */
+  trialTables,
+  trialDatasourceId,
+  trialProperties,
 }: {
   open: boolean;
   isNew: boolean;
@@ -128,6 +134,9 @@ export function MetricDialog({
   onClose: () => void;
   onSave: (draft: MetricDraft) => void;
   onErrorClear?: () => void;
+  trialTables?: Record<string, MetricSqlBindingTable>;
+  trialDatasourceId?: string | null;
+  trialProperties?: OntologyDataProperty[];
 }) {
   const localize = useLocalize();
   const [draft, setDraft] = useState<MetricDraft | null>(metric ? toDraft(metric, isNew) : null);
@@ -226,6 +235,20 @@ export function MetricDialog({
               large
               placeholder={localize('com_ui_ontology_metric_guidance_placeholder')}
             />
+            <div className="space-y-1">
+              <p className="text-[11px] font-medium text-text-secondary">
+                {localize('com_ui_ontology_metric_trial_heading')}
+                <span className="ml-1.5 font-normal text-text-tertiary">
+                  {localize('com_ui_ontology_metric_trial_hint')}
+                </span>
+              </p>
+              <MetricTrialRun
+                metric={{ name: referenceMetric.name, facts: referenceMetric.facts, dimensions: referenceMetric.dimensions }}
+                properties={trialProperties ?? []}
+                tables={trialTables ?? {}}
+                datasourceId={trialDatasourceId ?? null}
+              />
+            </div>
             <MetricReferenceEditor
               metric={referenceMetric}
               model={model}

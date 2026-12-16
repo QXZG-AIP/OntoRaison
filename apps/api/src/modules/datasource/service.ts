@@ -213,6 +213,16 @@ export async function listDatasources(): Promise<DatasourcePublic[]> {
   return result;
 }
 
+/** Name for the audit ring; '-' when the row is missing or storage is down. */
+export async function lookupDatasourceName(id: string): Promise<string> {
+  try {
+    const row = await requireStore().datasources.findById(id);
+    return row?.name ?? id;
+  } catch {
+    return id;
+  }
+}
+
 export async function getDatasource(id: string): Promise<DatasourcePublic> {
   const found = await requireStore().datasources.findById(id);
   if (!found) {
