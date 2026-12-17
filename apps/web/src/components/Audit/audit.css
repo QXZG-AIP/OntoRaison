@@ -813,6 +813,13 @@
   box-shadow: 0 0 0 3px var(--mint);
   background: var(--paper);
 }
+/* 起始节点（最终结果）常驻高亮：不用外框，只用薄荷渐变底区分，选中态仍以光环表达。 */
+.ora-audit .ora-node[data-root='true'] {
+  background: linear-gradient(180deg, var(--mint) 0%, var(--paper) 58%);
+}
+.ora-audit .ora-node[data-root='true'] b {
+  color: var(--accent);
+}
 /* 简短标题：由 kind 映射而来（汇总/计数/过滤…），一行，给右上角分数徽章留位。 */
 .ora-node-head {
   display: flex;

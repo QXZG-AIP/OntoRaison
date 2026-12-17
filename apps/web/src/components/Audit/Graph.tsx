@@ -342,6 +342,7 @@ export default function Graph({ graph, selected, select, overlay, reveal, toolsE
                     type="button"
                     key={n.nodeId}
                     className="ora-node"
+                    data-root={n.nodeId === graph.rootNodeId || undefined}
                     aria-pressed={selected === n.nodeId}
                     onClick={() => select(n.nodeId)}
                     style={{
