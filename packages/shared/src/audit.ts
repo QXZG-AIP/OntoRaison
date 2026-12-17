@@ -58,6 +58,7 @@ export interface NumericAuditBundle {
     name: string;
     sql: string;
     sqlTextSource: string;
+    sqlTextSourceNote?: string;
   }[];
   coverage: { notAudited: { number?: string; reason?: string }[] };
   consistency: {

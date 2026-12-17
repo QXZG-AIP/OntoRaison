@@ -44,7 +44,17 @@ export default function AuditWorkspace({ launch, onBack, onClose }: Props) {
   const [pending, setPending] = useState(true);
   const [retry, setRetry] = useState(0);
   const [action, setAction] = useState<Launch>();
+  const [picked, setPicked] = useState<string>();
   const file = useRef<HTMLInputElement>(null);
+  const audits = record?.bundle.audits ?? [];
+  const byTarget = launch?.target
+    ? audits.find((item) => item.target.value.display === launch.target)
+    : undefined;
+  const activeId =
+    (picked && audits.some((item) => item.auditId === picked) ? picked : undefined) ??
+    byTarget?.auditId ??
+    audits[0]?.auditId;
+  const audit = audits.find((item) => item.auditId === activeId);
   const current = action ?? (!id ? launch : undefined);
   const previous = useRef<{ action: Launch; promise: Promise<string> }>();
   const navigate = (nextId: string) => {
@@ -104,6 +114,7 @@ export default function AuditWorkspace({ launch, onBack, onClose }: Props) {
       const saved = await read(key);
       if (active) {
         setRecord(saved);
+        setPicked(undefined);
         setPending(false);
       }
     }
@@ -123,24 +134,37 @@ export default function AuditWorkspace({ launch, onBack, onClose }: Props) {
 
   return (
     <div className="ora-audit">
-      <header className="ora-line ora-header">
+      <header className="ora-line ora-bar">
         {onBack && (
-          <button title="返回本体编辑器" onClick={onBack}>
+          <button
+            className="ora-tip-start"
+            data-tip="返回本体编辑器"
+            aria-label="返回本体编辑器"
+            onClick={onBack}
+          >
             <ArrowLeft size={17} />
           </button>
         )}
-        <ScanSearch size={19} />
+        <ScanSearch size={18} />
         <h1>数值审计</h1>
-        <span className="ora-spacer" />
-        {onClose && (
-          <button title="关闭审计" onClick={onClose}>
-            <X size={18} />
-          </button>
+        {audits.length > 1 && (
+          <nav className="ora-chips" aria-label="切换审计数值">
+            {audits.map((item) => (
+              <button
+                key={item.auditId}
+                aria-pressed={item.auditId === activeId}
+                title={item.target.description}
+                onClick={() => setPicked(item.auditId)}
+              >
+                {item.target.value.display}
+              </button>
+            ))}
+          </nav>
         )}
-      </header>
-      <div className="ora-line ora-picker">
+        <span className="ora-spacer" />
         <select
           aria-label="审计记录"
+          title="选择审计记录"
           value={pending || error ? '' : (record?.id ?? '')}
           disabled={pending}
           onChange={(e) => navigate(e.target.value)}
@@ -158,7 +182,6 @@ export default function AuditWorkspace({ launch, onBack, onClose }: Props) {
           ))}
           <option value="example">示例 · 车间设备开机率</option>
         </select>
-        <span className="ora-spacer" />
         <input
           type="file"
           accept=".json,application/json"
@@ -178,20 +201,41 @@ export default function AuditWorkspace({ launch, onBack, onClose }: Props) {
           }}
         />
         {notice && <small role="status">{notice}</small>}
-        <button title="复制审计链接" disabled={!record || pending || !!error} onClick={copyLink}>
+        <button
+          data-tip="复制审计链接"
+          aria-label="复制审计链接"
+          disabled={!record || pending || !!error}
+          onClick={copyLink}
+        >
           <Link2 size={16} />
         </button>
-        <button title="导入技能 JSON" disabled={pending} onClick={() => file.current?.click()}>
+        <button
+          data-tip="导入技能 JSON"
+          aria-label="导入技能 JSON"
+          disabled={pending}
+          onClick={() => file.current?.click()}
+        >
           <Upload size={16} />
         </button>
         <button
-          title="导出技能 JSON"
+          data-tip="导出技能 JSON"
+          aria-label="导出技能 JSON"
           disabled={!record || pending || !!error}
           onClick={() => record && download(record)}
         >
           <Download size={16} />
         </button>
-      </div>
+        {onClose && (
+          <button
+            className="ora-tip-end"
+            data-tip="关闭审计"
+            aria-label="关闭审计"
+            onClick={onClose}
+          >
+            <X size={18} />
+          </button>
+        )}
+      </header>
       <div className="ora-body">
         {pending ? (
           <div className="ora-status" role="status">
@@ -219,7 +263,15 @@ export default function AuditWorkspace({ launch, onBack, onClose }: Props) {
             </div>
           </div>
         ) : (
-          record && <Report key={record.id} record={record} target={launch?.target} />
+          record &&
+          audit && (
+            <Report
+              key={record.id + ':' + audit.auditId}
+              record={record}
+              audit={audit}
+              onAudit={setPicked}
+            />
+          )
         )}
       </div>
     </div>
