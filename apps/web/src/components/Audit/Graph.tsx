@@ -5,14 +5,26 @@ import type {
   ReactNode,
 } from 'react';
 import {
+  ArrowRightLeft,
   BookOpen,
   Calculator,
+  Circle,
+  Clock,
+  CopyX,
   Database,
+  Filter,
+  Hash,
+  Lightbulb,
+  Link,
   Maximize,
   Minus,
   MousePointerClick,
   Plus,
   Route,
+  ShieldCheck,
+  Sigma,
+  Target,
+  type LucideIcon,
 } from 'lucide-react';
 import type { AuditNode, NumericAudit } from '@ontology/shared';
 
@@ -46,6 +58,23 @@ export const KIND_LABEL: Record<string, string> = {
   reference: '引用',
   'ontology-count': '本体口径',
   'ontology-source': '本体口径',
+};
+
+// 节点头部类型图标：按受控枚举 kind 决定，不依赖节点是否带计算式 / 取数。
+const KIND_ICON: Record<string, LucideIcon> = {
+  'metric-result': Target,
+  aggregate: Sigma,
+  count: Hash,
+  filter: Filter,
+  window: Clock,
+  validation: ShieldCheck,
+  dedup: CopyX,
+  assumption: Lightbulb,
+  derived: ArrowRightLeft,
+  datasource: Database,
+  reference: Link,
+  'ontology-count': BookOpen,
+  'ontology-source': BookOpen,
 };
 
 // 描述结果边界口径的 kind：这些节点若未接入计算链（无边），应归到结果同列，
@@ -245,7 +274,7 @@ export default function Graph({ graph, selected, select, overlay }: Props) {
               </svg>
               {graph.nodes.map((n) => {
                 const point = positions.get(n.nodeId)!;
-                const Icon = n.dataFetch ? Database : n.calculation ? Calculator : BookOpen;
+                const Icon = KIND_ICON[n.kind] ?? Circle;
                 return (
                   <button
                     type="button"
@@ -262,7 +291,11 @@ export default function Graph({ graph, selected, select, overlay }: Props) {
                   >
                     <span className="ora-node-head">
                       <Icon size={13} />
-                      <span>{KIND_LABEL[n.kind] ?? '步骤'}</span>
+                      <span className="ora-node-kind">{KIND_LABEL[n.kind] ?? '步骤'}</span>
+                      <span className="ora-node-meta">
+                        {n.dataFetch && <Database size={11} />}
+                        {n.calculation && <Calculator size={11} />}
+                      </span>
                     </span>
                     <b title={n.value.display}>{n.value.display}</b>
                     <span className="ora-node-desc" title={n.title}>

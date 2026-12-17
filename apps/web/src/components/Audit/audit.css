@@ -737,11 +737,25 @@
   flex: none;
   color: var(--accent);
 }
-.ora-node-head > span {
+.ora-node-kind {
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* 属性徽标：数据库 / 计算器等，紧跟类型标签后；用次要色与小一号，和前面的类型图标区分。 */
+.ora-node-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  margin-left: 2px;
+  color: var(--sub);
+}
+.ora-node-meta > svg {
+  flex: none;
+  color: var(--sub);
+  opacity: 0.85;
 }
 /* 数字：左对齐、大字号、粗字重，上方细分隔线（与标题隔开）。 */
 .ora-node b {
