@@ -49,6 +49,7 @@ import type {
   TOntologyBinding,
   TOntologyDetail,
   TOntologyProduct,
+  TOntologyVersionDetail,
 } from 'librechat-data-provider';
 import {
   fetchOntologyBindingsOnce,
@@ -235,9 +236,16 @@ type BindingEditorState = {
 
 type RestoreState = 'idle' | 'loading' | 'ready';
 
+type SaveVersionOptions = {
+  contentOverride?: string;
+  description?: string;
+  cleanupConfirmed?: boolean;
+  applyAfterSave?: boolean;
+};
+
 type ConflictIntent =
   | { kind: 'restore' }
-  | { kind: 'save'; description: string; contentOverride?: string };
+  | { kind: 'save'; options: SaveVersionOptions };
 
 type ConflictState = {
   remote: { ontology: TOntologyDetail; binding: TOntologyBinding | null };
@@ -606,7 +614,7 @@ export default function OntologyWorkspace({
   const cacheFailedRef = useRef(false);
   const cacheDraftRef = useRef<(() => void) | null>(null);
   const saveVersionRef = useRef<
-    ((contentOverride?: string, description?: string, cleanupConfirmed?: boolean) => Promise<boolean | null>) | null
+    ((options?: SaveVersionOptions) => Promise<boolean | null>) | null
   >(null);
   const restoreRequestRef = useRef(0);
   const restoredForRef = useRef<string | null>(null);
@@ -625,7 +633,6 @@ export default function OntologyWorkspace({
   const applyMutation = useApplyOntologyMutation();
   const { state: instantiateState, start: startInstantiate } = useInstantiateRun();
   const queryClient = useQueryClient();
-  /** Ontology id → version that was confirmed to have at least one data binding. */
   const [bindingPromptId, setBindingPromptId] = useState<string | null>(null);
 
   const model = useMemo(() => parseOntology(draft), [draft]);
@@ -2076,16 +2083,14 @@ export default function OntologyWorkspace({
     hasPendingForm || (comparedToHead ? versionDirty || bindingChangedSincePublish : dirty || bindingDirty)
   );
   const hasUnsavedChanges = historyVersion == null && workingCopyHasChanges;
+  const publishBusy = updateMutation.isLoading || publishMutation.isLoading || applyMutation.isLoading ||
+    createBindingMutation.isLoading || updateBindingMutation.isLoading;
   const canSavePair =
-    contentReady && historyVersion == null && comparedToHead && !bindingParseError && !yamlError &&
-    !updateMutation.isLoading && !publishMutation.isLoading &&
-    !createBindingMutation.isLoading && !updateBindingMutation.isLoading;
+    contentReady && historyVersion == null && comparedToHead && !bindingParseError && !yamlError && !publishBusy;
   const formNeedsAttention = inspectorEditState === 'incomplete' || forms.needsConfirmation;
   const canPublish = hasUnsavedChanges && canSavePair && !formNeedsAttention;
   const publishReasonId = useId();
   const saveActionLabel = localize('com_ui_save');
-  const publishBusy = updateMutation.isLoading || publishMutation.isLoading ||
-    createBindingMutation.isLoading || updateBindingMutation.isLoading;
   const publishReasonKey = canPublish || historyVersion != null
     ? null
     : formNeedsAttention
@@ -2096,7 +2101,7 @@ export default function OntologyWorkspace({
         ? 'com_ui_ontology_publish_fix_yaml'
         : bindingParseError
           ? 'com_ui_ontology_publish_fix_binding'
-          : bindingsQuery.data == null
+          : !comparedToHead
             ? bindingLoadFailed
               ? 'com_ui_ontology_binding_load_error'
               : 'com_ui_ontology_publish_loading'
@@ -2109,11 +2114,48 @@ export default function OntologyWorkspace({
   const shownPublishReasonKey =
     editable && detailQuery.data?.ontology.id === selectedId ? publishReasonKey : null;
 
-  const saveVersion = useCallback(async function saveVersion(
-    contentOverride?: string,
-    description?: string,
-    cleanupConfirmed = false,
-  ): Promise<boolean | null> {
+  const applySavedVersion = useCallback((version: TOntologyVersionDetail, expectedRevision: number) => {
+    if (!selectedId || selectedOntologyRef.current !== selectedId || historyVersionRef.current != null) {
+      return;
+    }
+    if (!version.bindingSnapshot) {
+      setBindingPromptId(selectedId);
+      return;
+    }
+    applyMutation.mutate(
+      { id: selectedId, content: version.content, products: version.products, expectedRevision },
+      {
+        onSuccess: ({ ontology }) => {
+          if (selectedOntologyRef.current === ontology.id) {
+            remoteVersionPendingRef.current = false;
+            rememberWorkingCopy(ontology);
+          }
+          void fetchOntologyBindingsOnce(queryClient, ontology.id, ontology.version, { refresh: true }).catch(() => {});
+          showToast({
+            status: 'success',
+            message: localize('com_ui_ontology_apply_ok', { version: ontology.version }),
+          });
+          void startInstantiate(ontology.id).then((outcome) => {
+            const toast = instantiateOutcomeToast(localize, outcome);
+            if (toast) showToast(toast);
+          });
+        },
+        onError: (error) => {
+          showToast({
+            status: 'error',
+            message: localizeOntologyApiError(localize, error, 'com_ui_ontology_apply_error'),
+          });
+        },
+      },
+    );
+  }, [applyMutation, localize, queryClient, rememberWorkingCopy, selectedId, showToast, startInstantiate]);
+
+  const saveVersion = useCallback(async function saveVersion({
+    contentOverride,
+    description,
+    cleanupConfirmed,
+    applyAfterSave,
+  }: SaveVersionOptions = {}): Promise<boolean | null> {
     // Include a complete add form even when Save is clicked while its field still has focus.
     if (description == null && contentOverride == null && pendingInspectorEdit.current) {
       if (!canPublish) return false;
@@ -2138,7 +2180,7 @@ export default function OntologyWorkspace({
       const note = await askForDescription();
       if (note == null || selectedOntologyRef.current !== selectedId ||
         draftRef.current !== sourceToSave) return null;
-      return saveVersionRef.current?.(contentOverride, note) ?? false;
+      return saveVersionRef.current?.({ contentOverride, description: note, applyAfterSave }) ?? false;
     }
     const cleanup = activeBindingModel
       ? orphanedOntologyBindings(activeBindingModel, parseOntology(sourceToSave))
@@ -2154,7 +2196,7 @@ export default function OntologyWorkspace({
         confirmLabel: localize('com_ui_ontology_binding_cleanup_save'),
         destructive: true,
         onConfirm: async () => {
-          await saveVersion(contentOverride, description, true);
+          await saveVersion({ contentOverride, description, cleanupConfirmed: true, applyAfterSave });
         },
       });
       return false;
@@ -2237,6 +2279,10 @@ export default function OntologyWorkspace({
           ? localize('com_ui_ontology_version_saved', { version: result.version.yamlVersion || finalVersion })
           : localize('com_ui_ontology_saved'),
       });
+      if (applyAfterSave && result.version) {
+        // The version list can still point to the previous snapshot until its refetch completes.
+        applySavedVersion(result.version, result.ontology.revision);
+      }
       return true;
     } catch (error) {
       if ((error as { response?: { data?: { code?: string } } })?.response?.data?.code === 'INVALID_CONTENT' &&
@@ -2261,7 +2307,7 @@ export default function OntologyWorkspace({
             setConflict({
               remote: { ontology: latest.data.ontology, binding: bindings.bindings[0] ?? null },
               local: { ...local, content: contentOverride ?? local.content },
-              intent: { kind: 'save', contentOverride, description },
+              intent: { kind: 'save', options: { contentOverride, description, applyAfterSave } },
             });
           }
         } catch {
@@ -2283,6 +2329,7 @@ export default function OntologyWorkspace({
   }, [
     activeBindingContent,
     activeBindingModel,
+    applySavedVersion,
     bindingEditor,
     canPublish,
     canSavePair,
@@ -2372,7 +2419,7 @@ export default function OntologyWorkspace({
       if (intent.kind === 'save') {
         window.setTimeout(() => {
           if (selectedOntologyRef.current === selectedId) {
-            void saveVersionRef.current?.(intent.contentOverride, intent.description);
+            void saveVersionRef.current?.(intent.options);
           }
         }, 0);
       }
@@ -2653,80 +2700,16 @@ export default function OntologyWorkspace({
   const instantiateLabel = instantiateStatusLabel(localize, instantiateState);
   const instantiateBusy = isInstantiateIntermediate(instantiateState);
 
-  const applyOntology = useCallback(() => {
-    if (
-      !selectedId ||
-      historyVersion != null ||
-      yamlError ||
-      applyMutation.isLoading ||
-      isInstantiateIntermediate(instantiateState) ||
-      draft.length === 0
-    ) {
-      return;
-    }
-    const ontologyId = selectedId;
-    const version = model.metadata.version || '';
+  const canApply = canSavePair && !formNeedsAttention && draft.length > 0 && !instantiateBusy;
+  const applyOntology = () => {
+    if (!canApply || publishingRef.current) return;
     setBindingPromptId(null);
-    if (!versionHead?.bindingSnapshot) {
-      setBindingPromptId(ontologyId);
-      return;
+    if (hasUnsavedChanges) {
+      void saveVersion({ applyAfterSave: true });
+    } else if (versionHead) {
+      applySavedVersion(versionHead, savedRevisionRef.current);
     }
-    if (versionDirty || bindingChangedSincePublish) {
-      showToast({ status: 'error', message: localize('com_ui_ontology_apply_save_first') });
-      return;
-    }
-    applyMutation.mutate(
-      {
-        id: selectedId,
-        content: draft,
-        expectedRevision: savedRevisionRef.current,
-        products,
-      },
-      {
-        onSuccess: (applied) => {
-          remoteVersionPendingRef.current = false;
-          rememberWorkingCopy(applied.ontology);
-          void fetchOntologyBindingsOnce(queryClient, ontologyId, version, { refresh: true }).catch(() => {});
-          showToast({
-            status: 'success',
-            message: localize('com_ui_ontology_apply_ok', {
-              version: applied.ontology.version,
-            }),
-          });
-          void startInstantiate(applied.ontology.id).then((outcome) => {
-            const toast = instantiateOutcomeToast(localize, outcome);
-            if (toast) {
-              showToast(toast);
-            }
-          });
-        },
-        onError: (error) => {
-          showToast({
-            status: 'error',
-            message: localizeOntologyApiError(localize, error, 'com_ui_ontology_save_error'),
-          });
-        },
-      },
-    );
-  }, [
-    applyMutation,
-    bindingChangedSincePublish,
-    versionDirty,
-    versionHead,
-    draft,
-    historyVersion,
-    localize,
-    model.metadata.version,
-    products,
-    instantiateState,
-    queryClient,
-    rememberWorkingCopy,
-    savedRevision,
-    selectedId,
-    showToast,
-    startInstantiate,
-    yamlError,
-  ]);
+  };
 
   const reportImportFailure = useCallback(
     (file: ImportFile, failure: Partial<Omit<ImportFailure, keyof ImportFile>>) => {
@@ -4835,19 +4818,14 @@ export default function OntologyWorkspace({
                 <button
                   type="button"
                   onClick={applyOntology}
-                  disabled={
-                    !editable ||
-                    historyVersion != null ||
-                    Boolean(yamlError) ||
-                    draft.length === 0 ||
-                    applyMutation.isLoading ||
-                    instantiateBusy
-                  }
+                  disabled={!canApply}
                   className={TOOL_BUTTON}
                   title={
                     instantiateBusy && instantiateLabel
                       ? instantiateLabel
-                      : localize('com_ui_ontology_apply_hint')
+                      : localize(hasUnsavedChanges
+                        ? shownPublishReasonKey ?? 'com_ui_ontology_apply_save_hint'
+                        : 'com_ui_ontology_apply_hint')
                   }
                 >
                   {applyMutation.isLoading || instantiateBusy ? (

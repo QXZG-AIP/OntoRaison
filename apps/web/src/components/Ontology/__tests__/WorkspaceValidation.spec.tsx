@@ -4,8 +4,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TOntologyVersionDetail } from '@ontology/shared';
 import en from '~/locales/en/translation.json';
-import { api } from '~/api/client';
+import { aolApi, api } from '~/api/client';
 import { OntologyRuntimeProvider } from '~/runtime';
 import Workspace from '../Workspace';
 
@@ -87,7 +88,7 @@ function renderWorkspace(existing = true) {
 function renderApplyWorkspace() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <OntologyRuntimeProvider value={{ apiBaseUrl: '/api', showApply: true }}>
+    <OntologyRuntimeProvider value={{ apiBaseUrl: '/api', aolApiBaseUrl: '/api/aol', showApply: true }}>
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
           <MemoryRouter initialEntries={[`/ontology?ontology=${id}`]}>
@@ -99,13 +100,17 @@ function renderApplyWorkspace() {
   );
 }
 
-function mockApi(existing = true) {
+function mockApi(existing = true, options: {
+  head?: TOntologyVersionDetail;
+  binding?: { id: string; revision: number; content: string };
+} = {}) {
+  const { head, binding } = options;
   return vi.spyOn(api, 'get').mockImplementation(async (path) => {
     if (path === '/ontologies') return { data: { ontologies: existing ? [detail] : [] } };
     if (path === `/ontologies/${id}`) return { data: { ontology: detail } };
     if (path === `/ontologies/${id}/revision`) return { data: { id, revision: 1, bindingRevision: 0 } };
-    if (path === `/ontologies/${id}/bindings`) return { data: { bindings: [] } };
-    if (path === `/ontologies/${id}/versions`) return { data: { versions: [], head: null } };
+    if (path === `/ontologies/${id}/bindings`) return { data: { bindings: binding ? [binding] : [] } };
+    if (path === `/ontologies/${id}/versions`) return { data: { versions: head ? [head] : [], head: head ?? null } };
     if (path === '/datasources') return { data: { datasources: [] } };
     if (/^\/ontologies\/[^/]+\/confirmations$/.test(path))
       return { data: { confirmations: [], summary: { total: 0, confirmed: 0, pending: 0, byAnchor: [] } } };
@@ -521,16 +526,141 @@ classBindings:
   });
 });
 
-describe('Workspace binding prompt', () => {
-  it('asks for a data binding only after applying a version without one', async () => {
+describe('Workspace Apply', () => {
+  const binding = {
+    id: 'b1', revision: 1,
+    content: 'binding: test.binding\nboundOntology: test\nboundOntologyVersion: 1.0.0\nclassBindings: { Thing: { source: db.tables.things } }\n',
+  };
+  const head: TOntologyVersionDetail = {
+    versionNumber: 1, yamlVersion: detail.version, content, products: [], source: 'manual',
+    createdAt: detail.createdAt, bindingSnapshot: { bindingKey: 'test.binding', content: binding.content },
+  };
+  const versionsPath = `/ontologies/${id}/versions`;
+  const applyPath = `/ontologies/${id}/apply`;
+
+  async function clickApply() {
+    const button = await screen.findByRole('button', { name: en.com_ui_ontology_apply });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+  }
+
+  function mockInstantiate() {
+    return vi.spyOn(aolApi, 'post').mockResolvedValue({ data: { data: { status: 'skipped' } } });
+  }
+
+  it('applies a clean snapshot and starts instantiation without asking for a new version', async () => {
+    mockApi(true, { head, binding });
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { ontology: detail } });
+    const instantiate = mockInstantiate();
+    renderApplyWorkspace();
+    await clickApply();
+    await waitFor(() => expect(instantiate).toHaveBeenCalledOnce());
+    expect(post.mock.calls).toEqual([[applyPath, { content, products: [], expectedRevision: 1 }]]);
+    expect(instantiate).toHaveBeenCalledWith('/v1/aol/instantiate', expect.objectContaining({ ontologyId: id }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it.each(['ontology', 'binding'])('saves a changed %s and applies the returned snapshot before instantiation', async (change) => {
+    const draft = change === 'ontology' ? content.replace('description: Test', 'description: Updated') : content;
+    mockApi(true, { head: change === 'binding' ? { ...head, bindingSnapshot: null } : head, binding });
+    const ontology = { ...detail, content: draft.replace('1.0.0', '1.0.1'), version: '1.0.1', revision: 2 };
+    const version = { ...head, content: ontology.content, yamlVersion: ontology.version, versionNumber: 2 };
+    const post = vi.spyOn(api, 'post')
+      .mockResolvedValueOnce({ data: { ontology, version, binding } })
+      .mockResolvedValueOnce({ data: { ontology } });
+    const instantiate = mockInstantiate();
+    renderApplyWorkspace();
+    if (change === 'ontology') {
+      fireEvent.change(await openYamlEditor(), { target: { value: draft } });
+    }
+    await clickApply();
+    const dialog = within(await screen.findByRole('dialog', { name: en.com_ui_ontology_save_version }));
+    expect(post).not.toHaveBeenCalled();
+    expect(instantiate).not.toHaveBeenCalled();
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: '  New mapping  ' } });
+    fireEvent.click(dialog.getByRole('button', { name: en.com_ui_ontology_confirm_save }));
+    await waitFor(() => expect(instantiate).toHaveBeenCalledOnce());
+    expect(post.mock.calls).toEqual([
+      [versionsPath, expect.objectContaining({
+        changeDescription: 'New mapping', expectedRevision: 1, binding: expect.objectContaining({ id: binding.id }),
+      })],
+      [applyPath, { content: ontology.content, products: [], expectedRevision: 2 }],
+    ]);
+    expect(post.mock.invocationCallOrder[1]).toBeLessThan(instantiate.mock.invocationCallOrder[0]);
+  });
+
+  it('drops the apply request on cancellation and leaves a subsequent regular save independent', async () => {
+    mockApi(true, { binding });
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { ontology: detail, version: head, binding } });
+    const instantiate = mockInstantiate();
+    renderApplyWorkspace();
+    await clickApply();
+    fireEvent.click(await screen.findByRole('button', { name: en.com_ui_cancel }));
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: en.com_ui_save }));
+    fireEvent.click(await screen.findByRole('button', { name: en.com_ui_ontology_confirm_save }));
+    await screen.findByText(en.com_ui_ontology_version_saved.replace('{{version}}', detail.version));
+    expect(post.mock.calls.map(([path]) => path)).toEqual([versionsPath]);
+    expect(instantiate).not.toHaveBeenCalled();
+  });
+
+  it('stops before applying when saving fails', async () => {
+    mockApi(true, { binding });
+    const post = vi.spyOn(api, 'post').mockRejectedValue(new Error('Save failed'));
+    const instantiate = mockInstantiate();
+    renderApplyWorkspace();
+    await clickApply();
+    fireEvent.click(await screen.findByRole('button', { name: en.com_ui_ontology_confirm_save }));
+    await screen.findByText(en.com_ui_ontology_save_error);
+    expect(post.mock.calls.map(([path]) => path)).toEqual([versionsPath]);
+    expect(instantiate).not.toHaveBeenCalled();
+  });
+
+  it('continues after the user confirms a save retry, but never instantiates a failed apply', async () => {
+    mockApi(true, { binding });
+    const post = vi.spyOn(api, 'post')
+      .mockRejectedValueOnce({ response: { status: 409, data: { code: 'REVISION_CONFLICT' } } })
+      .mockResolvedValueOnce({ data: { ontology: { ...detail, revision: 2 }, version: head, binding } })
+      .mockRejectedValueOnce(new Error('Apply failed'));
+    const instantiate = mockInstantiate();
+    renderApplyWorkspace();
+    await clickApply();
+    fireEvent.click(await screen.findByRole('button', { name: en.com_ui_ontology_confirm_save }));
+    const retry = await screen.findByRole('button', { name: en.com_ui_ontology_conflict_overwrite_save });
+    expect(post).toHaveBeenCalledOnce();
+    fireEvent.click(retry);
+    await screen.findByText(en.com_ui_ontology_apply_error);
+    expect(post.mock.calls.map(([path]) => path)).toEqual([versionsPath, versionsPath, applyPath]);
+    expect(instantiate).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unchanged version without a binding intact', async () => {
+    mockApi(true, { head: { ...head, bindingSnapshot: null } });
+    const post = vi.spyOn(api, 'post');
+    const instantiate = mockInstantiate();
+    renderApplyWorkspace();
+    await clickApply();
+    expect(await screen.findByText(en.com_ui_ontology_binding_missing)).toBeVisible();
+    expect(post).not.toHaveBeenCalled();
+    expect(instantiate).not.toHaveBeenCalled();
+  });
+
+  it('asks for a data binding only after saving a first version without one', async () => {
     mockApi();
+    const post = vi.spyOn(api, 'post').mockResolvedValue({
+      data: { ontology: detail, version: { ...head, bindingSnapshot: null }, binding: null },
+    });
+    const instantiate = mockInstantiate();
     renderApplyWorkspace();
     await screen.findByTestId('graph-source', {}, { timeout: 5_000 });
     expect(screen.queryByText(en.com_ui_ontology_binding_missing)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_apply }));
+    await clickApply();
+    fireEvent.click(await screen.findByRole('button', { name: en.com_ui_ontology_confirm_save }));
 
     expect(await screen.findByText(en.com_ui_ontology_binding_missing)).toBeVisible();
+    expect(post.mock.calls.map(([path]) => path)).toEqual([versionsPath]);
+    expect(instantiate).not.toHaveBeenCalled();
     expect(screen.getByText(en.com_ui_ontology_binding_missing_hint)).toBeVisible();
     fireEvent.click(
       screen.getByRole('button', { name: en.com_ui_ontology_binding_missing_action }),
