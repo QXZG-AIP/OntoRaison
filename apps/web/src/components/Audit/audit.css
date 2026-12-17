@@ -215,6 +215,27 @@
   gap: 18px;
   padding: 14px 18px;
 }
+/* 总体描述框：左列可整体收起，右边置信度始终可见。 */
+.ora-hero-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ora-audit .ora-hero-toggle {
+  align-self: flex-start;
+  gap: 5px;
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sub);
+}
+.ora-audit .ora-hero-toggle svg {
+  color: var(--accent);
+}
+.ora-hero[data-collapsed] {
+  padding-block: 9px;
+}
 .ora-caption {
   font-size: 11px;
   border-radius: 5px;
@@ -255,6 +276,20 @@
 .ora-audit .ora-score:hover:not(:disabled) {
   background: transparent;
   color: var(--sub);
+}
+/* 总体描述收起后，置信度也退化成一行小字。 */
+.ora-audit .ora-score[data-compact] {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  border-left: 0;
+  padding: 0;
+}
+.ora-score-compact {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sub);
+  white-space: nowrap;
 }
 .ora-score-top {
   display: flex;
@@ -834,8 +869,11 @@
   color: var(--accent);
   font-size: 12px;
 }
-.ora-tip[data-ok='false'] b {
+.ora-tip[data-tone='warn'] b {
   color: var(--amber);
+}
+.ora-tip[data-tone='info'] b {
+  color: var(--ink);
 }
 /* 节点详情：概览 → 计算 → 依据 → 取数，逐层展开。 */
 .ora-pop-body h3 {

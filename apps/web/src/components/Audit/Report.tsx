@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import {
   BookOpen,
@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AuditNode, NumericAudit, SavedAudit } from '@ontology/shared';
-import Graph, { KIND_LABEL } from './Graph';
+import Graph, { KIND_LABEL, type RevealSection } from './Graph';
 
 const SEVERITY: Record<string, number> = { 高: 3, 中: 2, 低: 1 };
 const SQL_SOURCE_LABEL: Record<string, string> = {
@@ -48,6 +48,7 @@ function NodeDetail({
   graph,
   close,
   select,
+  focus,
   onAudit,
 }: {
   record: SavedAudit;
@@ -55,6 +56,8 @@ function NodeDetail({
   graph: NumericAudit['graph'];
   close: () => void;
   select: (id: string) => void;
+  /** 点节点头部属性图标时传入，定位到对应章节；普通点选为 null，从顶部显示。 */
+  focus?: RevealSection | null;
   onAudit: (id: string) => void;
 }) {
   const { bundle } = record;
@@ -79,12 +82,29 @@ function NodeDetail({
   const [width, setWidth] = useState<number>();
   const asideRef = useRef<HTMLElement>(null);
   const minWidthRef = useRef(0);
+  const calcRef = useRef<HTMLElement>(null);
+  const basisRef = useRef<HTMLElement>(null);
+  const dataRef = useRef<HTMLElement>(null);
   // 未手动拖过时，CSS 默认宽度就是最小宽度；拖过之后据此作为下限，避免“越拉越只能变宽”。
   useLayoutEffect(() => {
     if (width === undefined && asideRef.current) {
       minWidthRef.current = asideRef.current.offsetWidth;
     }
   });
+  // 点节点头部属性图标定位到对应章节；普通点选则回到顶部。
+  useEffect(() => {
+    const body = asideRef.current?.querySelector<HTMLElement>('.ora-pop-body');
+    if (!body) return;
+    if (focus) {
+      const target =
+        focus === 'calc' ? calcRef.current : focus === 'basis' ? basisRef.current : dataRef.current;
+      if (!target) return;
+      const top = target.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
+      body.scrollTo({ top: Math.max(0, top - 4), behavior: 'smooth' });
+    } else {
+      body.scrollTo({ top: 0 });
+    }
+  }, [focus, node.nodeId]);
   // 拖详情浮层左边缘改宽度：最窄回到默认宽度，最宽留出两侧 12px 边距。
   function startResize(event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
@@ -147,7 +167,7 @@ function NodeDetail({
         </div>
 
         {calculation && (
-          <section className="ora-sec">
+          <section className="ora-sec" ref={calcRef}>
             <h4>
               <Calculator size={14} />
               计算过程
@@ -209,7 +229,7 @@ function NodeDetail({
           <p>{node.method}</p>
         </section>
 
-        <section className="ora-sec">
+        <section className="ora-sec" ref={basisRef}>
           <h4>
             <BookOpen size={14} />
             本体依据
@@ -227,7 +247,7 @@ function NodeDetail({
         </section>
 
         {dataFetch && (
-          <section className="ora-sec">
+          <section className="ora-sec" ref={dataRef}>
             <h4>
               <Database size={14} />
               数据来源
@@ -304,10 +324,24 @@ function Trace({
   onAudit: (id: string) => void;
 }) {
   // 默认不选中任何节点：先让用户看到概述与链路全貌，点击后才浮出详情。
-  const [selection, select] = useState<string | null>(null);
+  const [selection, setSelection] = useState<string | null>(null);
+  // 详情浮层要定位到的章节；普通点选为 null，从顶部显示。
+  const [focus, setFocus] = useState<RevealSection | null>(null);
   const [risksOpen, setRisksOpen] = useState(false);
+  // 顶部总体描述框：默认展开，可收起让出纵向空间。
+  const [heroOpen, setHeroOpen] = useState(true);
   const [riskTab, setRiskTab] = useState<'risks' | 'checks' | 'gaps'>('risks');
   const node = selection ? audit.graph.nodes.find((n) => n.nodeId === selection) : undefined;
+  // 普通点选：打开详情并从顶部开始显示。
+  const select = (id: string | null) => {
+    setSelection(id);
+    setFocus(null);
+  };
+  // 点节点头部属性图标：打开详情并定位到对应章节。
+  const reveal = (id: string, section: RevealSection) => {
+    setSelection(id);
+    setFocus(section);
+  };
   const { confidence, graph } = audit;
   const { bundle } = record;
   const limits = Array.from(new Set([...audit.caveats, ...(bundle.provenance.limitations ?? [])]));
@@ -319,43 +353,63 @@ function Trace({
   const { checks, total, passed } = bundle.consistency;
   return (
     <>
-      <div className="ora-hero">
-        <div>
-          <span className="ora-caption">
-            {record.source === 'example'
-              ? '示例数据'
-              : record.source === 'import'
-                ? '技能记录'
-                : '自动生成'}
-          </span>
-          <h2>{audit.target.description}</h2>
-          <div className="ora-result">{audit.target.value.display}</div>
-          <p>{audit.summary}</p>
+      <div className="ora-hero" data-collapsed={!heroOpen || undefined}>
+        <div className="ora-hero-main">
+          <button
+            type="button"
+            className="ora-hero-toggle"
+            aria-expanded={heroOpen}
+            onClick={() => setHeroOpen((open) => !open)}
+          >
+            {heroOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            总体描述
+          </button>
+          {heroOpen && (
+            <div>
+              <span className="ora-caption">
+                {record.source === 'example'
+                  ? '示例数据'
+                  : record.source === 'import'
+                    ? '技能记录'
+                    : '自动生成'}
+              </span>
+              <h2>{audit.target.description}</h2>
+              <div className="ora-result">{audit.target.value.display}</div>
+              <p>{audit.summary}</p>
+            </div>
+          )}
         </div>
         {/* 整块置信度就是风险面板的开关：点开出现风险提示，再点收起。 */}
         <button
           type="button"
           className="ora-score"
+          data-compact={!heroOpen || undefined}
           aria-label="置信度"
           aria-expanded={risksOpen}
           onClick={() => setRisksOpen((open) => !open)}
         >
-          <span className="ora-conf">置信度</span>
-          <span className="ora-score-top">
-            <b className="ora-pct">{confidence.percent}%</b>
-            <span className="ora-level" data-level={confidence.level}>
-              {confidence.level}
-            </span>
-          </span>
-          <div className="ora-meter" data-tip={`依据评分 ${confidence.score} / ${confidence.max}`}>
-            <div style={{ width: confidence.percent + '%' }} />
-          </div>
-          {risks.length > 0 && (
-            <span className="ora-risk-entry" data-tip="建议修正口径">
-              <ShieldAlert size={13} />
-              {highRisks > 0 ? `${highRisks} 个高风险点` : `${risks.length} 个风险点`}
-              <ChevronRight size={13} />
-            </span>
+          {heroOpen ? (
+            <>
+              <span className="ora-conf">置信度</span>
+              <span className="ora-score-top">
+                <b className="ora-pct">{confidence.percent}%</b>
+                <span className="ora-level" data-level={confidence.level}>
+                  {confidence.level}
+                </span>
+              </span>
+              <div className="ora-meter" data-tip={`依据评分 ${confidence.score} / ${confidence.max}`}>
+                <div style={{ width: confidence.percent + '%' }} />
+              </div>
+              {risks.length > 0 && (
+                <span className="ora-risk-entry" data-tip="建议修正口径">
+                  <ShieldAlert size={13} />
+                  {highRisks > 0 ? `${highRisks} 个高风险点` : `${risks.length} 个风险点`}
+                  <ChevronRight size={13} />
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="ora-score-compact">置信度：{confidence.percent}%</span>
           )}
         </button>
       </div>
@@ -494,6 +548,7 @@ function Trace({
         graph={graph}
         selected={selection}
         select={select}
+        reveal={reveal}
         overlay={
           node ? (
             <NodeDetail
@@ -502,6 +557,7 @@ function Trace({
               graph={graph}
               close={() => select(null)}
               select={select}
+              focus={focus}
               onAudit={onAudit}
             />
           ) : undefined

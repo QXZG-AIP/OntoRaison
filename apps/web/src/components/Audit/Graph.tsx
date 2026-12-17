@@ -6,6 +6,7 @@ import type {
 } from 'react';
 import {
   ArrowRightLeft,
+  BookMarked,
   BookOpen,
   Calculator,
   Circle,
@@ -26,7 +27,10 @@ import {
   Target,
   type LucideIcon,
 } from 'lucide-react';
-import type { AuditNode, NumericAudit } from '@ontology/shared';
+import type { NumericAudit } from '@ontology/shared';
+
+// 详情面板中与节点头部属性图标一一对应的章节，点击图标后定位到该章节。
+export type RevealSection = 'calc' | 'basis' | 'data';
 
 type Props = {
   graph: NumericAudit['graph'];
@@ -35,6 +39,8 @@ type Props = {
   select: (id: string | null) => void;
   /** 浮在画布右侧的节点详情，仅在选中节点时传入。 */
   overlay?: ReactNode;
+  /** 点击节点头部属性图标时，打开详情并定位到对应章节。 */
+  reveal?: (id: string, section: RevealSection) => void;
 };
 // 节点卡宽度固定、高度由内容决定；这里只规定最大占位，供画布尺寸与行距估算。
 const W = 248,
@@ -77,9 +83,28 @@ const KIND_ICON: Record<string, LucideIcon> = {
   'ontology-source': BookOpen,
 };
 
+// 类型图标悬浮说明：把简短步骤名展开成一句业务人也能看懂的说明。
+const KIND_DESC: Record<string, string> = {
+  'metric-result': '审计目标对应的最终数值结果。',
+  aggregate: '把多个数值加总求和。',
+  count: '统计满足条件的记录数量。',
+  filter: '按条件筛选数据。',
+  window: '限定统计的时间范围。',
+  validation: '用多种方式核对计算结果。',
+  dedup: '去掉重复记录后再统计。',
+  assumption: '计算所依赖的前提假设。',
+  derived: '在不同单位或口径间换算。',
+  datasource: '从业务数据源取数。',
+  reference: '引用其它审计或口径。',
+  'ontology-count': '基于本体定义的口径计数。',
+  'ontology-source': '基于本体定义的口径来源。',
+};
+
 // 描述结果边界口径的 kind：这些节点若未接入计算链（无边），应归到结果同列，
 // 而不是按 depth 被甩到最右列；其它类型的游离节点仍保持自己的 depth 列。
 const RESULT_SCOPE_KINDS = new Set(['window', 'filter', 'assumption']);
+
+type TipTone = 'ok' | 'warn' | 'info';
 
 function layout(graph: Props['graph']) {
   const connected = new Set<string>();
@@ -118,7 +143,7 @@ function layout(graph: Props['graph']) {
   };
 }
 
-export default function Graph({ graph, selected, select, overlay }: Props) {
+export default function Graph({ graph, selected, select, overlay, reveal }: Props) {
   const { positions, width, height } = useMemo(() => layout(graph), [graph]);
   const view = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState<number>();
@@ -128,8 +153,9 @@ export default function Graph({ graph, selected, select, overlay }: Props) {
     x: number;
     y: number;
     below: boolean;
-    ok: boolean;
-    reason: string;
+    tone: TipTone;
+    title: string;
+    body?: string;
   }>();
   const dragged = useRef(false);
   const scale = zoom ?? 1;
@@ -184,16 +210,17 @@ export default function Graph({ graph, selected, select, overlay }: Props) {
     }
     dragged.current = false;
   }
-  // 分数徽章的浮动提示：贴在徽章上方（贴顶时改放下方）。
-  function showTip(el: HTMLElement, node: AuditNode) {
+  // 图标/徽章的浮动提示：贴在元素上方（贴顶时改放下方）。
+  function showTip(el: Element, title: string, body?: string, tone: TipTone = 'info') {
     const rect = el.getBoundingClientRect();
     const half = 130;
     setTip({
       x: Math.min(Math.max(rect.left + rect.width / 2, half), window.innerWidth - half),
       y: rect.top < 96 ? rect.bottom : rect.top,
       below: rect.top < 96,
-      ok: node.score === 2,
-      reason: node.scoreReason,
+      tone,
+      title,
+      body,
     });
   }
   const linked = new Set<string>(selected ? [selected] : []);
@@ -290,11 +317,66 @@ export default function Graph({ graph, selected, select, overlay }: Props) {
                     }}
                   >
                     <span className="ora-node-head">
-                      <Icon size={13} />
+                      <Icon
+                        size={13}
+                        onMouseEnter={(event) =>
+                          showTip(event.currentTarget, KIND_LABEL[n.kind] ?? '步骤', KIND_DESC[n.kind])
+                        }
+                        onMouseLeave={() => setTip(undefined)}
+                      />
                       <span className="ora-node-kind">{KIND_LABEL[n.kind] ?? '步骤'}</span>
                       <span className="ora-node-meta">
-                        {n.dataFetch && <Database size={11} />}
-                        {n.calculation && <Calculator size={11} />}
+                        {n.dataFetch && (
+                          <Database
+                            size={11}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              reveal?.(n.nodeId, 'data');
+                            }}
+                            onMouseEnter={(event) =>
+                              showTip(
+                                event.currentTarget,
+                                '有数据取数',
+                                '此步骤从数据源读取数据，可查看 SQL 与取数参数。',
+                              )
+                            }
+                            onMouseLeave={() => setTip(undefined)}
+                          />
+                        )}
+                        {n.calculation && (
+                          <Calculator
+                            size={11}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              reveal?.(n.nodeId, 'calc');
+                            }}
+                            onMouseEnter={(event) =>
+                              showTip(
+                                event.currentTarget,
+                                '有计算过程',
+                                '此步骤包含计算式，可查看表达式与入参。',
+                              )
+                            }
+                            onMouseLeave={() => setTip(undefined)}
+                          />
+                        )}
+                        {n.ontologyBasis?.length > 0 && (
+                          <BookMarked
+                            size={11}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              reveal?.(n.nodeId, 'basis');
+                            }}
+                            onMouseEnter={(event) =>
+                              showTip(
+                                event.currentTarget,
+                                '有本体依据',
+                                `引用 ${n.ontologyBasis.length} 条本体口径，可查看依据详情。`,
+                              )
+                            }
+                            onMouseLeave={() => setTip(undefined)}
+                          />
+                        )}
                       </span>
                     </span>
                     <b title={n.value.display}>{n.value.display}</b>
@@ -304,7 +386,14 @@ export default function Graph({ graph, selected, select, overlay }: Props) {
                     <span
                       className="ora-node-score"
                       data-ok={n.score === 2}
-                      onMouseEnter={(event) => showTip(event.currentTarget, n)}
+                      onMouseEnter={(event) =>
+                        showTip(
+                          event.currentTarget,
+                          n.score === 2 ? '有本体依据' : '缺少本体依据',
+                          n.scoreReason,
+                          n.score === 2 ? 'ok' : 'warn',
+                        )
+                      }
                       onMouseLeave={() => setTip(undefined)}
                     >
                       {n.score}分
@@ -321,12 +410,12 @@ export default function Graph({ graph, selected, select, overlay }: Props) {
         {tip && (
           <div
             className={tip.below ? 'ora-tip ora-tip-below' : 'ora-tip'}
-            data-ok={tip.ok}
+            data-tone={tip.tone}
             role="tooltip"
             style={{ left: tip.x, top: tip.y }}
           >
-            <b>{tip.ok ? '有本体依据' : '缺少本体依据'}</b>
-            {tip.reason}
+            <b>{tip.title}</b>
+            {tip.body}
           </div>
         )}
       </div>
