@@ -233,9 +233,6 @@
 .ora-audit .ora-hero-toggle svg {
   color: var(--accent);
 }
-.ora-hero[data-collapsed] {
-  padding-block: 9px;
-}
 .ora-caption {
   font-size: 11px;
   border-radius: 5px;
@@ -277,18 +274,33 @@
   background: transparent;
   color: var(--sub);
 }
-/* 总体描述收起后，置信度也退化成一行小字。 */
-.ora-audit .ora-score[data-compact] {
-  display: flex;
+/* 收起后画布标题栏里的恢复入口：打开总体描述 + 置信度，用强调色做成胶囊。 */
+.ora-audit .ora-hero-restore {
+  flex: none;
   align-items: center;
-  justify-content: flex-end;
-  border-left: 0;
-  padding: 0;
-}
-.ora-score-compact {
+  gap: 5px;
+  padding: 4px 11px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--sub);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--mint);
+}
+.ora-audit .ora-hero-restore:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--paper);
+}
+.ora-hero-restore svg {
+  color: inherit;
+}
+.ora-hero-restore-sep {
+  width: 1px;
+  height: 12px;
+  background: currentColor;
+  opacity: 0.4;
+}
+.ora-hero-restore-conf {
   white-space: nowrap;
 }
 .ora-score-top {
@@ -635,14 +647,59 @@
   padding: 6px 13px;
   min-height: 45px;
   border-bottom: 1px solid var(--line);
-  gap: 6px;
+  gap: 10px;
 }
 .ora-tools strong {
   flex: none;
   font-weight: 650;
 }
-.ora-tools small {
+/* 标题栏身份区：图标 + 数据来源，右侧节点数做成小徽标。 */
+.ora-graph-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink);
+}
+.ora-graph-title svg {
+  color: var(--accent);
+}
+.ora-node-count {
   flex: none;
+  font-size: 12px;
+  color: var(--sub);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 9px;
+  white-space: nowrap;
+}
+/* 缩放控制：收纳成一组边框控件，减号 / 百分比 / 加号 / 适应画布。 */
+.ora-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+}
+.ora-tools .ora-zoom button {
+  padding: 4px;
+  border-radius: 6px;
+}
+.ora-zoom .ora-zoom-pct {
+  min-width: 40px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.ora-zoom .ora-tip-end {
+  margin-left: 3px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+  border-radius: 0 6px 6px 0;
 }
 .ora-tools button {
   padding: 6px;
@@ -1216,14 +1273,18 @@
     font-size: 18px;
   }
   .ora-score div,
-  .ora-tools > small:first-of-type {
+  .ora-node-count {
     display: none;
   }
   .ora-risk-entry {
     flex: none;
   }
-  /* 竖屏工具条放不下引导语，保留缩放按钮。 */
+  /* 竖屏工具条放不下引导语，保留缩放按钮；恢复入口只留「打开 总体描述」。 */
   .ora-guide {
+    display: none;
+  }
+  .ora-hero-restore-sep,
+  .ora-hero-restore-conf {
     display: none;
   }
   .ora-body {

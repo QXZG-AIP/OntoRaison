@@ -353,18 +353,18 @@ function Trace({
   const { checks, total, passed } = bundle.consistency;
   return (
     <>
-      <div className="ora-hero" data-collapsed={!heroOpen || undefined}>
-        <div className="ora-hero-main">
-          <button
-            type="button"
-            className="ora-hero-toggle"
-            aria-expanded={heroOpen}
-            onClick={() => setHeroOpen((open) => !open)}
-          >
-            {heroOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            总体描述
-          </button>
-          {heroOpen && (
+      {heroOpen && (
+        <div className="ora-hero">
+          <div className="ora-hero-main">
+            <button
+              type="button"
+              className="ora-hero-toggle"
+              title="收起总体描述"
+              onClick={() => setHeroOpen(false)}
+            >
+              <ChevronUp size={14} />
+              总体描述
+            </button>
             <div>
               <span className="ora-caption">
                 {record.source === 'example'
@@ -377,42 +377,35 @@ function Trace({
               <div className="ora-result">{audit.target.value.display}</div>
               <p>{audit.summary}</p>
             </div>
-          )}
-        </div>
-        {/* 整块置信度就是风险面板的开关：点开出现风险提示，再点收起。 */}
-        <button
-          type="button"
-          className="ora-score"
-          data-compact={!heroOpen || undefined}
-          aria-label="置信度"
-          aria-expanded={risksOpen}
-          onClick={() => setRisksOpen((open) => !open)}
-        >
-          {heroOpen ? (
-            <>
-              <span className="ora-conf">置信度</span>
-              <span className="ora-score-top">
-                <b className="ora-pct">{confidence.percent}%</b>
-                <span className="ora-level" data-level={confidence.level}>
-                  {confidence.level}
-                </span>
+          </div>
+          {/* 整块置信度就是风险面板的开关：点开出现风险提示，再点收起。 */}
+          <button
+            type="button"
+            className="ora-score"
+            aria-label="置信度"
+            aria-expanded={risksOpen}
+            onClick={() => setRisksOpen((open) => !open)}
+          >
+            <span className="ora-conf">置信度</span>
+            <span className="ora-score-top">
+              <b className="ora-pct">{confidence.percent}%</b>
+              <span className="ora-level" data-level={confidence.level}>
+                {confidence.level}
               </span>
-              <div className="ora-meter" data-tip={`依据评分 ${confidence.score} / ${confidence.max}`}>
-                <div style={{ width: confidence.percent + '%' }} />
-              </div>
-              {risks.length > 0 && (
-                <span className="ora-risk-entry" data-tip="建议修正口径">
-                  <ShieldAlert size={13} />
-                  {highRisks > 0 ? `${highRisks} 个高风险点` : `${risks.length} 个风险点`}
-                  <ChevronRight size={13} />
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="ora-score-compact">置信度：{confidence.percent}%</span>
-          )}
-        </button>
-      </div>
+            </span>
+            <div className="ora-meter" data-tip={`依据评分 ${confidence.score} / ${confidence.max}`}>
+              <div style={{ width: confidence.percent + '%' }} />
+            </div>
+            {risks.length > 0 && (
+              <span className="ora-risk-entry" data-tip="建议修正口径">
+                <ShieldAlert size={13} />
+                {highRisks > 0 ? `${highRisks} 个高风险点` : `${risks.length} 个风险点`}
+                <ChevronRight size={13} />
+              </span>
+            )}
+          </button>
+        </div>
+      )}
 
       {/* 风险提示默认不占版面，完全由置信度那一块控制显隐。 */}
       {risksOpen && (
@@ -549,6 +542,21 @@ function Trace({
         selected={selection}
         select={select}
         reveal={reveal}
+        toolsExtra={
+          heroOpen ? undefined : (
+            <button
+              type="button"
+              className="ora-hero-restore"
+              title="展开总体描述"
+              onClick={() => setHeroOpen(true)}
+            >
+              <ChevronDown size={14} />
+              打开 总体描述
+              <span className="ora-hero-restore-sep" />
+              <span className="ora-hero-restore-conf">置信度：{confidence.percent}%</span>
+            </button>
+          )
+        }
         overlay={
           node ? (
             <NodeDetail

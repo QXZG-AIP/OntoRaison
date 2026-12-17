@@ -41,6 +41,8 @@ type Props = {
   overlay?: ReactNode;
   /** 点击节点头部属性图标时，打开详情并定位到对应章节。 */
   reveal?: (id: string, section: RevealSection) => void;
+  /** 画布标题栏前部追加的内容（如收起后的总体描述入口）。 */
+  toolsExtra?: ReactNode;
 };
 // 节点卡宽度固定、高度由内容决定；这里只规定最大占位，供画布尺寸与行距估算。
 const W = 248,
@@ -143,7 +145,7 @@ function layout(graph: Props['graph']) {
   };
 }
 
-export default function Graph({ graph, selected, select, overlay, reveal }: Props) {
+export default function Graph({ graph, selected, select, overlay, reveal, toolsExtra }: Props) {
   const { positions, width, height } = useMemo(() => layout(graph), [graph]);
   const view = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState<number>();
@@ -167,6 +169,25 @@ export default function Graph({ graph, selected, select, overlay, reveal }: Prop
     update();
     return () => observer.disconnect();
   }, [width, height]);
+  // 鼠标滚轮缩放：以光标为中心缩放，并阻止页面随之滚动。
+  useEffect(() => {
+    const el = view.current!;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const mx = event.clientX - rect.left;
+      const my = event.clientY - rect.top;
+      const next = Math.min(2, Math.max(0.3, scale + (event.deltaY < 0 ? 0.1 : -0.1)));
+      if (next === scale) return;
+      const cx = (el.scrollLeft + mx) / scale;
+      const cy = (el.scrollTop + my) / scale;
+      setZoom(next);
+      el.scrollLeft = cx * next - mx;
+      el.scrollTop = cy * next - my;
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [scale]);
   useEffect(() => {
     if (!selected) return;
     const point = positions.get(selected);
@@ -227,28 +248,42 @@ export default function Graph({ graph, selected, select, overlay, reveal }: Prop
   return (
     <section className="ora-graph">
       <div className="ora-line ora-tools">
-        <Route size={16} />
-        <strong>数据来源</strong>
-        <small>{graph.nodes.length} 个节点</small>
+        <span className="ora-graph-title">
+          <Route size={16} />
+          <strong>数据来源</strong>
+        </span>
+        {toolsExtra}
+        <span className="ora-node-count">{graph.nodes.length} 个节点</span>
         <span className="ora-guide">
           <MousePointerClick size={13} />
           点击节点查看依据与计算过程
         </span>
         <span className="ora-spacer" />
-        <button data-tip="缩小" onClick={() => setZoom(Math.max(0.3, scale - 0.1))}>
-          <Minus size={15} />
-        </button>
-        <small>{Math.round(scale * 100)}%</small>
-        <button data-tip="放大" onClick={() => setZoom(Math.min(2, scale + 0.1))}>
-          <Plus size={15} />
-        </button>
-        <button
-          className="ora-tip-end"
-          data-tip="适应画布"
-          onClick={() => setZoom(fit)}
-        >
-          <Maximize size={15} />
-        </button>
+        <div className="ora-zoom" role="group" aria-label="缩放控制">
+          <button
+            data-tip="缩小"
+            aria-label="缩小"
+            onClick={() => setZoom(Math.max(0.3, scale - 0.1))}
+          >
+            <Minus size={15} />
+          </button>
+          <span className="ora-zoom-pct">{Math.round(scale * 100)}%</span>
+          <button
+            data-tip="放大"
+            aria-label="放大"
+            onClick={() => setZoom(Math.min(2, scale + 0.1))}
+          >
+            <Plus size={15} />
+          </button>
+          <button
+            className="ora-tip-end"
+            data-tip="适应画布"
+            aria-label="适应画布"
+            onClick={() => setZoom(fit)}
+          >
+            <Maximize size={15} />
+          </button>
+        </div>
       </div>
       <div className="ora-stage">
         <div
