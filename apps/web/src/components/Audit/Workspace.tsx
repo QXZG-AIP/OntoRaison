@@ -1,25 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Download, Link2, LoaderCircle, ScanSearch, Upload, X } from 'lucide-react';
+import { ArrowLeft, FileText, Link2, LoaderCircle, ScanSearch, X } from 'lucide-react';
 import type { AuditSummary, SavedAudit } from '@ontology/shared';
 import type { OntologyEditorProps } from '../../OntologyEditor';
 import { api } from '../../api/client';
 import Report from './Report';
+import { exportWord } from './exportWord';
 import './audit.css';
 
 type Launch = NonNullable<OntologyEditorProps['auditLaunch']>;
 type Props = { launch?: Launch; onBack?: () => void; onClose?: () => void };
-
-function download(record: SavedAudit) {
-  const href = URL.createObjectURL(
-    new Blob([JSON.stringify(record.bundle, null, 2)], { type: 'application/json' }),
-  );
-  const link = document.createElement('a');
-  link.href = href;
-  link.download = record.id + '.audit.json';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(href), 1000);
-}
 
 async function read(id: string) {
   if (!/^(example|[a-f0-9]{64})$/.test(id)) throw new Error('无效的审计链接');
@@ -45,7 +35,6 @@ export default function AuditWorkspace({ launch, onBack, onClose }: Props) {
   const [retry, setRetry] = useState(0);
   const [action, setAction] = useState<Launch>();
   const [picked, setPicked] = useState<string>();
-  const file = useRef<HTMLInputElement>(null);
   const audits = record?.bundle.audits ?? [];
   const byTarget = launch?.target
     ? audits.find((item) => item.target.value.display === launch.target)
@@ -182,24 +171,6 @@ export default function AuditWorkspace({ launch, onBack, onClose }: Props) {
           ))}
           <option value="example">示例 · 车间设备开机率</option>
         </select>
-        <input
-          type="file"
-          accept=".json,application/json"
-          ref={file}
-          hidden
-          onChange={(event) => {
-            const source = event.target.files?.[0];
-            event.target.value = '';
-            if (source)
-              setAction({
-                run: async () => {
-                  if (source.size > 3000000) throw new RangeError();
-                  const payload = JSON.parse(await source.text());
-                  return (await api.post<SavedAudit>('/audits', payload)).data.id;
-                },
-              });
-          }}
-        />
         {notice && <small role="status">{notice}</small>}
         <button
           data-tip="复制审计链接"
@@ -210,20 +181,12 @@ export default function AuditWorkspace({ launch, onBack, onClose }: Props) {
           <Link2 size={16} />
         </button>
         <button
-          data-tip="导入技能 JSON"
-          aria-label="导入技能 JSON"
-          disabled={pending}
-          onClick={() => file.current?.click()}
+          data-tip="导出为 Word 文档"
+          aria-label="导出为 Word 文档"
+          disabled={!record || !audit || pending || !!error}
+          onClick={() => record && exportWord(record)}
         >
-          <Upload size={16} />
-        </button>
-        <button
-          data-tip="导出技能 JSON"
-          aria-label="导出技能 JSON"
-          disabled={!record || pending || !!error}
-          onClick={() => record && download(record)}
-        >
-          <Download size={16} />
+          <FileText size={16} />
         </button>
         {onClose && (
           <button

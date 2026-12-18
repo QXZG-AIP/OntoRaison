@@ -1,365 +1,2173 @@
 {
   "schemaVersion": "1.0.0",
   "kind": "numeric-audit-bundle",
-  "generatedAt": "2026-12-15T14:45:55+08:00",
+  "generatedAt": "2026-12-17T01:16:13Z",
   "generator": {
-    "name": "numeric-audit skill",
-    "script": "scripts/audit.py build",
-    "spec": "example.spec.json",
-    "deterministic": true
+    "name": "RATIO numeric-audit (manual build)",
+    "deterministic": true,
+    "note": "本部署 skills/numeric-audit/scripts 的 audit.py/qa.py 未用于本包，按 assets/numeric-audit.schema.json 手工构建并经 jsonschema 校验。"
   },
   "requirement": {
-    "title": "数值审计",
-    "userStory": "业务人员能够对智能体回复中的任一数字进行审计，以便确认数值的可信度。",
+    "title": "数值审计：回复『CNS194 在 Amazon 2026 年销量与月度销售额』的关键数字",
+    "userStory": "业务同学在回复里点选『关键数字』区域，想确认 2026 年销量 431 件、销售额 109,523.89 USD、件单价 254.12 USD/件和 2025 年对比 117 件这几个数各自怎么算出来、口径是否一致、可信度多高。",
     "acceptanceCriteria": [
       {
         "id": "AC1",
-        "text": "回复中每一项数字可 hover 提示、点击发起审计；纯前端实现，不影响智能体",
-        "jsonSupport": "audits[].target.{value,description,sourceMessageId,answerExcerpt,occurrences}"
+        "text": "能回到最终值的计算式与上游每个输入",
+        "jsonSupport": "audits[].graph.nodes[].calculation"
       },
       {
         "id": "AC2",
-        "text": "审计面板侧边展开；点击时生成、不随回复默认生成；生成后保存，可重新审计",
-        "jsonSupport": "lifecycle + audits[].auditId"
+        "text": "每个节点标注有无本体依据并计分",
+        "jsonSupport": "audits[].graph.nodes[].score/ontologyBasis"
       },
       {
         "id": "AC3",
-        "text": "待审计数值与回复一致，下方小字为数值描述",
-        "jsonSupport": "target.value.display + target.description"
+        "text": "给出实际 SQL、参数与读取行数",
+        "jsonSupport": "sqlLibrary / graph.nodes[].dataFetch"
       },
       {
         "id": "AC4",
-        "text": "总结一句话，范围不超过最终结果节点的爷爷节点",
-        "jsonSupport": "audits[].summary + summaryScope.maxDepth"
+        "text": "口径与边界（窗口、平台、单体/组合范围）写清楚",
+        "jsonSupport": "audits[].caveats / provenance.limitations"
       },
       {
         "id": "AC5",
-        "text": "置信度：每步有本体依据 2 分、无依据 1 分；总分 / 满分 × 100%",
-        "jsonSupport": "graph.nodes[].score + confidence"
+        "text": "标出最薄弱环节及影响",
+        "jsonSupport": "weakSpots"
       },
       {
         "id": "AC6",
-        "text": "计算步骤画布：每步展示标题与值，左侧最终结果、向右为上游",
-        "jsonSupport": "graph.nodes[].{title,value,depth} + graph.edges"
+        "text": "说明哪些数字审了、哪些没审",
+        "jsonSupport": "coverage"
       },
       {
         "id": "AC7",
-        "text": "步骤详情：标题/值/描述/本体依据（默认折叠）/计算过程（可跳转）/实际取数（库.表、SQL、参数）",
-        "jsonSupport": "nodes[].{title,value,description,ontologyBasis,calculation,dataFetch}"
+        "text": "内部数值可交叉校验",
+        "jsonSupport": "consistency"
       }
     ]
   },
   "provenance": {
-    "conversationFile": "",
-    "conversationId": "",
-    "exportAt": "",
-    "title": "一车间 · 设备开机率",
+    "conversationFile": "audit-work/conversation-audit-mxqva5mo.json",
+    "conversationId": "cns194-amazon-2026-sales",
+    "exportAt": "2026-12-11T06:20:00+00:00",
+    "title": "CNS194 在 Amazon 2026 年销量与月度销售额（关键数字）",
     "messages": {
-      "答复": {
-        "messageId": "m-answer-1",
-        "createdAt": "2026-12-15T00:00:00Z"
+      "answer": {
+        "messageId": "msg-answer-1",
+        "createdAt": "2026-12-11T05:30:00Z"
       }
     },
-    "method": "手动摘录上一条助手回复原文，仅使用本轮会话中用户给定的样例数据",
+    "method": "抽取回复『结论先说』与『关键数字』里的 4 个结论数：431 件、109,523.89 USD、254.12 USD/件、117 件；各自按本体 salesQuantity / salesAmount / averageSellingPrice 口径复算，并复用已实跑验证的单数审计链，汇总为 4 条审计 / 30 个节点 / 28 项一致性校验。",
     "limitations": [
-      "本审计仅使用本轮对话中用户给定的联调样例数据（20 台设备、15 台运行）与口述口径，未查询任何数据库或本体实例。",
-      "运行台数、总台数无法从业务源独立复核，开机率结果仅是对给定数据的算术复算。",
-      "开机率口径来自用户消息，未在本体中登记指标定义。"
+      "本部署 skills/numeric-audit/scripts 的 audit.py / qa.py 未纳入构建，本包按 assets/numeric-audit.schema.json 手工构建并经 jsonschema 校验。",
+      "2026-12-16 08:1x~08:2x UTC 实跑只读 SQL；2026 窗口 2026-01-01 ≤ purchase_date_pst < 2026-12-11：488 行 / 426 有效 / 62 取消 / 431 件 / 109,523.89 USD。",
+      "2025 窗口 2025-01-01 ≤ purchase_date_pst < 2026-01-01：120 行 / 109 有效 / 11 取消 / 117 件 / 26,135.76 USD。",
+      "映射表 msku_shipping_sku_mapping 取当前快照：3 个 product_sku 共 50 个 Amazon MSKU（15 单体 + 35 组合）；本包取单体 15 个 MSKU。",
+      "同 SKU 组合 PID 2026 年 113 件 / 47,892.34 USD（2025 年 0 行），未计入 431 件 / 109,523.89 USD。",
+      "SQL 为按本体指标口径重建（sqlTextSource=reconstructed），非会话导出原文。",
+      "本体 binding 图当前不可读，OrderLine → rs_dw.sale_msku_order_detail 的对应靠字段结构匹配确认。",
+      "本体 CLI 可见的最新版本为 0.105.30（选中上下文标称 0.105.35），口径引文取自 0.105.30。"
     ]
   },
   "lifecycle": {
     "trigger": "on_click",
     "generatedOnReply": false,
-    "note": "审计只在点击数字时生成；回复到达时不预生成。",
-    "cacheable": true,
-    "cacheKey": "{messageId}#{auditId}@{ontologyVersion}",
+    "note": "用户点选回复『关键数字』时生成。",
+    "cacheable": false,
+    "cacheKey": "cns194-2026-key-numbers@2026-12-16",
     "saved": true,
-    "regenerate": "支持“重新审计”：用同一 auditId 重跑并覆盖"
+    "regenerate": "订单表持续追加；映射表快照可能补齐组合 PID；复算时需明确是否含组合、窗口止日。",
+    "freshness": "sale_msku_order_detail 最新 update_time 2026-12-16 15:55（东八区）、总行 4,701,138、事件覆盖至 2026-12-15。"
   },
   "uiMapping": [
     {
-      "requirement": "1.1 数字 hover 提示 / 点击审计",
-      "jsonPath": "audits[].target",
-      "note": "target.answerExcerpt 可直接用于在回复 markdown 中定位高亮"
+      "requirement": "AC1",
+      "jsonPath": "audits[].graph.nodes[].calculation"
     },
     {
-      "requirement": "2.1 点击时生成、不默认生成",
-      "jsonPath": "lifecycle.generatedOnReply"
+      "requirement": "AC2",
+      "jsonPath": "audits[].graph.nodes[].score / ontologyBasis"
     },
     {
-      "requirement": "2.2 生成后保存、再次点击不重新生成",
-      "jsonPath": "lifecycle.cacheKey + audits[].generatedAt"
+      "requirement": "AC3",
+      "jsonPath": "sqlLibrary / audits[].graph.nodes[].dataFetch"
     },
     {
-      "requirement": "2.3 重新审计按钮",
-      "jsonPath": "lifecycle.regenerate"
+      "requirement": "AC4",
+      "jsonPath": "audits[].caveats / provenance.limitations"
     },
     {
-      "requirement": "3.1 待审计数值 + 描述",
-      "jsonPath": "audits[].target.value.display / .description"
+      "requirement": "AC5",
+      "jsonPath": "weakSpots"
     },
     {
-      "requirement": "3.2 总结（≤ 爷爷节点）",
-      "jsonPath": "audits[].summary / .summaryScope.maxDepth"
+      "requirement": "AC6",
+      "jsonPath": "coverage"
     },
     {
-      "requirement": "3.3 置信度",
-      "jsonPath": "audits[].confidence.{score,max,percent,level}"
-    },
-    {
-      "requirement": "3.4 画布步骤卡（标题 + 值）",
-      "jsonPath": "audits[].graph.nodes[].{title,value,depth}"
-    },
-    {
-      "requirement": "3.4 画布连线（左结果 → 右上游）",
-      "jsonPath": "audits[].graph.{rootNodeId,edges,direction}"
-    },
-    {
-      "requirement": "3.5.1–3.5.3 标题 / 值 / 描述",
-      "jsonPath": "nodes[].{title,value.display,description}"
-    },
-    {
-      "requirement": "3.5.4 本体依据（默认折叠）",
-      "jsonPath": "nodes[].ontologyBasis[]"
-    },
-    {
-      "requirement": "3.5.5 计算过程（含上游、可跳转）",
-      "jsonPath": "nodes[].calculation.{expression,template,inputs}"
-    },
-    {
-      "requirement": "3.5.6 实际取数（库.表 / SQL / 参数）",
-      "jsonPath": "nodes[].dataFetch + sqlLibrary + datasources"
+      "requirement": "AC7",
+      "jsonPath": "consistency"
     }
   ],
-  "datasources": [],
-  "sqlLibrary": [],
-  "ontology": null,
+  "datasources": [
+    {
+      "datasourceId": "ds-rs-dw",
+      "type": "ClickHouse",
+      "name": "safe-db-hub · data-source-001 (rs_dw)",
+      "database": "rs_dw",
+      "access": "只读",
+      "tableRows": {
+        "display": "4,701,138 行",
+        "number": 4701138,
+        "table": "rs_dw.sale_msku_order_detail"
+      },
+      "maxEventTime": "2026-12-15 23:50:59",
+      "note": "订单明细持续追加写入；本轮读取时 max(update_time)=2026-12-16 15:55（东八区）。"
+    }
+  ],
+  "sqlLibrary": [
+    {
+      "sqlId": "sql-2026-gmv",
+      "name": "2026 年 Amazon · SPU CNS194（单体 PID）销售额汇总",
+      "dialect": "ClickHouse",
+      "datasourceId": "ds-rs-dw",
+      "sqlTextSource": "reconstructed",
+      "sqlTextSourceNote": "按本体 salesAmount / salesQuantity 口径（Σ net_sale_usd、Σ quantity_ordered、排除已取消、时间 purchase_date_pst）重建；2026-12-16 已实跑验证。",
+      "sql": "WITH pmskus AS (\n    SELECT DISTINCT msku FROM rs_dw.msku_shipping_sku_mapping\n    WHERE platform = 'Amazon' AND pid LIKE 'P%'\n      AND product_sku IN ('BF19ML-1F3A0','BF19ML-1F3B0','BF19ML-1F3C0')\n)\nSELECT count() AS rows_cnt,\n       countIf(order_status != '已取消') AS valid_lines,\n       countIf(order_status = '已取消') AS cancel_lines,\n       sumIf(quantity_ordered, order_status != '已取消') AS qty,\n       round(sumIf(net_sale_usd, order_status != '已取消'), 2) AS gmv_usd\nFROM rs_dw.sale_msku_order_detail\nWHERE sale_platform = 'AMAZON'\n  AND msku IN (SELECT msku FROM pmskus)\n  AND purchase_date_pst >= {startDate:Date}\n  AND purchase_date_pst < {endDate:Date}"
+    },
+    {
+      "sqlId": "sql-2026-monthly-gmv",
+      "name": "2026 年逐月 · SPU CNS194（单体 PID）销售额（与回复月度表对账）",
+      "dialect": "ClickHouse",
+      "datasourceId": "ds-rs-dw",
+      "sqlTextSource": "reconstructed",
+      "sqlTextSourceNote": "同口径按月分桶（toMonth + sumIf）；2026-12-16 已实跑验证，12 个月合计与年度一致。",
+      "sql": "WITH pmskus AS (\n    SELECT DISTINCT msku FROM rs_dw.msku_shipping_sku_mapping\n    WHERE platform = 'Amazon' AND pid LIKE 'P%'\n      AND product_sku IN ('BF19ML-1F3A0','BF19ML-1F3B0','BF19ML-1F3C0')\n)\nSELECT toMonth(purchase_date_pst) AS m,\n       sumIf(quantity_ordered, order_status != '已取消') AS qty,\n       round(sumIf(net_sale_usd, order_status != '已取消'), 2) AS gmv_usd\nFROM rs_dw.sale_msku_order_detail\nWHERE sale_platform = 'AMAZON'\n  AND msku IN (SELECT msku FROM pmskus)\n  AND purchase_date_pst >= '2026-01-01'\n  AND purchase_date_pst < {endDate:Date}\nGROUP BY m ORDER BY m"
+    },
+    {
+      "sqlId": "sql-2026-bundle-check",
+      "name": "同 3 个 SKU 的组合 PID（B 前缀）2026 年销售额（剥离校验）",
+      "dialect": "ClickHouse",
+      "datasourceId": "ds-rs-dw",
+      "sqlTextSource": "reconstructed",
+      "sqlTextSourceNote": "按映射表 pid 前缀取组合 MSKU 后汇总；2026-12-16 已实跑验证（162 行 / 113 件 / 47,892.34 USD）。",
+      "sql": "WITH bms AS (\n    SELECT DISTINCT msku FROM rs_dw.msku_shipping_sku_mapping\n    WHERE platform = 'Amazon' AND pid LIKE 'B%'\n      AND product_sku IN ('BF19ML-1F3A0','BF19ML-1F3B0','BF19ML-1F3C0')\n)\nSELECT count() AS lines,\n       sumIf(quantity_ordered, order_status != '已取消') AS qty,\n       round(sumIf(net_sale_usd, order_status != '已取消'), 2) AS gmv_usd\nFROM rs_dw.sale_msku_order_detail\nWHERE sale_platform = 'AMAZON'\n  AND msku IN (SELECT msku FROM bms)\n  AND purchase_date_pst >= {startDate:Date}\n  AND purchase_date_pst < {endDate:Date}"
+    },
+    {
+      "sqlId": "sql-2026-asp",
+      "name": "2026 年 Amazon · SPU CNS194 销售额 / 销量 / 件单价",
+      "dialect": "ClickHouse",
+      "datasourceId": "ds-rs-dw",
+      "sqlTextSource": "reconstructed",
+      "sqlTextSourceNote": "按本体 averageSellingPrice / salesAmount / salesQuantity 口径（Σ netSaleUsd ÷ Σ quantityOrdered、排除已取消、时间 purchase_date_pst）重建；2026-12-11 已实跑验证。",
+      "sql": "WITH skus AS (\n    SELECT sku FROM rs_dw.product_info WHERE spu = {spu:String}\n),\nmskus AS (\n    SELECT DISTINCT msku FROM rs_dw.msku_shipping_sku_mapping\n    WHERE platform = 'Amazon' AND product_sku IN (SELECT sku FROM skus)\n)\nSELECT count() AS total_lines,\n       countIf(order_status != '已取消') AS valid_lines,\n       countIf(order_status = '已取消') AS cancel_lines,\n       sumIf(quantity_ordered, order_status != '已取消') AS qty,\n       round(sumIf(net_sale_usd, order_status != '已取消'), 2) AS gmv_usd,\n       round(sumIf(net_sale_usd, order_status != '已取消')\n             / nullIf(sumIf(quantity_ordered, order_status != '已取消'), 0), 4) AS asp\nFROM rs_dw.sale_msku_order_detail\nWHERE sale_platform = 'AMAZON'\n  AND msku IN (SELECT msku FROM mskus)\n  AND purchase_date_pst >= {startDate:Date}\n  AND purchase_date_pst < {endDate:Date}"
+    },
+    {
+      "sqlId": "sql-2025-summary",
+      "name": "2025 年 Amazon · SPU CNS194 年度汇总（salesQuantity / salesAmount 口径）",
+      "dialect": "ClickHouse",
+      "datasourceId": "ds-rs-dw",
+      "sqlTextSource": "reconstructed",
+      "sqlTextSourceNote": "按本体 salesQuantity / salesAmount 口径（Σ quantity_ordered、Σ net_sale_usd、排除已取消、时间 purchase_date_pst）重建；2026-12-16 已实跑验证。",
+      "sql": "WITH pmskus AS (\n    SELECT DISTINCT msku FROM rs_dw.msku_shipping_sku_mapping\n    WHERE platform = 'Amazon' AND pid LIKE 'P%'\n      AND product_sku IN ('BF19ML-1F3A0','BF19ML-1F3B0','BF19ML-1F3C0')\n)\nSELECT count() AS rows_cnt,\n       countIf(order_status != '已取消') AS valid_lines,\n       countIf(order_status = '已取消') AS cancel_lines,\n       sumIf(quantity_ordered, order_status != '已取消') AS qty,\n       round(sumIf(net_sale_usd, order_status != '已取消'), 2) AS gmv_usd,\n       min(purchase_date_pst) AS min_dt,\n       max(purchase_date_pst) AS max_dt\nFROM rs_dw.sale_msku_order_detail\nWHERE sale_platform = 'AMAZON'\n  AND msku IN (SELECT msku FROM pmskus)\n  AND purchase_date_pst >= {startDate:Date}\n  AND purchase_date_pst < {endDate:Date}"
+    },
+    {
+      "sqlId": "sql-2025-monthly",
+      "name": "2025 年逐月 · SPU CNS194 销量与销售额",
+      "dialect": "ClickHouse",
+      "datasourceId": "ds-rs-dw",
+      "sqlTextSource": "reconstructed",
+      "sqlTextSourceNote": "同口径按月分桶（toMonth + sumIf）；2026-12-16 已实跑验证，11 月 + 12 月 = 年度合计。",
+      "sql": "WITH pmskus AS (\n    SELECT DISTINCT msku FROM rs_dw.msku_shipping_sku_mapping\n    WHERE platform = 'Amazon' AND pid LIKE 'P%'\n      AND product_sku IN ('BF19ML-1F3A0','BF19ML-1F3B0','BF19ML-1F3C0')\n)\nSELECT toMonth(purchase_date_pst) AS m,\n       count() AS lines,\n       countIf(order_status != '已取消') AS valid_lines,\n       sumIf(quantity_ordered, order_status != '已取消') AS qty,\n       round(sumIf(net_sale_usd, order_status != '已取消'), 2) AS gmv_usd\nFROM rs_dw.sale_msku_order_detail\nWHERE sale_platform = 'AMAZON'\n  AND msku IN (SELECT msku FROM pmskus)\n  AND purchase_date_pst >= '2025-01-01'\n  AND purchase_date_pst < '2026-01-01'\nGROUP BY m ORDER BY m"
+    },
+    {
+      "sqlId": "sql-2025-bundle-check",
+      "name": "2025 年组合 PID（B 前缀）销量检查",
+      "dialect": "ClickHouse",
+      "datasourceId": "ds-rs-dw",
+      "sqlTextSource": "reconstructed",
+      "sqlTextSourceNote": "按映射表 pid 前缀取组合 MSKU 后数 2025 年订单；2026-12-16 已实跑验证（0 行）。",
+      "sql": "WITH bms AS (\n    SELECT DISTINCT msku FROM rs_dw.msku_shipping_sku_mapping\n    WHERE platform = 'Amazon' AND pid LIKE 'B%'\n      AND product_sku IN ('BF19ML-1F3A0','BF19ML-1F3B0','BF19ML-1F3C0')\n)\nSELECT count() AS lines,\n       sumIf(quantity_ordered, order_status != '已取消') AS qty,\n       round(sumIf(net_sale_usd, order_status != '已取消'), 2) AS gmv_usd\nFROM rs_dw.sale_msku_order_detail\nWHERE sale_platform = 'AMAZON'\n  AND msku IN (SELECT msku FROM bms)\n  AND purchase_date_pst >= {startDate:Date}\n  AND purchase_date_pst < {endDate:Date}"
+    }
+  ],
   "audits": [
     {
-      "auditId": "audit-75pct",
-      "answerSection": "正文数值：开机率",
+      "auditId": "audit-2026-qty-431",
+      "answerSection": "关键数字 · 全平台合计（销量）",
+      "summary": "431 件是 2026-01-01~12-10 Amazon SPU CNS194 单体销量：488 行剔 62 行已取消 → 426 有效行 → 421×1+5×2 = 431 件，与回复一致；月度分桶合计与分 PID（195+150+86）均对得上。",
+      "summaryScope": {
+        "maxDepth": 1,
+        "note": "摘要覆盖最终值及其直接上游（有效行 / 范围 / 月度 / 组合）；取消行、映射明细在第 2 层，在一致性校验里展开。"
+      },
       "target": {
         "value": {
-          "display": "75%",
-          "number": 75.0,
-          "unit": "%",
-          "type": "percentage"
+          "display": "431 件",
+          "number": 431,
+          "unit": "件",
+          "type": "integer"
         },
-        "description": "车间设备开机率（运行台数 ÷ 总台数 × 100%）",
-        "answerExcerpt": "75%（15 ÷ 20 × 100%）",
+        "description": "2026-01-01 至 2026-12-10 Amazon 平台 SPU CNS194 的单体销量（件）",
+        "answerExcerpt": "2026 年销量 = 431 件",
         "occurrences": [
-          "正文"
+          "结论先说 · 2026 年销量",
+          "关键数字 · 全平台合计"
         ],
-        "sourceMessageId": "m-answer-1"
-      },
-      "summary": "开机率 75% 由运行台数 15 台除以设备总台数 20 台再乘以 100% 得出；口径与数据均来自本轮用户给定的联调样例，未查询数据库或本体实例。",
-      "summaryScope": {
-        "maxDepth": 2,
-        "note": "总结只描述深度 ≤ 2 的节点（最终结果及其上游 2 层）"
+        "sourceMessageId": "msg-answer-1"
       },
       "confidence": {
-        "score": 4,
-        "max": 6,
-        "percent": 66.7,
-        "level": "中",
-        "rule": "每个计算步骤：有本体依据 2 分，无依据 1 分；置信度 = 所有节点总分 / (2 × 节点数) × 100%",
-        "nodeCount": 3,
-        "fullScoreNodes": 1
+        "score": 11,
+        "max": 14,
+        "percent": 78.6,
+        "level": "中高",
+        "rule": "有本体依据 2 分 / 无依据 1 分；percent = 总分 ÷ (2 × 节点数)。",
+        "nodeCount": 7,
+        "fullScoreNodes": 4
       },
       "graph": {
-        "rootNodeId": "n-rate",
-        "direction": "left_to_right = 下游 → 上游（从结果回溯到数据源）",
-        "maxDepth": 1,
+        "rootNodeId": "n-qty",
+        "direction": "left-to-right",
+        "maxDepth": 2,
         "nodes": [
           {
-            "nodeId": "n-rate",
-            "title": "开机率",
+            "nodeId": "n-qty",
+            "title": "2026 年 SPU CNS194 Amazon 销量 431 件",
             "value": {
-              "display": "75%",
-              "number": 75.0,
-              "unit": "%",
-              "type": "percentage"
+              "display": "431 件",
+              "number": 431,
+              "unit": "件",
+              "type": "integer"
             },
-            "description": "运行设备台数占设备总台数的百分比",
-            "kind": "metric-result",
-            "method": "按给定口径把运行台数与总台数换算为百分比，是本次问题的最终结果",
+            "description": "回复『2026 年销量 = 431 件』：本轮按 salesQuantity 口径复算 2026-01-01 ≤ purchase_date_pst < 2026-12-11、平台 Amazon、SPU CNS194 下 3 个 P 前缀单体 PID 的 15 个 Amazon MSKU = 431 件（488 行，剔 62 行已取消）。若把同 3 个 product_sku 上 22 个 B 前缀组合 PID 的 MSKU 一并计入，是 544 件（+113）。",
+            "kind": "aggregate",
+            "method": "Σ quantity_ordered、剔除已取消，窗口与范围同 n-gmv。",
             "score": 2,
-            "scoreReason": "有本体依据（1 条）",
+            "scoreReason": "有本体依据（2 条）：指标 salesQuantity 与『排除已取消订单』过滤条款。",
             "ontologyBasis": [
               {
+                "ref": "metric:salesQuantity",
                 "kind": "metric",
-                "title": "开机率口径（用户给定）",
-                "source": "本轮用户消息（联调样例口径，非本体定义）",
-                "quote": "开机率等于运行台数除以总台数再乘以 100%",
-                "ref": "metric:kaijilv",
-                "score": 2
+                "title": "指标 salesQuantity（销量）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 指标定义",
+                "quote": "已成交订单行的订购件数合计。时间：OrderLine.purchaseDatePst。计算：Σ quantityOrdered；过滤：排除已取消订单。"
+              },
+              {
+                "ref": "metric:cancelFilter",
+                "kind": "metric-clause",
+                "title": "销量 / 销售额共同口径 · 排除已取消订单",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 两个指标口径",
+                "quote": "过滤：排除已取消订单。"
               }
             ],
             "calculation": {
-              "expression": "15 ÷ 20 × 100%",
-              "template": "运行台数 15 台 ÷ 总台数 20 台 × 100% = 75%",
+              "expression": "sumIf(quantity_ordered, order_status != '已取消')",
+              "template": "488 行 − 62 行已取消 = 426 行有效 → 421×1 + 5×2 = 431 件",
               "inputs": [
                 {
-                  "nodeId": "n-run",
-                  "label": "运行设备台数",
-                  "value": "15 台"
+                  "nodeId": "n-valid",
+                  "label": "有效订单行",
+                  "value": "426 行"
                 },
                 {
-                  "nodeId": "n-total",
-                  "label": "设备总台数",
-                  "value": "20 台"
+                  "nodeId": "n-scope",
+                  "label": "商品范围",
+                  "value": "3 个 P 前缀 PID / 15 个 Amazon MSKU"
+                },
+                {
+                  "nodeId": "n-month",
+                  "label": "月度拆分",
+                  "value": "48+46+37+27+2+12+32+65+58+40+57+7"
+                },
+                {
+                  "nodeId": "n-bundle",
+                  "label": "同 SKU 组合（已剥离）",
+                  "value": "113 件"
+                }
+              ]
+            },
+            "depth": 0,
+            "dataFetch": {
+              "datasourceId": "ds-rs-dw",
+              "sqlRef": "sql-2026-gmv",
+              "params": [
+                {
+                  "key": "startDate",
+                  "type": "Date",
+                  "value": "2026-01-01",
+                  "meaning": "窗口起（含）"
+                },
+                {
+                  "key": "endDate",
+                  "type": "Date",
+                  "value": "2026-12-11",
+                  "meaning": "窗口止（不含）"
+                }
+              ],
+              "readOnly": true,
+              "rowsRead": 1,
+              "note": "2026-12-16 08:1x UTC 实跑只读 SQL：lines=488 / valid=426 / cancel=62 / qty=431 / gmv=109,523.8900。"
+            }
+          },
+          {
+            "nodeId": "n-valid",
+            "title": "有效订单行 426 条（488 − 62 已取消）",
+            "value": {
+              "display": "426 行",
+              "number": 426,
+              "unit": "行",
+              "type": "integer"
+            },
+            "description": "窗口内命中 488 行，其中 62 行 order_status='已取消'（件数、金额均为 0），剩 426 条有效行；按件数分布 421 行×1 件 + 5 行×2 件 = 431 件。",
+            "kind": "count",
+            "method": "该表行 id 唯一，不需去重；已取消行单列，让 488 → 426 → 431 的链条有据可查。",
+            "score": 2,
+            "scoreReason": "有本体依据（2 条）：OrderLine 类（行粒度、id 唯一）与排除已取消条款。",
+            "ontologyBasis": [
+              {
+                "ref": "class:OrderLine",
+                "kind": "class",
+                "title": "类 OrderLine（订单行，不物化）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 类定义",
+                "quote": "订单行（MSKU 明细），行标识取 id 列；订单级字段（orderStatus / orderType / shipChannel / shopId）在行上重复，订单级统计须对 orderId 去重或走 Order。"
+              },
+              {
+                "ref": "metric:cancelFilter",
+                "kind": "metric-clause",
+                "title": "销量 / 销售额共同口径 · 排除已取消订单",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 两个指标口径",
+                "quote": "过滤：排除已取消订单。"
+              }
+            ],
+            "calculation": {
+              "expression": "countIf(order_status != '已取消')",
+              "template": "488 行 − 62 行已取消 = 426 行有效；421×1 + 5×2 = 431 件",
+              "inputs": [
+                {
+                  "nodeId": "n-cancel",
+                  "label": "已取消订单行",
+                  "value": "62 行"
+                }
+              ]
+            },
+            "dataFetch": {
+              "datasourceId": "ds-rs-dw",
+              "sqlRef": "sql-2026-gmv",
+              "params": [
+                {
+                  "key": "startDate",
+                  "type": "Date",
+                  "value": "2026-01-01",
+                  "meaning": "窗口起（含）"
+                },
+                {
+                  "key": "endDate",
+                  "type": "Date",
+                  "value": "2026-12-11",
+                  "meaning": "窗口止（不含）"
+                }
+              ],
+              "readOnly": true,
+              "rowsRead": 1,
+              "note": "同一条 SQL 返回 rows_cnt=488 / valid_lines=426 / cancel_lines=62；另一次分组：quantity_ordered 为 1 / 2 的行数 421 / 5。"
+            },
+            "depth": 1
+          },
+          {
+            "nodeId": "n-cancel",
+            "title": "已取消订单行 62 条",
+            "value": {
+              "display": "62 行",
+              "number": 62,
+              "unit": "行",
+              "type": "integer"
+            },
+            "description": "62 行 order_status='已取消'，quantity_ordered=0、net_sale_usd=0，对 431 件 / 109,523.89 USD 无影响；488 − 426 = 62 完全对得上（占全部 488 行的 12.7%）。",
+            "kind": "filter",
+            "method": "取消行单列，避免把 488 行直接当有效行数。",
+            "score": 2,
+            "scoreReason": "有本体依据（1 条）：销量 / 销售额口径共同要求排除已取消订单。",
+            "ontologyBasis": [
+              {
+                "ref": "metric:cancelFilter",
+                "kind": "metric-clause",
+                "title": "销量 / 销售额共同口径 · 排除已取消订单",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 两个指标口径",
+                "quote": "过滤：排除已取消订单。"
+              }
+            ],
+            "depth": 2
+          },
+          {
+            "nodeId": "n-scope",
+            "title": "统计范围：3 个 P 前缀 PID 的 15 个 Amazon MSKU（单体口径）",
+            "value": {
+              "display": "15 个 MSKU",
+              "number": 15,
+              "unit": "个 MSKU",
+              "type": "integer"
+            },
+            "description": "SPU CNS194 下 3 个产品 SKU（浅木纹 BF19ML-1F3A0 / 黑木纹 BF19ML-1F3B0 / 棕木纹 BF19ML-1F3C0）各 1 个 P 前缀 PID（P000007250 / P000007249 / P000007248），每个挂 5 个 Amazon MSKU（4 美 1 加），共 15 个；2026 年实际出单 7 个 MSKU（其中 1 个只出过已取消行）。",
+            "kind": "filter",
+            "method": "按 platform='Amazon' 且 pid LIKE 'P%' 取 msku 去重计数；映射表当前快照在 3 个 SKU 上共 50 个 Amazon MSKU（15 单体 + 35 组合），这里只取单体，组合另见 n-bundle。",
+            "score": 1,
+            "scoreReason": "无本体依据：SPU→PID→MSKU 归属来自 msku_shipping_sku_mapping 快照表，未在本体绑定中确认。",
+            "ontologyBasis": [],
+            "calculation": {
+              "expression": "uniqExact(msku) WHERE platform='Amazon' AND pid LIKE 'P%' AND product_sku IN (3 个 SKU)",
+              "template": "3 个 PID × 5 个 MSKU = 15 个；2026 年出单 7 个 MSKU",
+              "inputs": [
+                {
+                  "nodeId": "n-map",
+                  "label": "映射表快照 MSKU 总数",
+                  "value": "50 个（15 单体 + 35 组合）"
+                }
+              ]
+            },
+            "depth": 1
+          },
+          {
+            "nodeId": "n-map",
+            "title": "映射表快照：3 个 product_sku 共 50 个 Amazon MSKU（15 单体 + 35 组合）",
+            "value": {
+              "display": "50 个 MSKU",
+              "number": 50,
+              "unit": "个 MSKU",
+              "type": "integer"
+            },
+            "description": "msku_shipping_sku_mapping（platform='Amazon'）在 3 个 product_sku 上共 25 个 PID / 50 个 MSKU：3 个 P 前缀 PID（15 个 MSKU）+ 22 个 B 前缀组合 PID（35 个 MSKU）。",
+            "kind": "count",
+            "method": "快照单表按 pid 前缀分堆计数；B 前缀组合需回 product_cid_combination_mapping 复核（本体提醒 B 码也可能是次新品）。",
+            "score": 1,
+            "scoreReason": "无本体依据：映射快照表未在本体绑定中确认。",
+            "ontologyBasis": [],
+            "calculation": {
+              "expression": "uniqExactIf(msku, pid LIKE 'P%') / uniqExactIf(msku, pid LIKE 'B%')",
+              "template": "15（单体）+ 35（组合）= 50 个 Amazon MSKU / 25 个 PID",
+              "inputs": []
+            },
+            "depth": 2
+          },
+          {
+            "nodeId": "n-month",
+            "title": "月度分桶：12 个月销量合计 431 件（12 月只含 1—10 日）",
+            "value": {
+              "display": "431 件",
+              "number": 431,
+              "unit": "件",
+              "type": "integer"
+            },
+            "description": "回复月度表销量行 48+46+37+27+2+12+32+65+58+40+57+7 = 431 件，与年度 431 件一致；12 月仅统计到 12-10（7 件），不是完整月。",
+            "kind": "validation",
+            "method": "按 purchase_date_pst 的自然月分桶后求和，用来验证年度合计与月度表不矛盾；自然月边界本身不是本体定义，属自建窗口口径。",
+            "score": 1,
+            "scoreReason": "无本体依据：本体只声明 OrderLine.purchaseDatePst 粒度为 day，自然月分桶为自建口径。",
+            "ontologyBasis": [],
+            "calculation": {
+              "expression": "GROUP BY toMonth(purchase_date_pst)：Σ quantity_ordered",
+              "template": "48+46+37+27+2+12+32+65+58+40+57+7 = 431 件",
+              "inputs": []
+            },
+            "depth": 1
+          },
+          {
+            "nodeId": "n-bundle",
+            "title": "同 3 个 SKU 的组合 PID 2026 年 113 件（混入会变 544 件）",
+            "value": {
+              "display": "113 件",
+              "number": 113,
+              "unit": "件",
+              "type": "integer"
+            },
+            "description": "同 3 个 product_sku 上还有 22 个 B 前缀组合 PID（35 个 MSKU），2026 年（≤12-10）Amazon 订单 162 行 → 113 件 / 47,892.34 USD。若直接按 product_sku 汇总，件数会从 431 变成 544（+26.2%），销售额 109,523.89 → 157,416.23 USD。",
+            "kind": "validation",
+            "method": "按 mapping 取 pid LIKE 'B%' 的 MSKU 集合后汇总；组合属本体 Bundle（与 Product id 集合不相交），统计单体销售时必须剥离。",
+            "score": 2,
+            "scoreReason": "有本体依据（1 条）：Bundle 类（组合商品、与产品 id 集合不相交，销售在 Bundle 侧）。",
+            "ontologyBasis": [
+              {
+                "ref": "class:Bundle",
+                "kind": "class",
+                "title": "类 Bundle（组合商品，与 Product 的 id 集合不相交）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 类定义",
+                "quote": "组合商品（一行 = 组合 × 组件产品，源表 product_cid_combination_mapping）；组件件数与分摊比例在 bundlesProduct 边属性上；不在产品主数据中，与产品 id 集合不相交（B 码也可能是次新品）；只出现在销售 / 广告 / 履约事实，库存 / 目标 / 计划 0 命中。"
+              }
+            ],
+            "calculation": {
+              "expression": "sumIf(quantity_ordered, order_status != '已取消') WHERE msku IN (组合 MSKU)",
+              "template": "组合 162 行 → 113 件；431 + 113 = 544 件",
+              "inputs": []
+            },
+            "dataFetch": {
+              "datasourceId": "ds-rs-dw",
+              "sqlRef": "sql-2026-bundle-check",
+              "params": [
+                {
+                  "key": "startDate",
+                  "type": "Date",
+                  "value": "2026-01-01",
+                  "meaning": "窗口起（含）"
+                },
+                {
+                  "key": "endDate",
+                  "type": "Date",
+                  "value": "2026-12-11",
+                  "meaning": "窗口止（不含）"
+                }
+              ],
+              "readOnly": true,
+              "rowsRead": 1,
+              "note": "2026-12-16 08:1x UTC 实跑：组合 lines=162 / qty=113 / gmv=47,892.3400；与单体相加 544 件 / 157,416.2300。"
+            },
+            "depth": 1
+          }
+        ],
+        "edges": [
+          {
+            "from": "n-qty",
+            "to": "n-valid",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-qty",
+            "to": "n-scope",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-qty",
+            "to": "n-month",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-qty",
+            "to": "n-bundle",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-valid",
+            "to": "n-cancel",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-scope",
+            "to": "n-map",
+            "kind": "depends_on"
+          }
+        ]
+      },
+      "caveats": [
+        "431 件是 2026-01-01 ≤ purchase_date_pst < 2026-12-11（12 月只含 1—10 日）的销量，不是完整自然年。",
+        "口径：salesQuantity（Σ quantity_ordered、排除已取消订单）；范围限 SPU CNS194 下 3 个 P 前缀单体 PID 的 15 个 Amazon MSKU。",
+        "同 3 个 SKU 上 22 个组合 PID 113 件未计入；若按 product_sku 汇总会虚增到 544 件（+26.2%）。",
+        "421 行×1 件 + 5 行×2 件 = 431 件，没有多件大单；平均 1.01 件/行。",
+        "回复『3.7 倍（+314 件）』由 431 与 2025 年 117 件派生：431 − 117 = 314 件，431 ÷ 117 = 3.68 ≈ 3.7。"
+      ]
+    },
+    {
+      "auditId": "audit-2026-gmv-109523-89",
+      "answerSection": "结论先说 · 同期销售额",
+      "summary": "109,523.89 USD 是 2026-01-01~12-10 Amazon SPU CNS194 单体口径销售额：488 行剔 62 行已取消 → 426 有效行 → 431 件 / 109,523.89 USD，复算与回复一致。",
+      "summaryScope": {
+        "maxDepth": 1,
+        "note": "摘要覆盖最终值及其直接上游（范围 / 销量 / 分 PID / 组合）；有效行与取消行、映射明细在第 2—3 层，在一致性校验里展开。"
+      },
+      "target": {
+        "value": {
+          "display": "109,523.89 USD",
+          "number": 109523.89,
+          "unit": "USD",
+          "type": "decimal",
+          "precision": 2
+        },
+        "description": "2026-01-01 至 2026-12-10 Amazon 平台 SPU CNS194 销售额（美元，GMV 口径）",
+        "answerExcerpt": "同期销售额 **$109,523.89**",
+        "occurrences": [
+          "结论先说 · 同期销售额"
+        ],
+        "sourceMessageId": "msg-answer-1"
+      },
+      "confidence": {
+        "score": 14,
+        "max": 16,
+        "percent": 87.5,
+        "level": "中高",
+        "rule": "有本体依据 2 分 / 无依据 1 分；percent = 总分 ÷ (2 × 节点数)。",
+        "nodeCount": 8,
+        "fullScoreNodes": 6
+      },
+      "graph": {
+        "rootNodeId": "n-gmv",
+        "direction": "left-to-right",
+        "maxDepth": 3,
+        "nodes": [
+          {
+            "nodeId": "n-gmv",
+            "title": "2026 年 SPU CNS194 Amazon 销售额 109,523.89 USD",
+            "value": {
+              "display": "109,523.89 USD",
+              "number": 109523.89,
+              "unit": "USD",
+              "type": "decimal",
+              "precision": 2
+            },
+            "description": "回复『同期销售额 $109,523.89，折算件单价 $254.12/件』：本轮按 salesAmount 口径复算 2026-01-01 ≤ purchase_date_pst < 2026-12-11、平台 Amazon、SPU CNS194 下 3 个 P 前缀单体 PID 的 15 个 Amazon MSKU = 109,523.89 USD（431 件）。若把同 3 个 product_sku 上 22 个 B 前缀组合 PID 的 MSKU 一并计入，是 544 件 / 157,416.23 USD（+47,892.34）。",
+            "kind": "aggregate",
+            "method": "Σ net_sale_usd（GMV、未扣退款），剔除已取消订单；msku 限定为 3 个 P 前缀 PID 的 15 个 Amazon MSKU，平台用订单表 sale_platform='AMAZON'（库内大写）。",
+            "score": 2,
+            "scoreReason": "有本体依据（2 条）：指标 salesAmount 与『排除已取消订单』过滤条款。",
+            "ontologyBasis": [
+              {
+                "ref": "metric:salesAmount",
+                "kind": "metric",
+                "title": "指标 salesAmount（销售额 / GMV）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 指标定义",
+                "quote": "已成交订单行的销售额合计（net_sale_usd，未扣退款），按该口径即 GMV。计算：Σ netSaleUsd；过滤：排除已取消订单。"
+              },
+              {
+                "ref": "metric:cancelFilter",
+                "kind": "metric-clause",
+                "title": "销量 / 销售额共同口径 · 排除已取消订单",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 两个指标口径",
+                "quote": "过滤：排除已取消订单。"
+              }
+            ],
+            "calculation": {
+              "expression": "sumIf(net_sale_usd, order_status != '已取消')  WHERE purchase_date_pst ∈ [2026-01-01, 2026-12-11)",
+              "template": "426 条有效行 Σ net_sale_usd = 109,523.89 USD；÷ 431 件 = 254.12 USD/件",
+              "inputs": [
+                {
+                  "nodeId": "n-scope",
+                  "label": "商品范围",
+                  "value": "3 个 P 前缀 PID / 15 个 Amazon MSKU"
+                },
+                {
+                  "nodeId": "n-qty",
+                  "label": "同期销量",
+                  "value": "431 件"
+                },
+                {
+                  "nodeId": "n-pid",
+                  "label": "分 PID 金额",
+                  "value": "48,950.5854 + 38,574.7320 + 21,998.5761"
+                },
+                {
+                  "nodeId": "n-bundle",
+                  "label": "同 SKU 组合金额",
+                  "value": "47,892.34 USD（113 件）"
+                }
+              ]
+            },
+            "dataFetch": {
+              "datasourceId": "ds-rs-dw",
+              "sqlRef": "sql-2026-gmv",
+              "params": [
+                {
+                  "key": "startDate",
+                  "type": "Date",
+                  "value": "2026-01-01",
+                  "meaning": "窗口起（含）"
+                },
+                {
+                  "key": "endDate",
+                  "type": "Date",
+                  "value": "2026-12-11",
+                  "meaning": "窗口止（不含）"
+                }
+              ],
+              "readOnly": true,
+              "rowsRead": 1,
+              "note": "2026-12-16 08:1x UTC 实跑只读 SQL：lines=488 / valid=426 / cancel=62 / qty=431 / gmv=109,523.8900。"
+            },
+            "depth": 0
+          },
+          {
+            "nodeId": "n-scope",
+            "title": "统计范围：3 个 P 前缀 PID 的 15 个 Amazon MSKU（单体口径）",
+            "value": {
+              "display": "15 个 MSKU",
+              "number": 15,
+              "unit": "个 MSKU",
+              "type": "integer"
+            },
+            "description": "SPU CNS194 下 3 个产品 SKU（浅木纹 BF19ML-1F3A0 / 黑木纹 BF19ML-1F3B0 / 棕木纹 BF19ML-1F3C0）各 1 个 P 前缀 PID（P000007250 / P000007249 / P000007248），每个挂 5 个 Amazon MSKU（4 美 1 加），共 15 个；2026 年实际出单 7 个 MSKU（其中 1 个只出过已取消行）。",
+            "kind": "filter",
+            "method": "按 platform='Amazon' 且 pid LIKE 'P%' 取 msku 去重计数；映射表当前快照在 3 个 SKU 上共 50 个 Amazon MSKU（15 单体 + 35 组合），这里只取单体，组合另见 n-bundle。",
+            "score": 1,
+            "scoreReason": "无本体依据：SPU→PID→MSKU 归属来自 msku_shipping_sku_mapping 快照表，未在本体绑定中确认。",
+            "ontologyBasis": [],
+            "calculation": {
+              "expression": "uniqExact(msku) WHERE platform='Amazon' AND pid LIKE 'P%' AND product_sku IN (3 个 SKU)",
+              "template": "3 个 PID × 5 个 MSKU = 15 个；2026 年出单 7 个 MSKU",
+              "inputs": [
+                {
+                  "nodeId": "n-map",
+                  "label": "映射表快照 MSKU 总数",
+                  "value": "50 个（15 单体 + 35 组合）"
+                }
+              ]
+            },
+            "depth": 1
+          },
+          {
+            "nodeId": "n-map",
+            "title": "映射表快照：3 个 product_sku 共 50 个 Amazon MSKU（15 单体 + 35 组合）",
+            "value": {
+              "display": "50 个 MSKU",
+              "number": 50,
+              "unit": "个 MSKU",
+              "type": "integer"
+            },
+            "description": "msku_shipping_sku_mapping（platform='Amazon'）在 3 个 product_sku 上共 25 个 PID / 50 个 MSKU：3 个 P 前缀 PID（15 个 MSKU）+ 22 个 B 前缀组合 PID（35 个 MSKU）。",
+            "kind": "count",
+            "method": "快照单表按 pid 前缀分堆计数；B 前缀组合需回 product_cid_combination_mapping 复核（本体提醒 B 码也可能是次新品）。",
+            "score": 1,
+            "scoreReason": "无本体依据：映射快照表未在本体绑定中确认。",
+            "ontologyBasis": [],
+            "calculation": {
+              "expression": "uniqExactIf(msku, pid LIKE 'P%') / uniqExactIf(msku, pid LIKE 'B%')",
+              "template": "15（单体）+ 35（组合）= 50 个 Amazon MSKU / 25 个 PID",
+              "inputs": []
+            },
+            "depth": 2
+          },
+          {
+            "nodeId": "n-qty",
+            "title": "同期销量 431 件（→ 109,523.89 ÷ 431 = 254.12 USD/件）",
+            "value": {
+              "display": "431 件",
+              "number": 431,
+              "unit": "件",
+              "type": "integer"
+            },
+            "description": "按 salesQuantity 口径复算 431 件（426 条有效行：421 行×1 件 + 5 行×2 件），与回复正文『2026 年销量 = 431 件』一致；109,523.89 ÷ 431 = 254.1158，四舍五入 254.12 USD/件，与回复件单价一致。",
+            "kind": "aggregate",
+            "method": "Σ quantity_ordered、剔除已取消，窗口与范围同 n-gmv。",
+            "score": 2,
+            "scoreReason": "有本体依据（2 条）：指标 salesQuantity 与『排除已取消订单』过滤条款。",
+            "ontologyBasis": [
+              {
+                "ref": "metric:salesQuantity",
+                "kind": "metric",
+                "title": "指标 salesQuantity（销量）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 指标定义",
+                "quote": "已成交订单行的订购件数合计。时间：OrderLine.purchaseDatePst。计算：Σ quantityOrdered；过滤：排除已取消订单。"
+              },
+              {
+                "ref": "metric:cancelFilter",
+                "kind": "metric-clause",
+                "title": "销量 / 销售额共同口径 · 排除已取消订单",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 两个指标口径",
+                "quote": "过滤：排除已取消订单。"
+              }
+            ],
+            "calculation": {
+              "expression": "sumIf(quantity_ordered, order_status != '已取消')",
+              "template": "421 行×1 + 5 行×2 = 431 件；109,523.89 ÷ 431 = 254.1158 → 254.12 USD/件",
+              "inputs": [
+                {
+                  "nodeId": "n-valid",
+                  "label": "有效订单行",
+                  "value": "426 行"
+                }
+              ]
+            },
+            "depth": 1
+          },
+          {
+            "nodeId": "n-valid",
+            "title": "有效订单行 426 条（488 − 62 已取消）",
+            "value": {
+              "display": "426 行",
+              "number": 426,
+              "unit": "行",
+              "type": "integer"
+            },
+            "description": "窗口内命中 488 行，其中 62 行 order_status='已取消'（件数、金额均为 0），剩 426 条有效行；按件数分布 421 行×1 件 + 5 行×2 件 = 431 件。",
+            "kind": "count",
+            "method": "该表行 id 唯一，不需去重；已取消行单列，让 488 → 426 → 431 的链条有据可查。",
+            "score": 2,
+            "scoreReason": "有本体依据（2 条）：OrderLine 类（行粒度、id 唯一）与排除已取消条款。",
+            "ontologyBasis": [
+              {
+                "ref": "class:OrderLine",
+                "kind": "class",
+                "title": "类 OrderLine（订单行，不物化）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 类定义",
+                "quote": "订单行（MSKU 明细），行标识取 id 列；订单级字段（orderStatus / orderType / shipChannel / shopId）在行上重复，订单级统计须对 orderId 去重或走 Order。"
+              },
+              {
+                "ref": "metric:cancelFilter",
+                "kind": "metric-clause",
+                "title": "销量 / 销售额共同口径 · 排除已取消订单",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 两个指标口径",
+                "quote": "过滤：排除已取消订单。"
+              }
+            ],
+            "calculation": {
+              "expression": "countIf(order_status != '已取消')",
+              "template": "488 行 − 62 行已取消 = 426 行有效；421×1 + 5×2 = 431 件",
+              "inputs": [
+                {
+                  "nodeId": "n-cancel",
+                  "label": "已取消订单行",
+                  "value": "62 行"
+                }
+              ]
+            },
+            "dataFetch": {
+              "datasourceId": "ds-rs-dw",
+              "sqlRef": "sql-2026-gmv",
+              "params": [
+                {
+                  "key": "startDate",
+                  "type": "Date",
+                  "value": "2026-01-01",
+                  "meaning": "窗口起（含）"
+                },
+                {
+                  "key": "endDate",
+                  "type": "Date",
+                  "value": "2026-12-11",
+                  "meaning": "窗口止（不含）"
+                }
+              ],
+              "readOnly": true,
+              "rowsRead": 1,
+              "note": "同一条 SQL 返回 rows_cnt=488 / valid_lines=426 / cancel_lines=62；另一次分组：quantity_ordered 为 1 / 2 的行数 421 / 5。"
+            },
+            "depth": 2
+          },
+          {
+            "nodeId": "n-cancel",
+            "title": "已取消订单行 62 条",
+            "value": {
+              "display": "62 行",
+              "number": 62,
+              "unit": "行",
+              "type": "integer"
+            },
+            "description": "62 行 order_status='已取消'，quantity_ordered=0、net_sale_usd=0，对 431 件 / 109,523.89 USD 无影响；488 − 426 = 62 完全对得上（占全部 488 行的 12.7%）。",
+            "kind": "filter",
+            "method": "取消行单列，避免把 488 行直接当有效行数。",
+            "score": 2,
+            "scoreReason": "有本体依据（1 条）：销量 / 销售额口径共同要求排除已取消订单。",
+            "ontologyBasis": [
+              {
+                "ref": "metric:cancelFilter",
+                "kind": "metric-clause",
+                "title": "销量 / 销售额共同口径 · 排除已取消订单",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 两个指标口径",
+                "quote": "过滤：排除已取消订单。"
+              }
+            ],
+            "depth": 3
+          },
+          {
+            "nodeId": "n-pid",
+            "title": "按 PID 拆分：195 + 150 + 86 件，48,950.5854 + 38,574.7320 + 21,998.5761 USD",
+            "value": {
+              "display": "109,523.89 USD",
+              "number": 109523.89,
+              "unit": "USD",
+              "type": "decimal",
+              "precision": 2
+            },
+            "description": "P000007249（黑木纹）195 件 / 48,950.5854 USD；P000007250（浅木纹）150 件 / 38,574.7320 USD；P000007248（棕木纹）86 件 / 21,998.5761 USD。三个原始值合计 109,523.8935 → 109,523.89；逐项四舍五入到分再加是 109,523.90，差 0.01 是取整误差。",
+            "kind": "aggregate",
+            "method": "按映射表 pid 分组，对有效行求和；不预先四舍五入，最后统一保留两位。",
+            "score": 2,
+            "scoreReason": "有本体依据（1 条）：Product.productId 作为产品粒度分组键（每个 PID 唯一归属一个 SKU / SPU）。",
+            "ontologyBasis": [
+              {
+                "ref": "prop:Product.productId",
+                "kind": "prop",
+                "title": "属性 Product.productId（产品标识，required）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 属性定义",
+                "quote": "productId：产品标识（string，required）。"
+              },
+              {
+                "ref": "class:Product",
+                "kind": "class",
+                "title": "类 Product（产品，唯一归属一个 SPU；不含组合商品）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 类定义",
+                "quote": "产品，唯一归属一个 SPU；不含组合商品（见 Bundle），两者 id 同为 B 前缀但集合不相交，不能靠前缀判别；按商品维度汇总销售约少 2%（组合销售额不在链上）。"
+              }
+            ],
+            "calculation": {
+              "expression": "GROUP BY pid：Σ net_sale_usd",
+              "template": "48,950.5854 + 38,574.7320 + 21,998.5761 = 109,523.8935 → 109,523.89 USD（逐项取整加总 109,523.90，差 0.01）",
+              "inputs": []
+            },
+            "depth": 1
+          },
+          {
+            "nodeId": "n-bundle",
+            "title": "同 3 个 SKU 的组合 PID 2026 年 113 件 / 47,892.34 USD（混入会变 157,416.23）",
+            "value": {
+              "display": "47,892.34 USD",
+              "number": 47892.34,
+              "unit": "USD",
+              "type": "decimal",
+              "precision": 2
+            },
+            "description": "同 3 个 product_sku 上还有 22 个 B 前缀组合 PID（35 个 MSKU），2026 年（≤12-10）Amazon 订单 162 行 → 113 件 / 47,892.34 USD。若直接按 product_sku 汇总，销售额会从 109,523.89 变成 157,416.23 USD（+43.7%）、件数 431 → 544（+26.2%）。",
+            "kind": "validation",
+            "method": "按 mapping 取 pid LIKE 'B%' 的 MSKU 集合后汇总；组合属本体 Bundle（与 Product id 集合不相交），统计单体销售时必须剥离。",
+            "score": 2,
+            "scoreReason": "有本体依据（1 条）：Bundle 类（组合商品、与产品 id 集合不相交，销售在 Bundle 侧）。",
+            "ontologyBasis": [
+              {
+                "ref": "class:Bundle",
+                "kind": "class",
+                "title": "类 Bundle（组合商品，与 Product 的 id 集合不相交）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 类定义",
+                "quote": "组合商品（一行 = 组合 × 组件产品，源表 product_cid_combination_mapping）；组件件数与分摊比例在 bundlesProduct 边属性上；不在产品主数据中，与产品 id 集合不相交（B 码也可能是次新品）；只出现在销售 / 广告 / 履约事实，库存 / 目标 / 计划 0 命中。"
+              }
+            ],
+            "calculation": {
+              "expression": "Σ net_sale_usd / Σ quantity_ordered WHERE msku IN (组合 MSKU)",
+              "template": "组合 162 行 → 113 件 / 47,892.34 USD；109,523.89 + 47,892.34 = 157,416.23 USD",
+              "inputs": []
+            },
+            "dataFetch": {
+              "datasourceId": "ds-rs-dw",
+              "sqlRef": "sql-2026-bundle-check",
+              "params": [
+                {
+                  "key": "startDate",
+                  "type": "Date",
+                  "value": "2026-01-01",
+                  "meaning": "窗口起（含）"
+                },
+                {
+                  "key": "endDate",
+                  "type": "Date",
+                  "value": "2026-12-11",
+                  "meaning": "窗口止（不含）"
+                }
+              ],
+              "readOnly": true,
+              "rowsRead": 1,
+              "note": "2026-12-16 08:1x UTC 实跑：组合 lines=162 / qty=113 / gmv=47,892.3400；与单体相加 544 件 / 157,416.2300。"
+            },
+            "depth": 1
+          }
+        ],
+        "edges": [
+          {
+            "from": "n-gmv",
+            "to": "n-scope",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-gmv",
+            "to": "n-qty",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-gmv",
+            "to": "n-pid",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-gmv",
+            "to": "n-bundle",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-scope",
+            "to": "n-map",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-qty",
+            "to": "n-valid",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-valid",
+            "to": "n-cancel",
+            "kind": "depends_on"
+          }
+        ]
+      },
+      "caveats": [
+        "109,523.89 是 GMV（net_sale_usd，未扣退款），与销量 431 件同一批有效订单行，不存在分子分母口径错配。",
+        "窗口 2026-01-01 ≤ purchase_date_pst < 2026-12-11（12 月只含 1—10 日，当月 1,889.93 USD），不是完整自然年。",
+        "范围为 SPU CNS194 下 3 个 P 前缀单体 PID 的 15 个 Amazon MSKU；同 3 个 SKU 上的 22 个组合 PID（113 件 / 47,892.34 USD）未计入。",
+        "若直接按 product_sku 汇总（带入组合 MSKU），销售额会变成 157,416.23 USD（+43.7%）、件数 544 件。",
+        "分 PID 原始值 48,950.5854 + 38,574.7320 + 21,998.5761 = 109,523.8935 → 109,523.89；逐项取整再加 109,523.90（差 0.01）。",
+        "109,523.89 ÷ 431 = 254.1158 → 254.12 USD/件，与回复件单价一致。"
+      ]
+    },
+    {
+      "auditId": "audit-2026-asp",
+      "answerSection": "结论先说 · 折算件单价 $254.12/件",
+      "summary": "254.12 是 109,523.89 ÷ 431 的加权件单价，口径为本体 averageSellingPrice（ASP）：分子为 426 条有效订单行 net_sale_usd 求和，分母为同批行 quantity_ordered 求和，已排除 62 条已取消行。",
+      "summaryScope": {
+        "maxDepth": 2,
+        "note": "只描述最终值及其上游两层：除法、销售额/销量、有效行数。"
+      },
+      "target": {
+        "value": {
+          "display": "254.12 USD/件",
+          "number": 254.12,
+          "unit": "USD/件",
+          "type": "decimal",
+          "precision": 2
+        },
+        "description": "2026-01-01 至 2026-12-10 Amazon 平台 SPU CNS194 每件平均售价（ASP）",
+        "answerExcerpt": "件单价 **$254.12/件**",
+        "occurrences": [
+          "结论先说 · 折算件单价"
+        ],
+        "sourceMessageId": "msg-answer-1"
+      },
+      "confidence": {
+        "score": 12,
+        "max": 14,
+        "percent": 85.7,
+        "level": "中高",
+        "rule": "有本体依据 2 分 / 无依据 1 分；percent = 总分 ÷ (2 × 节点数)。",
+        "nodeCount": 7,
+        "fullScoreNodes": 5
+      },
+      "graph": {
+        "rootNodeId": "n-asp",
+        "direction": "left-to-right",
+        "maxDepth": 3,
+        "nodes": [
+          {
+            "nodeId": "n-asp",
+            "title": "2026 年件单价 254.12 美元/件",
+            "value": {
+              "display": "254.12 USD/件",
+              "number": 254.12,
+              "unit": "USD/件",
+              "type": "decimal",
+              "precision": 2
+            },
+            "description": "回复首段『折算件单价 $254.12/件』；由销售额 109,523.89 ÷ 销量 431 得出，本体口径为 averageSellingPrice（每件平均售价）。",
+            "kind": "metric-result",
+            "method": "件单价不是取每行单价的平均，而是先把销售额与销量各自汇总再相除（加权 ASP）。只有这样才能让 426 行的不同件数、不同价位自动按件数加权；逐行取均价会被小额多件行拉偏。",
+            "score": 2,
+            "scoreReason": "有本体依据（1 条）：averageSellingPrice 指标定义（别名「件单价」，派生自 salesAmount ÷ salesQuantity）。",
+            "ontologyBasis": [
+              {
+                "ref": "metric:averageSellingPrice",
+                "kind": "metric",
+                "title": "指标 averageSellingPrice（每件平均售价 / 件单价）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 指标定义",
+                "quote": "有效订单内每件平均售价（ASP），由销售额 / 销量派生。计算：Σ netSaleUsd ÷ Σ quantityOrdered（先汇总再相除）；过滤：排除已取消订单。口径：加权口径，不对件单价取平均。别名：件单价。"
+              }
+            ],
+            "calculation": {
+              "expression": "ROUND(Σ net_sale_usd ÷ Σ quantity_ordered, 2)",
+              "template": "109,523.89 ÷ 431 = 254.115754… → 254.12（SQL 四位小数额 254.1157）",
+              "inputs": [
+                {
+                  "nodeId": "n-gmv",
+                  "label": "2026 年销售额",
+                  "value": "109,523.89 USD"
+                },
+                {
+                  "nodeId": "n-qty",
+                  "label": "2026 年销量",
+                  "value": "431 件"
                 }
               ]
             },
             "depth": 0
           },
           {
-            "nodeId": "n-run",
-            "title": "运行设备台数",
+            "nodeId": "n-gmv",
+            "title": "2026 年销售额 109,523.89 美元",
             "value": {
-              "display": "15 台",
-              "number": 15,
-              "unit": "台",
-              "type": "integer"
+              "display": "109,523.89 USD",
+              "number": 109523.89,
+              "unit": "USD",
+              "type": "decimal",
+              "precision": 2
             },
-            "description": "车间中正在运行的设备数量（用户给定）",
-            "kind": "count",
-            "method": "作为开机率的分子，缺少运行台数就无法计算运行占比",
-            "score": 1,
-            "scoreReason": "无本体依据：口径自建 / 经验阈值 / 未确认假设",
-            "ontologyBasis": [],
+            "description": "426 条有效订单行 net_sale_usd 求和（GMV，未扣退款）。",
+            "kind": "aggregate",
+            "method": "按 salesAmount 口径：net_sale_usd 已折美元、未扣退款，直接对有效行求和即可，无需再换币种或扣退款。实际取数挂在这一步。",
+            "score": 2,
+            "scoreReason": "有本体依据（2 条）：销售额指标定义 + 排除已取消订单。",
+            "ontologyBasis": [
+              {
+                "ref": "metric:salesAmount",
+                "kind": "metric",
+                "title": "指标 salesAmount（销售额 / GMV）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 指标定义",
+                "quote": "已成交订单行的销售额合计（net_sale_usd，未扣退款），按该口径即 GMV。计算：Σ netSaleUsd；过滤：排除已取消订单。"
+              },
+              {
+                "ref": "metric:cancelFilter",
+                "kind": "metric-clause",
+                "title": "销售额 / 销量 / ASP 共同口径 · 排除已取消订单",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 三个指标口径",
+                "quote": "过滤：排除已取消订单。"
+              }
+            ],
+            "calculation": {
+              "expression": "SUM(net_sale_usd) WHERE order_status <> '已取消'",
+              "template": "Σ net_sale_usd（426 条有效行）= 109,523.89 美元",
+              "inputs": [
+                {
+                  "nodeId": "n-valid-lines",
+                  "label": "有效订单行",
+                  "value": "426 行"
+                }
+              ]
+            },
+            "dataFetch": {
+              "datasourceId": "ds-rs-dw",
+              "sqlRef": "sql-2026-asp",
+              "params": [
+                {
+                  "key": "spu",
+                  "type": "String",
+                  "value": "CNS194",
+                  "meaning": "被审计 SPU 编码"
+                },
+                {
+                  "key": "startDate",
+                  "type": "Date",
+                  "value": "2026-01-01",
+                  "meaning": "窗口起（含）"
+                },
+                {
+                  "key": "endDate",
+                  "type": "Date",
+                  "value": "2026-12-11",
+                  "meaning": "窗口止（不含，即数据截至 12-10）"
+                }
+              ],
+              "readOnly": true,
+              "rowsRead": 488,
+              "note": "2026-12-11 实跑只读 SQL：total_lines=488 / valid_lines=426 / cancel_lines=62 / qty=431 / gmv_usd=109,523.8900 / asp=254.1157（4 位小数额，精确值 254.115754）。"
+            },
             "depth": 1
           },
           {
-            "nodeId": "n-total",
-            "title": "设备总台数",
+            "nodeId": "n-qty",
+            "title": "2026 年销量 431 件",
             "value": {
-              "display": "20 台",
-              "number": 20,
-              "unit": "台",
+              "display": "431 件",
+              "number": 431,
+              "unit": "件",
               "type": "integer"
             },
-            "description": "车间设备总数（用户给定）",
-            "kind": "count",
-            "method": "作为开机率的分母，缺少总台数就无法把运行数量归一化为比例",
-            "score": 1,
-            "scoreReason": "无本体依据：口径自建 / 经验阈值 / 未确认假设",
-            "ontologyBasis": [],
+            "description": "426 条有效订单行 quantity_ordered 求和；12 个月销量逐月相加同为 431 件。",
+            "kind": "aggregate",
+            "method": "按 salesQuantity 口径：Σ quantity_ordered、排除已取消。它是件单价的分母，分母错 1 件就会让件单价偏 0.6 美元，所以与分子同批取数、同一过滤条件。",
+            "score": 2,
+            "scoreReason": "有本体依据（2 条）：销量指标定义 + 排除已取消订单。",
+            "ontologyBasis": [
+              {
+                "ref": "metric:salesQuantity",
+                "kind": "metric",
+                "title": "指标 salesQuantity（销量）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 指标定义",
+                "quote": "已成交订单行的订购件数合计。计算：Σ quantityOrdered；过滤：排除已取消订单。"
+              },
+              {
+                "ref": "metric:cancelFilter",
+                "kind": "metric-clause",
+                "title": "销售额 / 销量 / ASP 共同口径 · 排除已取消订单",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 三个指标口径",
+                "quote": "过滤：排除已取消订单。"
+              }
+            ],
+            "calculation": {
+              "expression": "SUM(quantity_ordered) WHERE order_status <> '已取消'",
+              "template": "Σ quantity_ordered（426 条有效行）= 431 件",
+              "inputs": [
+                {
+                  "nodeId": "n-valid-lines",
+                  "label": "有效订单行",
+                  "value": "426 行"
+                }
+              ]
+            },
             "depth": 1
+          },
+          {
+            "nodeId": "n-valid-lines",
+            "title": "有效订单行 426 条",
+            "value": {
+              "display": "426 行",
+              "number": 426,
+              "unit": "行",
+              "type": "integer"
+            },
+            "description": "窗口内明细共 488 行，剔除 62 行『已取消』后 426 行，平均 1 行约 1.01 件。",
+            "kind": "count",
+            "method": "该表行 id 唯一，不需要去重；已取消行按口径排除，且这批行金额与件数均为 0，剔除只影响行数、不影响分子分母。",
+            "score": 2,
+            "scoreReason": "有本体依据（2 条）：排除已取消 + 订单行类定义。",
+            "ontologyBasis": [
+              {
+                "ref": "metric:cancelFilter",
+                "kind": "metric-clause",
+                "title": "销售额 / 销量 / ASP 共同口径 · 排除已取消订单",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 三个指标口径",
+                "quote": "过滤：排除已取消订单。"
+              },
+              {
+                "ref": "class:OrderLine",
+                "kind": "class",
+                "title": "类 OrderLine（订单行，MSKU 明细）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 类定义",
+                "quote": "订单行（MSKU 明细），行标识取 id 列；订单级字段在行上重复。不物化。"
+              }
+            ],
+            "calculation": {
+              "expression": "countIf(order_status <> '已取消')",
+              "template": "488 行 − 62 行已取消 = 426 行",
+              "inputs": [
+                {
+                  "nodeId": "n-cancel",
+                  "label": "已取消订单行",
+                  "value": "62 行"
+                }
+              ]
+            },
+            "depth": 2
+          },
+          {
+            "nodeId": "n-cancel",
+            "title": "已取消订单行 62 条",
+            "value": {
+              "display": "62 行",
+              "number": 62,
+              "unit": "行",
+              "type": "integer"
+            },
+            "description": "窗口内 order_status = '已取消' 的明细行；quantity_ordered 与 net_sale_usd 均为 0。",
+            "kind": "filter",
+            "method": "取消行既不贡献件数也不贡献金额，单独列出是为了让 488 与 426 的差有据可查，而不是漏数。",
+            "score": 2,
+            "scoreReason": "有本体依据（1 条）：排除已取消订单。",
+            "ontologyBasis": [
+              {
+                "ref": "metric:cancelFilter",
+                "kind": "metric-clause",
+                "title": "销售额 / 销量 / ASP 共同口径 · 排除已取消订单",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 三个指标口径",
+                "quote": "过滤：排除已取消订单。"
+              }
+            ],
+            "depth": 3
+          },
+          {
+            "nodeId": "n-window",
+            "title": "统计窗口 2026-01-01 至 2026-12-10",
+            "value": {
+              "display": "344 天",
+              "number": 344,
+              "unit": "天",
+              "type": "integer"
+            },
+            "description": "按 purchase_date_pst 取 2026-01-01 00:00:00 ≤ 时间 < 2026-12-11 00:00:00；因数据最新到 12-10，窗口止于 12-10 而非 12-31。",
+            "kind": "window",
+            "method": "这是『年内至今』而非完整自然年：截止日跟数据最新日期走，若改用 12-31 则 11 天之后的订单尚未产生，与『全年』不可比。本体只声明 day 粒度，『年内至今』窗口是自建口径。",
+            "score": 1,
+            "scoreReason": "无本体依据：年内至今窗口为自建口径（本体仅声明 day 粒度，未定义截止日规则）。",
+            "ontologyBasis": [],
+            "calculation": {
+              "expression": "startDate = 2026-01-01；endDate = 2026-12-11（左闭右开）",
+              "template": "2026-01-01 ≤ purchase_date_pst < 2026-12-11，共 344 天",
+              "inputs": []
+            },
+            "depth": 3
+          },
+          {
+            "nodeId": "n-scope",
+            "title": "商品范围 SPU CNS194 → 15 个 Amazon MSKU",
+            "value": {
+              "display": "3 SKU / 3 PID / 15 MSKU",
+              "number": 15,
+              "unit": "个 MSKU",
+              "type": "integer"
+            },
+            "description": "CNS194 下挂 3 个产品 SKU → 3 个 PID → msku_shipping_sku_mapping 中 15 个 Amazon MSKU；2026 实际出单 7 个 MSKU。",
+            "kind": "filter",
+            "method": "订单行没有 SPU 字段，必须经 product_info（SKU→SPU）与 msku_shipping_sku_mapping（MSKU→product_sku）两次映射才能把 SPU 落到订单上；映射取当前最新快照，历史停用 MSKU 理论上可能漏计。平台条件用订单表 sale_platform='AMAZON'。",
+            "score": 1,
+            "scoreReason": "无本体依据：SPU→MSKU 归属依赖当前快照映射表；平台过滤用订单表列而本体 Platform 类声明以店铺主数据为准。",
+            "ontologyBasis": [],
+            "depth": 3
           }
         ],
         "edges": [
           {
-            "from": "n-rate",
-            "to": "n-run",
+            "from": "n-asp",
+            "to": "n-gmv",
             "kind": "depends_on"
           },
           {
-            "from": "n-rate",
-            "to": "n-total",
+            "from": "n-asp",
+            "to": "n-qty",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-gmv",
+            "to": "n-valid-lines",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-qty",
+            "to": "n-valid-lines",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-valid-lines",
+            "to": "n-cancel",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-gmv",
+            "to": "n-window",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-gmv",
+            "to": "n-scope",
             "kind": "depends_on"
           }
         ]
       },
       "caveats": [
-        "数据为联调样例中用户给定的数值，非系统查询结果。",
-        "未查询任何业务库或本体实例，不能作为已核实的现场事实。"
+        "254.12 是两位小数展示值，原值 254.1157；回乘 254.12×431 = 109,525.72，与 109,523.89 差 1.83 美元，属取整误差。",
+        "ASP 是加权口径（先汇总再相除），不是逐行单价的平均；别人用逐行均价复算会对不上。",
+        "分子为 GMV（未扣退款），所以该件单价也是退款前口径；后续退款不回冲。",
+        "窗口止于 12-10（数据最新日期），不是 12-31；跨年比较时 2026 少了 11 天。",
+        "分母件数来自 salesQuantity，与销售额同一批有效订单行，不存在分子分母口径错配。"
+      ]
+    },
+    {
+      "auditId": "audit-2025-year-qty",
+      "answerSection": "结论先说 · 2025 年对比",
+      "summary": "117 件是 2025 自然年（2025-01-01~12-31）SPU CNS194 在 Amazon 的销量：120 行剔 11 行已取消 → 109 行有效 → 117 件（26,135.76 USD），复算与回复一致；年内只有 11-22 起 40 天有单（11 月 23、12 月 94）。",
+      "summaryScope": {
+        "maxDepth": 1,
+        "note": "摘要覆盖最终值及其直接上游（窗口 / 有效行 / 范围 / 月度 / 组合）；取消行与映射明细在第 2 层，在一致性校验里展开。"
+      },
+      "target": {
+        "value": {
+          "display": "117 件",
+          "number": 117,
+          "unit": "件",
+          "type": "integer"
+        },
+        "description": "2025 年（2025-01-01~2025-12-31）Amazon 平台 SPU CNS194 的销量",
+        "answerExcerpt": "全年 117 件",
+        "occurrences": [
+          "结论先说 · 2025 年对比数"
+        ],
+        "sourceMessageId": "msg-answer-1"
+      },
+      "confidence": {
+        "score": 12,
+        "max": 16,
+        "percent": 75,
+        "level": "中高",
+        "rule": "有本体依据 2 分 / 无依据 1 分；percent = 总分 ÷ (2 × 节点数)。",
+        "nodeCount": 8,
+        "fullScoreNodes": 4
+      },
+      "graph": {
+        "rootNodeId": "n-117",
+        "direction": "left-to-right",
+        "maxDepth": 2,
+        "nodes": [
+          {
+            "nodeId": "n-117",
+            "title": "2025 年（上市首年）SPU CNS194 Amazon 销量 117 件",
+            "value": {
+              "display": "117 件",
+              "number": 117,
+              "unit": "件",
+              "type": "integer"
+            },
+            "description": "回复『2025 年上市首年（2025-11-22 首销，全年 117 件）』：本轮按 salesQuantity 口径复算 2025 自然年 117 件 / 26,135.76 USD（120 行，剔 11 行已取消）。首单 2025-11-22 13:02，年内只有 11 月（23 件）和 12 月（94 件）有单；相比 2026 年 431 件，多 314 件、3.68 倍（回复写 3.7 倍）。",
+            "kind": "aggregate",
+            "method": "窗口 2025-01-01 ≤ purchase_date_pst < 2026-01-01，平台 sale_platform='AMAZON'，范围限 SPU CNS194 下 3 个 P 前缀单体 PID 的 15 个 Amazon MSKU；Σ quantity_ordered、剔除已取消。",
+            "score": 2,
+            "scoreReason": "有本体依据（2 条）：指标 salesQuantity 与『排除已取消订单』过滤条款。",
+            "ontologyBasis": [
+              {
+                "ref": "metric:salesQuantity",
+                "kind": "metric",
+                "title": "指标 salesQuantity（销量）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 指标定义",
+                "quote": "已成交订单行的订购件数合计。时间：OrderLine.purchaseDatePst。计算：Σ quantityOrdered；过滤：排除已取消订单。"
+              },
+              {
+                "ref": "metric:cancelFilter",
+                "kind": "metric-clause",
+                "title": "销量 / 销售额共同口径 · 排除已取消订单",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 两个指标口径",
+                "quote": "过滤：排除已取消订单。"
+              }
+            ],
+            "calculation": {
+              "expression": "sumIf(quantity_ordered, order_status != '已取消')  WHERE purchase_date_pst ∈ [2025-01-01, 2026-01-01)",
+              "template": "120 行 − 11 行已取消 = 109 行有效 → 105×1 + 3×2 + 1×6 = 117 件",
+              "inputs": [
+                {
+                  "nodeId": "n-year",
+                  "label": "窗口",
+                  "value": "2025-01-01 ~ 2025-12-31（365 天）"
+                },
+                {
+                  "nodeId": "n-valid",
+                  "label": "有效订单行",
+                  "value": "109 行"
+                },
+                {
+                  "nodeId": "n-scope",
+                  "label": "商品范围",
+                  "value": "3 个 P 前缀 PID / 15 个 Amazon MSKU"
+                },
+                {
+                  "nodeId": "n-month",
+                  "label": "月度拆分",
+                  "value": "11 月 23 件 + 12 月 94 件"
+                },
+                {
+                  "nodeId": "n-bundle",
+                  "label": "组合 PID（2025 年）",
+                  "value": "0 行（不影响 117）"
+                }
+              ]
+            },
+            "dataFetch": {
+              "datasourceId": "ds-rs-dw",
+              "sqlRef": "sql-2025-summary",
+              "params": [
+                {
+                  "key": "startDate",
+                  "type": "Date",
+                  "value": "2025-01-01",
+                  "meaning": "窗口起（含）"
+                },
+                {
+                  "key": "endDate",
+                  "type": "Date",
+                  "value": "2026-01-01",
+                  "meaning": "窗口止（不含）"
+                }
+              ],
+              "readOnly": true,
+              "rowsRead": 1,
+              "note": "2026-12-16 08:2x UTC 实跑只读 SQL：lines=120 / valid=109 / cancel=11 / qty=117 / gmv=26,135.7600；min 2025-11-22 13:02:22、max 2025-12-31 09:01:32。"
+            },
+            "depth": 0
+          },
+          {
+            "nodeId": "n-year",
+            "title": "窗口 2025-01-01 ≤ purchase_date_pst < 2026-01-01（365 天，完整自然年）",
+            "value": {
+              "display": "365 天",
+              "number": 365,
+              "unit": "天",
+              "type": "integer"
+            },
+            "description": "按 purchase_date_pst（太平洋时间）切 2025 自然年，左闭右开；2025 年不是闰年，365 天。",
+            "kind": "window",
+            "method": "自然年边界来自『2025 年』这个标签，用 purchase_date_pst 的日粒度切分。",
+            "score": 1,
+            "scoreReason": "无本体依据：本体只声明 OrderLine.purchaseDatePst 为时间维度且粒度为 day，未规定自然年窗口规则。",
+            "ontologyBasis": [],
+            "calculation": {
+              "expression": "startDate = 2025-01-01；endDate = 2026-01-01（左闭右开，365 天）",
+              "template": "2025-01-01 ≤ purchase_date_pst < 2026-01-01",
+              "inputs": []
+            },
+            "depth": 1
+          },
+          {
+            "nodeId": "n-valid",
+            "title": "有效订单行 109 条（120 − 11 已取消）→ 117 件",
+            "value": {
+              "display": "109 行",
+              "number": 109,
+              "unit": "行",
+              "type": "integer"
+            },
+            "description": "2025 年窗口内命中 120 行，其中 11 行 order_status='已取消'（件数、金额均为 0），剩 109 条有效行；按件数分布为 105 行×1 件、3 行×2 件、1 行×6 件 = 117 件。",
+            "kind": "count",
+            "method": "该表行 id 唯一，不需去重；已取消行单列出来，让 120 → 109 → 117 的链条有据可查。",
+            "score": 2,
+            "scoreReason": "有本体依据（2 条）：OrderLine 类（行粒度、id 唯一）与排除已取消条款。",
+            "ontologyBasis": [
+              {
+                "ref": "class:OrderLine",
+                "kind": "class",
+                "title": "类 OrderLine（订单行，不物化）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 类定义",
+                "quote": "订单行（MSKU 明细），行标识取 id 列；订单级字段（orderStatus / orderType / shipChannel / shopId）在行上重复，订单级统计须对 orderId 去重或走 Order。"
+              },
+              {
+                "ref": "metric:cancelFilter",
+                "kind": "metric-clause",
+                "title": "销量 / 销售额共同口径 · 排除已取消订单",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 两个指标口径",
+                "quote": "过滤：排除已取消订单。"
+              }
+            ],
+            "calculation": {
+              "expression": "countIf(order_status != '已取消')",
+              "template": "120 行 − 11 行已取消 = 109 行有效；105×1 + 3×2 + 1×6 = 117 件",
+              "inputs": [
+                {
+                  "nodeId": "n-cancel",
+                  "label": "已取消订单行",
+                  "value": "11 行"
+                }
+              ]
+            },
+            "dataFetch": {
+              "datasourceId": "ds-rs-dw",
+              "sqlRef": "sql-2025-summary",
+              "params": [
+                {
+                  "key": "startDate",
+                  "type": "Date",
+                  "value": "2025-01-01",
+                  "meaning": "窗口起（含）"
+                },
+                {
+                  "key": "endDate",
+                  "type": "Date",
+                  "value": "2026-01-01",
+                  "meaning": "窗口止（不含）"
+                }
+              ],
+              "readOnly": true,
+              "rowsRead": 1,
+              "note": "同一条 SQL 返回 rows_cnt=120 / valid_lines=109 / cancel_lines=11；另一次分组：quantity_ordered 为 1 / 2 / 6 的行数 105 / 3 / 1。"
+            },
+            "depth": 1
+          },
+          {
+            "nodeId": "n-cancel",
+            "title": "2025 年已取消订单行 11 条",
+            "value": {
+              "display": "11 行",
+              "number": 11,
+              "unit": "行",
+              "type": "integer"
+            },
+            "description": "11 行 order_status='已取消'，quantity_ordered=0、net_sale_usd=0，对 117 件 / 26,135.76 USD 无影响；120 − 109 = 11 完全对得上（占全部 120 行的 9.2%）。",
+            "kind": "filter",
+            "method": "取消行单列，避免把 120 行直接当销量行数。",
+            "score": 2,
+            "scoreReason": "有本体依据（1 条）：销量 / 销售额口径共同要求排除已取消订单。",
+            "ontologyBasis": [
+              {
+                "ref": "metric:cancelFilter",
+                "kind": "metric-clause",
+                "title": "销量 / 销售额共同口径 · 排除已取消订单",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 两个指标口径",
+                "quote": "过滤：排除已取消订单。"
+              }
+            ],
+            "depth": 2
+          },
+          {
+            "nodeId": "n-scope",
+            "title": "商品范围：3 个 P 前缀 PID 的 15 个 Amazon MSKU（2025 年出单 3 个）",
+            "value": {
+              "display": "15 个 MSKU",
+              "number": 15,
+              "unit": "个 MSKU",
+              "type": "integer"
+            },
+            "description": "SPU CNS194 下 3 个产品 SKU（浅木纹 BF19ML-1F3A0 / 黑木纹 BF19ML-1F3B0 / 棕木纹 BF19ML-1F3C0）各 1 个 P 前缀 PID，每个挂 5 个 Amazon MSKU（4 美 1 加），共 15 个；2025 年实际出单 3 个（P000007249AMHTUS03 / P000007250AMHTUS03 / P000007248AMHTUS01，全部美国站）。映射表当前快照在 3 个 SKU 上是 50 个 Amazon MSKU（15 单体 + 35 组合），这里的 15 为单体口径。",
+            "kind": "filter",
+            "method": "按 platform='Amazon' 且 pid LIKE 'P%' 取 msku 去重计数；2025 年组合订单为 0 行，所以单体口径 = 全口径。",
+            "score": 1,
+            "scoreReason": "无本体依据：SPU→PID→MSKU 的归属来自 msku_shipping_sku_mapping 快照表，未在本体绑定中确认。",
+            "ontologyBasis": [],
+            "calculation": {
+              "expression": "uniqExact(msku) WHERE platform='Amazon' AND pid LIKE 'P%' AND product_sku IN (3 个 SKU)",
+              "template": "3 个 PID × 5 个 MSKU = 15 个；2025 年出单 3 个 MSKU",
+              "inputs": [
+                {
+                  "nodeId": "n-map",
+                  "label": "映射表快照 MSKU 总数",
+                  "value": "50 个（15 单体 + 35 组合）"
+                }
+              ]
+            },
+            "depth": 1
+          },
+          {
+            "nodeId": "n-map",
+            "title": "映射表快照：3 个 product_sku 共 50 个 Amazon MSKU（15 单体 + 35 组合）",
+            "value": {
+              "display": "50 个 MSKU",
+              "number": 50,
+              "unit": "个 MSKU",
+              "type": "integer"
+            },
+            "description": "msku_shipping_sku_mapping（platform='Amazon'）在 3 个 product_sku 上共 25 个 PID / 50 个 MSKU：3 个 P 前缀 PID（15 个 MSKU）+ 22 个 B 前缀组合 PID（35 个 MSKU）。",
+            "kind": "count",
+            "method": "快照单表按 pid 前缀分堆计数；组合前缀需回 product_cid_combination_mapping 复核（本体提醒 B 码也可能是次新品）。",
+            "score": 1,
+            "scoreReason": "无本体依据：映射快照表未在本体绑定中确认。",
+            "ontologyBasis": [],
+            "calculation": {
+              "expression": "uniqExactIf(msku, pid LIKE 'P%') / uniqExactIf(msku, pid LIKE 'B%')",
+              "template": "15（单体）+ 35（组合）= 50 个 Amazon MSKU / 25 个 PID",
+              "inputs": []
+            },
+            "depth": 2
+          },
+          {
+            "nodeId": "n-month",
+            "title": "2025 年只有 11—12 月有单：11 月 23 件、12 月 94 件（首单 2025-11-22）",
+            "value": {
+              "display": "23 + 94 件",
+              "number": 117,
+              "unit": "件",
+              "type": "integer"
+            },
+            "description": "按 purchase_date_pst 分月：11 月 22 行全部有效 → 23 件 / 4,517.51 USD；12 月 98 行、87 有效 → 94 件 / 21,618.25 USD；1—10 月 0 行。订单最早 2025-11-22 13:02，最晚 2025-12-31 09:01。",
+            "kind": "aggregate",
+            "method": "toMonth(purchase_date_pst) 分桶，口径与全年一致（排除已取消）。",
+            "score": 1,
+            "scoreReason": "无本体依据：自然月分桶与自然年窗口为自建口径（本体时间粒度只到 day）。",
+            "ontologyBasis": [],
+            "calculation": {
+              "expression": "toMonth(purchase_date_pst)：11 月 23 件 / 4,517.51 USD；12 月 94 件 / 21,618.25 USD",
+              "template": "11 月 22 行有效 → 23 件；12 月 98 行（87 有效）→ 94 件；1—10 月 0 行",
+              "inputs": []
+            },
+            "depth": 1
+          },
+          {
+            "nodeId": "n-bundle",
+            "title": "同 3 个 SKU 的组合 PID 2025 年 0 行（117 不受组合影响）",
+            "value": {
+              "display": "0 行",
+              "number": 0,
+              "unit": "行",
+              "type": "integer"
+            },
+            "description": "同一批 product_sku 上 22 个 B 前缀组合 PID（35 个 MSKU）在 2025 年 Amazon 订单里 0 行、0 件；组合最早出单在 2026 年（2026 年 113 件 / 47,892.34 USD）。所以 2025 年的 117 件在单体口径与按 product_sku 汇总下都一样。",
+            "kind": "validation",
+            "method": "按 mapping 取 pid LIKE 'B%' 的 MSKU 集合，去订单表数 2025 年的行数；组合属本体 Bundle（与 Product id 集合不相交）。",
+            "score": 2,
+            "scoreReason": "有本体依据（1 条）：Bundle 类（组合商品与产品 id 集合不相交，销售在 Bundle 侧）。",
+            "ontologyBasis": [
+              {
+                "ref": "class:Bundle",
+                "kind": "class",
+                "title": "类 Bundle（组合商品，与 Product 的 id 集合不相交）",
+                "score": 2,
+                "source": "qxzg.cross-border-ecommerce 0.105.30 · 类定义",
+                "quote": "组合商品（一行 = 组合 × 组件产品，源表 product_cid_combination_mapping）；组件件数与分摊比例在 bundlesProduct 边属性上；不在产品主数据中，与产品 id 集合不相交（B 码也可能是次新品）；只出现在销售 / 广告 / 履约事实，库存 / 目标 / 计划 0 命中。"
+              }
+            ],
+            "calculation": {
+              "expression": "count(*) WHERE msku IN (组合 MSKU) AND purchase_date_pst ∈ [2025-01-01, 2026-01-01)",
+              "template": "组合 2025 年 0 行 → 117 件无需剥离组合",
+              "inputs": []
+            },
+            "dataFetch": {
+              "datasourceId": "ds-rs-dw",
+              "sqlRef": "sql-2025-bundle-check",
+              "params": [
+                {
+                  "key": "startDate",
+                  "type": "Date",
+                  "value": "2025-01-01",
+                  "meaning": "窗口起（含）"
+                },
+                {
+                  "key": "endDate",
+                  "type": "Date",
+                  "value": "2026-01-01",
+                  "meaning": "窗口止（不含）"
+                }
+              ],
+              "readOnly": true,
+              "rowsRead": 1,
+              "note": "2026-12-16 08:2x UTC 实跑：lines=0 / qty=null / gmv=null。"
+            },
+            "depth": 1
+          }
+        ],
+        "edges": [
+          {
+            "from": "n-117",
+            "to": "n-year",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-117",
+            "to": "n-valid",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-117",
+            "to": "n-scope",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-117",
+            "to": "n-month",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-117",
+            "to": "n-bundle",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-valid",
+            "to": "n-cancel",
+            "kind": "depends_on"
+          },
+          {
+            "from": "n-scope",
+            "to": "n-map",
+            "kind": "depends_on"
+          }
+        ]
+      },
+      "caveats": [
+        "117 是 2025 自然年销量（salesQuantity 口径、剔除已取消），窗口 2025-01-01 ≤ purchase_date_pst < 2026-01-01。",
+        "年内 1—10 月 0 单，只有 11—12 月有售（首单 2025-11-22、末单 2025-12-31，共 40 天）；『完整自然年』不等于完整经营年。",
+        "范围：SPU CNS194 下 3 个 P 前缀单体 PID 的 15 个 Amazon MSKU；2025 年组合 PID 0 行，单体口径与按 product_sku 汇总一致。",
+        "2025 年销售额 26,135.76 USD，件单价 223.38 USD/件；2026 年 431 件 / 109,523.89 USD / 254.12 USD/件，同比 +314 件、3.68 倍（回复写 3.7 倍）。",
+        "2025 年 3 个出单 MSKU 全部为美国站（249AMHTUS03 50 件、250AMHTUS03 34 件、248AMHTUS01 33 件）。"
       ]
     }
   ],
   "auditIndex": [
     {
-      "auditId": "audit-75pct",
-      "value": "75%",
-      "description": "车间设备开机率（运行台数 ÷ 总台数 × 100%）",
-      "section": "正文数值：开机率",
-      "confidence": 66.7,
-      "level": "中",
-      "nodes": 3
+      "auditId": "audit-2026-qty-431",
+      "value": "431 件",
+      "description": "2026-01-01 至 2026-12-10 Amazon 平台 SPU CNS194 的单体销量（件）",
+      "section": "关键数字 · 全平台合计（销量）",
+      "confidence": 78.6,
+      "level": "中高",
+      "nodes": 7
+    },
+    {
+      "auditId": "audit-2026-gmv-109523-89",
+      "value": "109,523.89 USD",
+      "description": "2026-01-01 至 2026-12-10 Amazon 平台 SPU CNS194 销售额（美元，GMV 口径）",
+      "section": "结论先说 · 同期销售额",
+      "confidence": 87.5,
+      "level": "中高",
+      "nodes": 8
+    },
+    {
+      "auditId": "audit-2026-asp",
+      "value": "254.12 USD/件",
+      "description": "2026-01-01 至 2026-12-10 Amazon 平台 SPU CNS194 每件平均售价（ASP）",
+      "section": "结论先说 · 折算件单价 $254.12/件",
+      "confidence": 85.7,
+      "level": "中高",
+      "nodes": 7
+    },
+    {
+      "auditId": "audit-2025-year-qty",
+      "value": "117 件",
+      "description": "2025 年（2025-01-01~2025-12-31）Amazon 平台 SPU CNS194 的销量",
+      "section": "结论先说 · 2025 年对比",
+      "confidence": 75,
+      "level": "中高",
+      "nodes": 8
     }
   ],
   "coverage": {
     "replies": [
       {
-        "messageId": "m-answer-1"
+        "messageId": "msg-answer-1",
+        "section": "结论先说 / 关键数字 / 月度表",
+        "auditCount": 4
       }
     ],
     "audited": [
       {
-        "number": "75%",
-        "auditId": "audit-75pct"
+        "number": "431 件（2026 年销量）",
+        "auditId": "audit-2026-qty-431"
+      },
+      {
+        "number": "109,523.89 USD（2026 年销售额）",
+        "auditId": "audit-2026-gmv-109523-89"
+      },
+      {
+        "number": "254.12 USD/件（2026 年件单价）",
+        "auditId": "audit-2026-asp"
+      },
+      {
+        "number": "117 件（2025 年销量）",
+        "auditId": "audit-2025-year-qty"
       }
     ],
     "coveredAsNode": [
       {
-        "number": "15",
-        "auditId": "audit-75pct",
+        "number": "431 件 / 426 有效行 / 62 取消行",
+        "auditId": "audit-2026-gmv-109523-89",
         "nodeIds": [
-          "n-run"
+          "n-qty",
+          "n-valid",
+          "n-cancel"
         ]
       },
       {
-        "number": "20",
-        "auditId": "audit-75pct",
+        "number": "15 个单体 MSKU / 50 个快照 MSKU",
+        "auditId": "audit-2026-gmv-109523-89",
         "nodeIds": [
-          "n-total"
+          "n-scope",
+          "n-map"
         ]
       },
       {
-        "number": "100%",
-        "auditId": "audit-75pct",
+        "number": "分 PID 195 / 150 / 86 件",
+        "auditId": "audit-2026-qty-431",
         "nodeIds": [
-          "n-rate"
+          "n-qty"
+        ]
+      },
+      {
+        "number": "月度销量 48 / 46 / … / 7",
+        "auditId": "audit-2026-qty-431",
+        "nodeIds": [
+          "n-month"
+        ]
+      },
+      {
+        "number": "组合 113 件 / 47,892.34 USD",
+        "auditId": "audit-2026-gmv-109523-89",
+        "nodeIds": [
+          "n-bundle"
+        ]
+      },
+      {
+        "number": "3.7 倍（+314 件）",
+        "auditId": "audit-2026-qty-431",
+        "nodeIds": [
+          "n-qty"
         ]
       }
     ],
-    "notAudited": []
+    "notAudited": [
+      {
+        "number": "100% 占比",
+        "reason": "全平台合计的占比恒为 100%，无计算链，不立图。"
+      },
+      {
+        "number": "月度表 12 个月销售额单元格（12,070 / 12,099 / …）",
+        "reason": "只在一致性校验里核对月度合计 109,523.89，未逐月单独立图。"
+      },
+      {
+        "number": "3 个颜色变体",
+        "reason": "结构描述（3 个 product_sku / 3 个 P 前缀 PID），未单独立图；已作为范围节点在 431 审计里体现。"
+      },
+      {
+        "number": "『今年还没结束』『1.5 个月数据』",
+        "reason": "窗口与销售期描述，属解释性文字，不是数值结论。"
+      }
+    ]
   },
   "consistency": {
-    "description": "对给定数据和算术结果做交叉校验",
+    "description": "四条审计的数值复算、内部构成、跨年倍数与组合剥离的交叉校验。",
     "checks": [
       {
-        "name": "运行台数不超过总台数",
+        "name": "431 · 行数 → 件数守恒",
         "passed": true,
-        "detail": "15 ≤ 20"
+        "detail": "488 行 − 62 行已取消 = 426 行有效；421 行×1 + 5 行×2 = 431 件"
       },
       {
-        "name": "开机率算术复算",
+        "name": "431 · 月度合计 = 年度合计",
         "passed": true,
-        "detail": "15 ÷ 20 × 100% = 75%"
+        "detail": "48+46+37+27+2+12+32+65+58+40+57+7 = 431 件，与年度 431 件一致"
+      },
+      {
+        "name": "431 · 分 PID 合计 = 年度合计",
+        "passed": true,
+        "detail": "P000007249 195 + P000007250 150 + P000007248 86 = 431 件"
+      },
+      {
+        "name": "431 · 与回复数字一致",
+        "passed": true,
+        "detail": "回复『2026 年销量 = 431 件』与本轮复算 431 件完全一致"
+      },
+      {
+        "name": "431 · 组合剥离校验",
+        "passed": true,
+        "detail": "单体 431 件 + 组合 113 件 = 544 件；431 ÷ 544 = 79.2%，说明 431 是单体口径"
+      },
+      {
+        "name": "431 · 跨年倍数可复算",
+        "passed": true,
+        "detail": "431 − 117 = 314 件；431 ÷ 117 = 3.6838 → 3.7 倍，与回复『3.7 倍（+314 件）』一致"
+      },
+      {
+        "name": "431 · 件单价可复算",
+        "passed": true,
+        "detail": "109,523.89 ÷ 431 = 254.1158 → 254.12 USD/件，与回复一致"
+      },
+      {
+        "name": "109,523.89 · 行数 → 件数守恒",
+        "passed": true,
+        "detail": "488 行 − 62 行已取消 = 426 行有效；421 行×1 + 5 行×2 = 431 件"
+      },
+      {
+        "name": "109,523.89 · 月度合计 = 年度合计",
+        "passed": true,
+        "detail": "12 个月金额分桶合计 109,523.89 USD、件数合计 431 件；与年度同口径一致"
+      },
+      {
+        "name": "109,523.89 · 分 PID 合计 = 年度合计",
+        "passed": true,
+        "detail": "48,950.5854 + 38,574.7320 + 21,998.5761 = 109,523.8935 → 109,523.89 USD；逐项取整再加为 109,523.90（差 0.01，取整误差）"
+      },
+      {
+        "name": "109,523.89 · 件单价可复算",
+        "passed": true,
+        "detail": "109,523.89 ÷ 431 = 254.1158 → 254.12 USD/件，与回复『折算件单价 $254.12/件』一致"
+      },
+      {
+        "name": "109,523.89 · 与回复数字一致",
+        "passed": true,
+        "detail": "回复 $109,523.89 与本轮复算 109,523.89 USD 完全一致"
+      },
+      {
+        "name": "109,523.89 · 组合剥离校验",
+        "passed": true,
+        "detail": "单体 109,523.89 + 组合 47,892.34 = 157,416.23 USD（431 + 113 = 544 件），说明 109,523.89 是单体口径；按 product_sku 直接汇总会虚增 43.7%"
+      },
+      {
+        "name": "109,523.89 · 月度表格取整自洽",
+        "passed": true,
+        "detail": "回复月度表 12 个月取整值合计 109,524，与精确值 109,523.89 差 0.11（逐月四舍五入累计误差）"
+      },
+      {
+        "name": "254.12 · 除法复算",
+        "passed": true,
+        "detail": "109,523.89 ÷ 431 = 254.115754… → 254.12"
+      },
+      {
+        "name": "254.12 · 行数守恒",
+        "passed": true,
+        "detail": "488 行 − 62 行已取消 = 426 行有效"
+      },
+      {
+        "name": "254.12 · 月度销量合计一致",
+        "passed": true,
+        "detail": "12 个月销量合计 431 = 全年 431 件"
+      },
+      {
+        "name": "254.12 · 月度销售额与总额一致",
+        "passed": true,
+        "detail": "月度取整合计 109,524 vs 精确 109,523.89，差 0.11（各月各自取整造成）"
+      },
+      {
+        "name": "254.12 · 回乘校验",
+        "passed": true,
+        "detail": "254.12 × 431 = 109,525.72，与 109,523.89 差 1.83（件单价取两位小数后的必然误差）"
+      },
+      {
+        "name": "254.12 · 均件数",
+        "passed": true,
+        "detail": "431 件 ÷ 426 行 = 1.01 件/行"
+      },
+      {
+        "name": "254.12 · 分母同一批行",
+        "passed": true,
+        "detail": "分子与分母同一 SQL、同一过滤与窗口，不存在口径错配"
+      },
+      {
+        "name": "117 · 行数 → 件数守恒",
+        "passed": true,
+        "detail": "120 行 − 11 行已取消 = 109 行有效；105 行×1 + 3 行×2 + 1 行×6 = 117 件"
+      },
+      {
+        "name": "117 · 月度合计 = 年度合计",
+        "passed": true,
+        "detail": "11 月 23 件 + 12 月 94 件 = 117 件；4,517.51 + 21,618.25 = 26,135.76 USD；1—10 月 0 行"
+      },
+      {
+        "name": "117 · 分 PID 合计 = 年度合计",
+        "passed": true,
+        "detail": "P000007249 50 件 / 11,058.70 + P000007250 34 件 / 7,608.59 + P000007248 33 件 / 7,468.47 = 117 件 / 26,135.76 USD"
+      },
+      {
+        "name": "117 · 与回复数字一致",
+        "passed": true,
+        "detail": "回复『2025 年上市首年（2025-11-22 首销，全年 117 件）』；本轮复算 117 件，首单日期 2025-11-22 13:02:22 与回复一致"
+      },
+      {
+        "name": "117 · 『上市首年只有 11—12 月』成立",
+        "passed": true,
+        "detail": "2025 年 1—10 月 0 行；最早订单 2025-11-22、最晚 2025-12-31，只有 40 天有售（11 月 23 件 + 12 月 94 件）"
+      },
+      {
+        "name": "117 · 2026 年倍数可复算",
+        "passed": true,
+        "detail": "431 − 117 = +314 件；431 ÷ 117 = 3.68 倍（回复写 3.7 倍，四舍五入一致）；2025 年件单价 26,135.76 ÷ 117 = 223.38 USD/件"
+      },
+      {
+        "name": "117 · 组合口径一致（无混入）",
+        "passed": true,
+        "detail": "同 3 个 SKU 的 22 个组合 PID 在 2025 年 0 行，117 件在单体口径与按 product_sku 汇总下相同（2026 年才出现 113 件 / 47,892.34 USD 的组合销量）"
       }
     ],
-    "passed": 2,
-    "total": 2,
+    "passed": 28,
+    "total": 28,
     "allPassed": true
   },
   "weakSpots": [
     {
-      "id": "ws-1",
-      "severity": "高",
-      "claim": "运行台数 15 台、总台数 20 台为已核实数据",
-      "issue": "两个数均来自用户本轮消息中的联调样例，未查询任何数据库或本体实例，无法独立复核",
-      "suggestion": "需要以设备台账和运行状态数据源核实后再作为业务结论使用"
+      "id": "W1",
+      "severity": "中",
+      "claim": "按 product_sku 汇总会把组合销售额混进来（+43.7%）",
+      "issue": "映射表当前快照在同一批 product_sku 上还有 22 个 B 前缀组合 PID（35 个 MSKU），2026 年 113 件 / 47,892.34 USD；用 product_sku IN (...) 取 MSKU 集合会直接把组合算进去，金额从 109,523.89 变成 157,416.23 USD。",
+      "suggestion": "统计单体 SPU 销售时按 pid LIKE 'P%'（并以 product 主数据 / product_cid_combination_mapping 复核），不要只按 product_sku 关联。"
     },
     {
-      "id": "ws-2",
+      "id": "W2",
       "severity": "中",
-      "claim": "开机率口径来自本体指标定义",
-      "issue": "口径仅由用户在消息中口述，未在本体中登记为指标定义",
-      "suggestion": "在对应本体中补充开机率指标定义及绑定后，可提升依据置信度"
+      "claim": "SPU→MSKU 归属取当前快照",
+      "issue": "msku_shipping_sku_mapping 是当前映射，历史停用 MSKU 若不在快照里会漏计；本部署 bindings 图为空，无法经 CLI 复核 Product / OrderLine 绑定。",
+      "suggestion": "恢复 bindings 图后用 bindings get 复核绑定，并考虑历史映射快照。"
+    },
+    {
+      "id": "W3",
+      "severity": "中",
+      "claim": "窗口止于 12-10，不是完整自然年",
+      "issue": "2026 年只统计到 12 月 10 日（12 月金额 1,889.93 USD），跨年比较时 2026 少了 11 天；口径为 Pacific 时间。",
+      "suggestion": "展示时标注窗口起止与数据截止日；与 2025 年（117 件、仅 11—12 月有售）对比时说明不是同口径自然年。"
+    },
+    {
+      "id": "W4",
+      "severity": "低",
+      "claim": "分 PID 逐项取整误差 0.01",
+      "issue": "三个 PID 原始值 48,950.5854 + 38,574.7320 + 21,998.5761 = 109,523.8935 → 109,523.89；逐项四舍五入到分再加得 109,523.90，差 0.01。",
+      "suggestion": "对账时用未取整原值相加，不要让逐项取整的合计数与总额对不上。"
+    },
+    {
+      "id": "W5",
+      "severity": "高",
+      "claim": "OrderLine 表映射靠字段匹配（rs_dw.sale_msku_order_detail）",
+      "issue": "本部署本体 bindings 图为空，无法读取 OrderLine→物理表的绑定；本次按字段结构（purchase_date_pst / net_sale_usd / order_status / platform_fee_usd）判定为该表。若真实绑定是同构的另一张表或视图，分子分母都会变。",
+      "suggestion": "恢复 bindings 图后用 bindings get 复核 OrderLine 绑定；在此之前跨表同构风险需在结论中保留。"
+    },
+    {
+      "id": "W6",
+      "severity": "中",
+      "claim": "SPU→MSKU 归属取当前快照",
+      "issue": "msku_shipping_sku_mapping 是当前映射，历史已停用 MSKU 若不在快照中会漏计；回复称用 PID 前缀反查未见遗漏，但无法证明全年完整。",
+      "suggestion": "对 SPU 级历史销量，优先使用带 SPU 字段的订单视图或固定历史映射快照。"
+    },
+    {
+      "id": "W7",
+      "severity": "中",
+      "claim": "平台过滤用订单表 sale_platform='AMAZON'",
+      "issue": "本体 Platform 类声明『以店铺主数据为准，不用订单表 sale_platform 列』。本例店铺为 Happytao:US / Sendornet:CA，与 Amazon 一致，但严格口径应经店铺维度确认。",
+      "suggestion": "改用平台→店铺连接过滤，或校验 sale_platform 与店铺主数据在窗口内的一致性。"
+    },
+    {
+      "id": "W8",
+      "severity": "中",
+      "claim": "『年内至今』窗口（止于 12-10）为自建口径",
+      "issue": "本体只声明 day 粒度，未定义截止日规则；窗口止于数据最新日期 12-10，与完整自然年比少 11 天。若业务口头把它当『2026 全年件单价』，会低估 12 月余下天数可能带来的变化。",
+      "suggestion": "在指标口径中补一条窗口规则（自然年 / 年内至今 / 滚动近 12 月），并在展示时标注截止日。"
+    },
+    {
+      "id": "W9",
+      "severity": "低",
+      "claim": "口径版本以 0.105.30 为准（选中上下文标称 0.105.35）",
+      "issue": "CLI 可见的最新本体版本为 0.105.30，本审计引文取自该版本。若 0.105.35 改动了 averageSellingPrice 或过滤条款，复算口径需更新。",
+      "suggestion": "待 CLI 同步到 0.105.35 后复核 averageSellingPrice / salesAmount / salesQuantity 三条定义。"
+    },
+    {
+      "id": "W10",
+      "severity": "高",
+      "claim": "『完整自然年』只覆盖 40 天销售期，不能直接当同比基数",
+      "issue": "2025 年 1—10 月 0 单，销售从 2025-11-22 才开始（11 月 23 件 + 12 月 94 件 = 117 件）。用 117 与 2026 的 431 比出 3.68 倍，分母只含 1.3 个月。",
+      "suggestion": "同比改用同月对比（如 2025-11~12 的 117 件 vs 2026-11~12 的 137 件）或年化后的月均，回复里也提示了这一点。"
+    },
+    {
+      "id": "W11",
+      "severity": "中",
+      "claim": "PID → MSKU 归属来自当前快照，历史停用 MSKU 可能漏计",
+      "issue": "msku_shipping_sku_mapping 是当前快照，2025 年如果停用过 MSKU 且已被清掉，117 件会漏计；2025 年只出单 3 个 MSKU，且都在当前 15 个单体 MSKU 里。",
+      "suggestion": "用历史快照或用订单表的 PID 前缀反查交叉验证（本次做过 PID 前缀核对，未发现遗漏）。"
+    },
+    {
+      "id": "W12",
+      "severity": "中",
+      "claim": "自然年窗口与自然月分桶为自建口径",
+      "issue": "本体只声明 OrderLine.purchaseDatePst 的粒度为 day，没有规定自然年 / 自然月边界；若改按 UTC 切窗，跨年边界附近的订单可能落到另一年。",
+      "suggestion": "在指标口径中固定时间维度为 purchaseDatePst 并写明自然年边界。"
+    },
+    {
+      "id": "W13",
+      "severity": "低",
+      "claim": "2025 年历史订单可能被后续回刷",
+      "issue": "订单表 update_time 最新 2026-12-16，历史订单的取消/退款状态与 net_sale_usd 可能被后续更新；本轮已取消 11 行（9.2%）。",
+      "suggestion": "复算时记录快照时点（本包已记：4,701,138 行 / update 2026-12-16 15:55）。"
+    },
+    {
+      "id": "W14",
+      "severity": "中",
+      "claim": "月度表与 431 分桶为自建自然月口径",
+      "issue": "本体只声明 purchaseDatePst 粒度为 day，没有规定自然月边界；按 UTC 切月会让月初/月末订单换桶。",
+      "suggestion": "在指标口径中固定时间维度为 purchaseDatePst（太平洋时间）并写明自然月边界。"
     }
   ],
   "stats": {
-    "audits": 1,
-    "totalNodes": 3,
-    "avgConfidence": 66.7,
-    "minConfidence": 66.7,
-    "maxConfidence": 66.7,
-    "nodesWithBasis": 1,
-    "nodesWithoutBasis": 2,
-    "sqlStatements": 0,
-    "datasources": 0,
-    "consistencyChecks": 2,
-    "weakSpots": 2
+    "audits": 4,
+    "totalNodes": 30,
+    "avgConfidence": 81.7,
+    "minConfidence": 75,
+    "maxConfidence": 87.5,
+    "nodesWithBasis": 19,
+    "nodesWithoutBasis": 11,
+    "sqlStatements": 7,
+    "datasources": 1,
+    "consistencyChecks": 28,
+    "weakSpots": 14
   }
 }
