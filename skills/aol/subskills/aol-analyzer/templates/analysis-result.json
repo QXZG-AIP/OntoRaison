@@ -5,6 +5,7 @@
   "binding": "qxzg.production-line.pg",
   "connection": "production_line",
   "dialect": "postgresql",
+  "dataAsOf": { "cycles": "2026-09-30 23:59:59", "window": "2026-09-01 ~ 2026-09-30", "complete": true },
   "summary": {
     "headline": "产线 L01 自然月好品产量为 2；下钻工位 ST-02 累计超节拍 35.0 分钟（严重），主要由计件设备 AS-03（平均节拍 68.4 秒）导致。",
     "anomalies": [
@@ -20,6 +21,12 @@
   "steps": [
     {
       "step": 1,
+      "intent": "data-freshness",
+      "recipe": "R1",
+      "rows": [{ "data_as_of": "2026-09-30 23:59:59", "total_rows": 2 }]
+    },
+    {
+      "step": 2,
       "intent": "metric-slice",
       "recipe": "R3b",
       "metricReport": {
@@ -53,7 +60,7 @@
       }
     },
     {
-      "step": 2,
+      "step": 3,
       "intent": "hierarchy-drilldown",
       "recipe": "R2a+R3b",
       "traversalPath": ["Line —hasStationPaypoint→ Station", "Station —hasAssetPaypoint→ Asset"],
@@ -73,7 +80,7 @@
       ]
     },
     {
-      "step": 3,
+      "step": 4,
       "intent": "external-function-handoff",
       "track": "Track-C",
       "targetClass": "Asset",
@@ -85,6 +92,11 @@
   "evidence": [
     {
       "step": 1,
+      "command": "aol-db query \"SELECT MAX(c.starttime) AS data_as_of, COUNT(*) AS total_rows FROM cycles c\" --connection production_line",
+      "exitCode": 0
+    },
+    {
+      "step": 2,
       "command": "aol-db query \"SELECT l.line_id AS line_id, date_trunc('month', c.starttime) AS month, COUNT(*) AS throughput FROM cycles c JOIN assets a ON c.asset_id = a.asset_id JOIN stations s ON s.asset_id = a.asset_id JOIN lines l ON l.station_id = s.station_id WHERE c.modeltype = 'GOOD' GROUP BY l.line_id, date_trunc('month', c.starttime) ORDER BY l.line_id, month LIMIT 1000;\" --connection production_line --limit 1000",
       "exitCode": 0
     }

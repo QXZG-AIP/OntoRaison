@@ -22,7 +22,7 @@ license: Apache-2.0
 | 用户意图 | 使用流程 |
 | --- | --- |
 | 查实体、沿关系展开、计算单项指标 | [aol-virtual-abox](../aol-virtual-abox/SKILL.md) 的 V1–V6、R1–R3，经 `aol-db query` 取数 |
-| 多维分析、异常归因、评判分档 | [aol-analyzer](../aol-analyzer/SKILL.md) 的 A1–A4 和 G1–G5，沿用其口径、偏差及执行证据要求 |
+| 多维分析、异常归因、评判分档 | [aol-analyzer](../aol-analyzer/SKILL.md) 的 A1–A4 和 G1–G8，沿用其口径、偏差及执行证据要求 |
 | 新增、修改、删除、关系变更或分析后回写 | [数据库写入流程](references/database-writes.md)，查阅 [aol-db](../aol-db/SKILL.md) 的 PostgreSQL 写入命令 |
 
 分析后回写时，先按原分析口径算完并记录输入和结果，再以本体实例主键确定写入范围。指标、标准、聚合结果、绑定中的视图和查询可用来发现目标。分析结果要回写时，须另有明确的业务操作或已验证的持久化目标。

@@ -73,7 +73,10 @@ export function createApiRouter(): Router {
   ontologyRouter.get('/:id/versions/:versionNumber', ontology.getVersion);
   ontologyRouter.get('/:id/versions/:versionNumber/against/:againstNumber', ontology.versionAgainst);
 
-  const analysisRouter = Router();
+  // mergeParams is required: mounted under '/ontologies/:id/analyses', the
+  // handlers read `req.params.id`. Without it Express 4 drops the mount-path
+  // param and every analysis endpoint 404s with "Ontology not found."
+  const analysisRouter = Router({ mergeParams: true });
   analysisRouter.get('/', analyses.list);
   analysisRouter.post('/', analyses.create);
   analysisRouter.get('/:analysisId', analyses.getOne);

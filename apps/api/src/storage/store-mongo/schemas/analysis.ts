@@ -7,6 +7,7 @@ const statementSummarySchema = new Schema(
     rowCount: { type: Number, required: true },
     columns: { type: [String], default: [] },
     sample: { type: [Schema.Types.Mixed], default: [] },
+    truncated: { type: Boolean, default: false },
   },
   { _id: false },
 );

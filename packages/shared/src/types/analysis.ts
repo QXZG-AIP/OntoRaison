@@ -35,6 +35,8 @@ export type AnalysisResultSummary = {
     columns: string[];
     /** First rows up to a small cap, enough to compare numbers later. */
     sample: Record<string, unknown>[];
+    /** True when the datasource returned more rows than the archive sample cap. */
+    truncated?: boolean;
   }[];
 };
 
@@ -81,8 +83,16 @@ export interface TAnalysisRerunResponse {
   current: AnalysisResultSummary;
   /** The stored summary re-read from the archive. */
   previous: AnalysisResultSummary;
-  /** Per-statement differences; empty rows means "unchanged". */
+  /** Per-statement differences; empty rows means "unchanged" only when comparisonComplete is true. */
   delta: AnalysisDelta[];
+  /** False when the archive sample cap prevents a complete value comparison. */
+  comparisonComplete?: boolean;
+  /** Version used by the archived analysis. */
+  archivedOntologyVersionNumber?: number;
+  /** Current head version at re-run time; null when no head can be read. */
+  currentOntologyVersionNumber?: number | null;
+  /** True when the ontology head moved since the archive was created. */
+  ontologyVersionChanged?: boolean;
 }
 
 export interface AnalysisDelta {
@@ -91,4 +101,6 @@ export interface AnalysisDelta {
   rowCountDelta: number;
   /** Cells in the sample whose value moved, as `column: before -> after`. */
   changedCells: string[];
+  /** Column-set differences, e.g. `+ new_col` / `- removed_col`. */
+  columnChanges?: string[];
 }

@@ -25,6 +25,7 @@ export default function AnalysisList({
   active: boolean;
 }) {
   const localize = useLocalize();
+  const [search, setSearch] = useState('');
   const query = useGetOntologyAnalysesQuery(ontologyId, active);
   const deleteMutation = useDeleteAnalysisMutation();
   const rerunMutation = useRerunAnalysisMutation();
@@ -45,7 +46,14 @@ export default function AnalysisList({
   }
 
   const analyses = query.data?.analyses ?? [];
-  if (analyses.length === 0) {
+  const filteredAnalyses = search
+    ? analyses.filter((a) =>
+        a.title.toLowerCase().includes(search.toLowerCase()) ||
+        (a.question?.toLowerCase().includes(search.toLowerCase()) ?? false)
+      )
+    : analyses;
+
+  if (filteredAnalyses.length === 0 && !search) {
     return (
       <p className="px-2 py-4 text-sm text-text-secondary">
         {localize('com_ui_ontology_analyses_empty')}
@@ -83,12 +91,24 @@ export default function AnalysisList({
   };
 
   const unchanged =
-    rerunResult !== null && rerunResult.data.delta.length === 0;
+    rerunResult !== null && rerunResult.data.delta.length === 0 &&
+    rerunResult.data.comparisonComplete !== false;
+  const comparisonIncomplete = rerunResult !== null && rerunResult.data.comparisonComplete === false;
+  const ontologyVersionChanged = rerunResult !== null && rerunResult.data.ontologyVersionChanged === true;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <div className="px-2 py-2">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={localize('com_ui_ontology_analyses_search')}
+          className="w-full rounded border border-border-light bg-surface-primary px-2 py-1 text-sm text-text-primary placeholder-text-secondary focus:outline-primary focus:ring-1 focus:ring-primary"
+        />
+      </div>
       <ul className="divide-y divide-border-light" aria-label={localize('com_ui_ontology_analyses_title')}>
-        {analyses.map((item) => (
+        {filteredAnalyses.map((item) => (
           <li key={item.id} className="flex flex-col gap-1 px-2 py-3">
             <div className="flex items-baseline gap-2">
               <span className="break-all text-sm font-medium text-text-primary">{item.title}</span>
@@ -180,7 +200,7 @@ export default function AnalysisList({
             <p className="mt-2 text-sm text-text-primary">
               {localize('com_ui_ontology_analyses_rerun_unchanged')}
             </p>
-          ) : (
+          ) : rerunResult.data.delta.length > 0 ? (
             <ul className="mt-2 space-y-2">
               {rerunResult.data.delta.map((entry) => (
                 <li key={entry.index} className="text-xs text-text-secondary">
@@ -193,6 +213,13 @@ export default function AnalysisList({
                       {localize('com_ui_ontology_analyses_rerun_rows', { count: entry.rowCountDelta })}
                     </span>
                   )}
+                  {entry.columnChanges && entry.columnChanges.length > 0 && (
+                    <ul className="mt-1 list-none space-y-0.5">
+                      {entry.columnChanges.map((col, colIndex) => (
+                        <li key={colIndex} className="break-all">{col}</li>
+                      ))}
+                    </ul>
+                  )}
                   {entry.changedCells.length > 0 && (
                     <ul className="mt-1 list-none space-y-0.5">
                       {entry.changedCells.map((cell, cellIndex) => (
@@ -203,6 +230,20 @@ export default function AnalysisList({
                 </li>
               ))}
             </ul>
+          ) : comparisonIncomplete ? (
+            <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
+              {localize('com_ui_ontology_analyses_rerun_incomplete')}
+            </p>
+          ) : null}
+          {comparisonIncomplete && rerunResult.data.delta.length > 0 && (
+            <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
+              {localize('com_ui_ontology_analyses_rerun_incomplete')}
+            </p>
+          )}
+          {ontologyVersionChanged && (
+            <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
+              {localize('com_ui_ontology_analyses_rerun_version_changed')}
+            </p>
           )}
           <p className="mt-2 text-xs text-text-secondary">
             {localize('com_ui_ontology_analyses_rerun_note')}
