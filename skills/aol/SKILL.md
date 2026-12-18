@@ -222,7 +222,7 @@ Windows 指针通常是 `D:\...`：PowerShell 直接使用；Git Bash 转成 `/d
 | 场景 | 地址 |
 | --- | --- |
 | 浏览或编辑某个本体 | `http://localhost:<web 端口>/?ontology=<id>` |
-| 查看最近的数值审计或示例 | `http://localhost:<web 端口>/?tab=audit` |
+| 打开数值审计。没有记录且未开通时显示上线预告和官网入口 | `http://localhost:<web 端口>/?tab=audit` |
 | 数据源列表（增改删） | `http://localhost:<web 端口>/?tab=datasources` |
 | 还没有具体对象 | `http://localhost:<web 端口>/` |
 

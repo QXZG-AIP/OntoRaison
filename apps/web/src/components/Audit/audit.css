@@ -45,7 +45,7 @@
   color: inherit;
   font: inherit;
 }
-.ora-audit :is(button, select, textarea, summary):focus-visible {
+.ora-audit :is(button, select, textarea, summary, a):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -93,19 +93,37 @@
   padding: 4px 14px;
   border-bottom: 1px solid var(--line);
 }
-.ora-bar > svg,
+.ora-bar-heading {
+  flex: none;
+  gap: 6px;
+  white-space: nowrap;
+}
+.ora-bar-heading button {
+  margin-left: -6px;
+  padding: 5px 6px;
+  font-weight: 500;
+}
+.ora-bar-heading button,
+.ora-bar-heading > svg,
 .ora-tools > svg {
   color: var(--accent);
+}
+.ora-bar-heading .ora-separator {
+  color: var(--sub);
+  margin-left: -4px;
 }
 .ora-bar h1 {
   font-weight: 650;
   font-size: 15px;
-  white-space: nowrap;
+}
+.ora-bar-actions {
+  margin-left: auto;
+  max-width: 100%;
 }
 .ora-bar select {
   border: 0;
   background: var(--paper);
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   max-width: 150px;
   min-width: 0;
   text-overflow: ellipsis;
@@ -710,7 +728,7 @@
   position: relative;
 }
 .ora-tools button::after,
-.ora-bar button::after,
+.ora-bar button[data-tip]::after,
 .ora-calc-toggle::after {
   content: attr(data-tip);
   position: absolute;
@@ -739,11 +757,6 @@
 .ora-calc-toggle.ora-tip-end::after {
   left: auto;
   right: 0;
-  transform: none;
-}
-.ora-tools button.ora-tip-start::after,
-.ora-bar button.ora-tip-start::after {
-  left: 0;
   transform: none;
 }
 /* 画布上方的引导：把「点节点看详情」的动作提示放在操作位置旁边。 */
@@ -1194,6 +1207,61 @@
 .ora-sql-str {
   color: #e2b269;
 }
+.ora-coming-soon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 420px;
+  margin: auto;
+  padding: 32px 12px 10vh;
+  text-align: center;
+  text-wrap: balance;
+}
+.ora-coming-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  color: var(--accent);
+  background: var(--mint);
+  margin-bottom: 22px;
+}
+.ora-coming-icon::before {
+  content: '';
+  position: absolute;
+  width: 260px;
+  height: 124px;
+  background: radial-gradient(var(--dot) 1.2px, transparent 1.3px) center / 12px 12px;
+  mask-image: radial-gradient(ellipse, transparent 40%, #000 56%, transparent 74%);
+}
+.ora-coming-soon h2 {
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.ora-coming-soon p {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.8;
+  white-space: pre-line;
+}
+.ora-coming-soon a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 24px;
+  padding: 10px 20px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--paper);
+  font-weight: 600;
+  text-decoration: none;
+}
+.ora-coming-soon a:hover {
+  opacity: 0.9;
+}
 .ora-status {
   display: flex;
   flex-direction: column;
@@ -1219,6 +1287,11 @@
   }
 }
 @container (max-width:790px) {
+  .ora-chips {
+    order: 1;
+    flex-basis: 100%;
+    padding-block: 3px;
+  }
   .ora-graph {
     min-height: 220px;
   }
@@ -1241,6 +1314,16 @@
   }
   .ora-pct {
     font-size: 26px;
+  }
+}
+@container (max-width:540px) {
+  .ora-bar-actions:has(select) {
+    width: 100%;
+    gap: 4px;
+  }
+  .ora-bar select {
+    margin-right: auto;
+    max-width: none;
   }
 }
 @container (max-width:470px) {

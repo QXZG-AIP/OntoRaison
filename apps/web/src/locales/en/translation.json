@@ -637,6 +637,8 @@
   "com_ui_ontology_stat_relationships": "Relationships",
   "com_ui_ontology_studio_reuse_count": "{{nodes}} nodes · {{relations}} relations",
   "com_ui_ontology_tab_audit": "Numeric audit",
+  "com_ui_audit_coming_soon": "Numeric audits are coming soon",
+  "com_ui_audit_coming_soon_detail": "You'll be able to trace numbers back to their sources and check each calculation.",
   "com_ui_ontology_tab_ontology": "Ontology",
   "com_ui_ontology_back_to_graph": "Back to graph",
   "com_ui_ontology_to": "To",

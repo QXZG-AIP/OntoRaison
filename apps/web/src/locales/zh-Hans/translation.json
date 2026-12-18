@@ -641,6 +641,8 @@
   "com_ui_ontology_stat_relationships": "关系",
   "com_ui_ontology_studio_reuse_count": "{{nodes}} 个节点 · {{relations}} 条关系",
   "com_ui_ontology_tab_audit": "数值审计",
+  "com_ui_audit_coming_soon": "审计功能，敬请期待",
+  "com_ui_audit_coming_soon_detail": "上线后，你可以追溯数字来源，核对每一步计算。",
   "com_ui_ontology_tab_ontology": "本体",
   "com_ui_ontology_back_to_graph": "返回图谱",
   "com_ui_ontology_to": "目标实体",
