@@ -22,4 +22,5 @@ export const MutationKeys = {
   createOntologyBinding: 'createOntologyBinding',
   updateOntologyBinding: 'updateOntologyBinding',
   toggleCaliberConfirmation: 'toggleCaliberConfirmation',
+  syncCaliberConfirmations: 'syncCaliberConfirmations',
 } as const;
