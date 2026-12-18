@@ -19,8 +19,6 @@ async function read(id: string) {
 function errorMessage(err: unknown) {
   const message = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
   if (typeof message === 'string') return message;
-  if (err instanceof RangeError) return '文件过大，审计包不能超过 3 MB。';
-  if (err instanceof SyntaxError) return '无法读取该文件，请选择技能导出的审计 JSON。';
   return '无法打开这份审计，请检查连接或重新选择记录。';
 }
 
@@ -169,7 +167,9 @@ export default function AuditWorkspace({ launch, onBack, onClose }: Props) {
               {r.title} · {new Date(r.createdAt).toLocaleString()}
             </option>
           ))}
-          <option value="example">示例 · 车间设备开机率</option>
+          <option value="example">
+            {record?.source === 'example' && record.title ? `示例 · ${record.title}` : '查看示例'}
+          </option>
         </select>
         {notice && <small role="status">{notice}</small>}
         <button

@@ -39,7 +39,8 @@ function call(path: string, body?: unknown, user = 'foo') {
     body: body ? JSON.stringify(body) : undefined,
   });
 }
-const input = { answer: example.audits[0].target.answerExcerpt, target: '75%' };
+// This request belongs to the plan below, independent of the editor's current demo.
+const input = { answer: '共 20 台设备，15 台运行，开机率为 75%。', target: '75%' };
 it('opens a demo and round trips a real skill export without rewriting numeric coverage', async () => {
   expect((await (await call('/example')).json()).bundle).toEqual(example);
   const raw = { ...example, coverage: { ...example.coverage, replies: 1 } };
