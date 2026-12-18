@@ -6,6 +6,18 @@
 #
 #   docker compose up --build     # API http://127.0.0.1:3088 · Web http://localhost:3091
 #   docker compose down           # 数据保留；`down -v` 才会删卷
+#
+# 部署说明：
+#
+# - `DATASOURCE_ENCRYPTION_KEY`（或 `DATASOURCE_ENCRYPTION_KEY_FILE`）必须提供，
+#   否则所有非 SQLite 数据源写入一律 503 MISSING_KEY——CSV 导入能用，连接
+#   MySQL / PostgreSQL / ClickHouse / MongoDB 等全都不行。生成方式：
+#     openssl rand -hex 32
+#   可写进仓库根的 `.env`（就像 `.env.example` 那样写 `DATASOURCE_ENCRYPTION_KEY=`），
+#   compose 会自动读取；密钥丢了，库里的密文凭据就再也解不开，务必备份。
+# - 开源版没有登录（AUTH_MODE=none），且 `POST /api/datasources/:id/query` 可执行
+#   只读 SQL。端口只发布到 127.0.0.1；需要远程访问时 MUST 再套一层网络边界
+#   （私网 / 网关 / NetworkPolicy），不要直接改 `0.0.0.0`。
 name: ontology-dev
 services:
   api:
@@ -15,12 +27,16 @@ services:
     image: local/ontology-platform:compose
     ports:
       - "127.0.0.1:3088:3088"
+    restart: unless-stopped
     environment:
       PORT: "3088"
       HOST: "0.0.0.0"
       STORAGE_DRIVER: "sqlite"
       STORAGE_URL: "/app/data/ontology.db"
       AUTH_MODE: "none"
+      # 上面注释里的密钥说明：保持留空由宿主注入，勿把真实密钥提交进仓库。
+      DATASOURCE_ENCRYPTION_KEY: "${DATASOURCE_ENCRYPTION_KEY:-}"
+      DATASOURCE_ENCRYPTION_KEY_FILE: "${DATASOURCE_ENCRYPTION_KEY_FILE:-}"
     volumes:
       - ontology-data:/app/data
 
@@ -31,11 +47,19 @@ services:
     image: local/ontology-platform-web:compose
     ports:
       - "127.0.0.1:3091:8080"
+    restart: unless-stopped
     volumes:
       # 镜像自带的 default.conf 不含反代；这里只为本地栈加上同源 /api。
       - ./nginx/default.compose.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
 
 volumes:
   ontology-data:
