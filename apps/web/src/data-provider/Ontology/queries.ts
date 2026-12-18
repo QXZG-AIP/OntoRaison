@@ -10,6 +10,7 @@ import type {
   TOntologyResponse,
   TOntologyVersionListResponse,
   TOntologyVersionResponse,
+  TSyncConfirmationsVariables,
   TUpdateOntologyVariables,
 } from '@ontology/shared';
 import { api } from '~/api/client';
@@ -94,6 +95,36 @@ export function useToggleCaliberConfirmationMutation(): UseMutationResult<
   );
 }
 
+/**
+ * 批量同步口径核验单元：补建 / 重建 / 更新核验基础。全量 upsert——未改动的
+ * 已确认单元保留原状态，改动的自动降级，消失的进孤儿池。成功后刷新确认列表。
+ */
+export function useSyncCaliberConfirmationsMutation(): UseMutationResult<
+  TOntologyConfirmationListResponse,
+  Error,
+  TSyncConfirmationsVariables
+> {
+  const queryClient = useQueryClient();
+  return useMutation(
+    [MutationKeys.syncCaliberConfirmations],
+    async ({ ontologyId, units, sourceSession }) =>
+      (
+        await api.put<TOntologyConfirmationListResponse>(
+          `/ontologies/${ontologyId}/confirmations`,
+          { units, sourceSession },
+        )
+      ).data,
+    {
+      onSuccess: (_result, variables) => {
+        void queryClient.invalidateQueries([
+          QueryKeys.ontologyConfirmations,
+          variables.ontologyId,
+        ]);
+      },
+    },
+  );
+}
+
 export function useCreateOntologyMutation(): UseMutationResult<
   TOntologyResponse,
   Error,
@@ -160,6 +191,8 @@ export function useSaveOntologyVersionMutation() {
         }
         queryClient.setQueryData([QueryKeys.ontology, ontology.id], { ontology });
         void queryClient.invalidateQueries([QueryKeys.ontologies]);
+        // 保存新版本可能伴随口径内容变更，重新拉取确认记录让核验进度与最新口径对齐。
+        void queryClient.invalidateQueries([QueryKeys.ontologyConfirmations, ontology.id]);
         if (result.version) {
           void queryClient.invalidateQueries([QueryKeys.ontologyVersions, ontology.id]);
         }
