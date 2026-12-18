@@ -126,6 +126,63 @@ describe('analysis archive service', () => {
     expect(rerun.delta).toEqual([]);
     expect(rerun.current.statements[0].rowCount).toBe(2);
     expect(rerun.previous.statements[0].rowCount).toBe(2);
+    // Comparison is complete (nothing truncated) and the head version matches.
+    expect(rerun.comparisonComplete).toBe(true);
+    expect(rerun.ontologyVersionChanged).toBe(false);
+    expect(rerun.archivedOntologyVersionNumber).toBe(1);
+    expect(rerun.currentOntologyVersionNumber).toBe(1);
+  });
+
+  it('rerun flags an incomplete comparison when the result was truncated', async () => {
+    // Two more rows so the sample cap (20) cannot hold everything: 22 rows total.
+    const dbFile = path.join(dir, 'datasources', 'plant.sqlite');
+    const db = new DatabaseSync(dbFile);
+    for (let i = 0; i < 20; i += 1) {
+      db.exec(`INSERT INTO output VALUES ('L${i}', ${100 + i})`);
+    }
+    db.close();
+
+    const created = await createAnalysis({
+      ontologyId,
+      title: '大结果集',
+      datasourceName: 'plant',
+      sql: ['SELECT line, qty FROM output ORDER BY line'],
+    });
+    // The archive itself was computed with the same cap, so it stored truncated too.
+    expect(created.analysis.result.statements[0].truncated).toBe(true);
+
+    const rerun = await rerunAnalysis(ontologyId, created.analysis.id);
+    expect(rerun.comparisonComplete).toBe(false);
+    // Nothing changed since the archive; delta is empty but must not be
+    // reported as a complete comparison.
+    expect(rerun.delta).toEqual([]);
+  });
+
+  it('rerun flags ontologyVersionChanged after a new version is published', async () => {
+    const created = await createAnalysis({
+      ontologyId,
+      title: '旧版本基线',
+      datasourceName: 'plant',
+      sql: ['SELECT line, qty FROM output ORDER BY line'],
+    });
+
+    const current = await import('../ontology/documentService.js').then((m) =>
+      m.getOntologyDocument(ontologyId),
+    );
+    await saveOntologyWithBinding(ontologyId, {
+      content: ONTOLOGY.replace('1.0.0', '1.0.1'),
+      expectedRevision: current.revision,
+      binding: null,
+      changeDescription: 'bump for rerun flag',
+      source: 'manual',
+    });
+
+    const rerun = await rerunAnalysis(ontologyId, created.analysis.id);
+    expect(rerun.archivedOntologyVersionNumber).toBe(1);
+    expect(rerun.currentOntologyVersionNumber).toBe(2);
+    expect(rerun.ontologyVersionChanged).toBe(true);
+    // The archived SQL still runs read-only; the delta itself stays empty.
+    expect(rerun.delta).toEqual([]);
   });
 
   it('rerun reports exactly the cells that moved after the data changes', async () => {
@@ -174,6 +231,26 @@ describe('analysis archive service', () => {
 
     expect(await deleteAnalysis(ontologyId, created.analysis.id)).toEqual({ deleted: true });
     await expect(getAnalysis(ontologyId, created.analysis.id)).rejects.toThrowError(AnalysisError);
+  });
+
+  it('rerun flags a removed/added column when SELECT * drifts', async () => {
+    const created = await createAnalysis({
+      ontologyId,
+      title: '星号查询',
+      datasourceName: 'plant',
+      sql: ['SELECT * FROM output ORDER BY line'],
+    });
+
+    // Add a column to the underlying table; the archived SQL (SELECT *) now
+    // yields a different column set on re-run.
+    const dbFile = path.join(dir, 'datasources', 'plant.sqlite');
+    const db = new DatabaseSync(dbFile);
+    db.exec('ALTER TABLE output ADD COLUMN note TEXT');
+    db.close();
+
+    const rerun = await rerunAnalysis(ontologyId, created.analysis.id);
+    expect(rerun.delta).toHaveLength(1);
+    expect(rerun.delta[0].columnChanges).toContain('+ note');
   });
 
   it('enforces the statement cap', async () => {

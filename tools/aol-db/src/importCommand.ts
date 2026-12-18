@@ -1,18 +1,18 @@
-import { mkdir, readFile, rename, rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { CsvImportError, parseCsvImport, writeCsvImport } from '@ontology/shared/csvSqlite';
+import { CsvImportError, parseCsvImport } from '@ontology/shared/csvSqlite';
 import { redactSecrets, type AolDbClient } from './client.js';
 
 /**
  * `aol-db import <file.csv>` — turn a CSV into a read-only SQLite datasource.
  *
- * Parsing, type inference and the SQLite write come from `@ontology/shared`, the
- * exact code the API upload endpoint runs, so CLI and API produce the same
- * database for the same file. The file is written under a temporary name and
- * renamed into place; registration goes through the platform endpoint the
- * editor already uses. A failed registration removes the file again, so no
- * orphan datasource is left behind.
+ * The upload goes through the platform's `POST /datasources/import` — the same
+ * endpoint the editor uses — so the SQLite file is always written by the API
+ * process into **its own** datasource root. Writing the file locally instead
+ * would land it in the CLI's guess of the root, which diverges from the API's
+ * under project installs (`--data-dir`), leaving a registered datasource that
+ * cannot be opened. Parsing is still validated client-side first so obvious
+ * CSV errors fail before any upload.
  */
 
 export type ImportOutcome =
@@ -26,17 +26,6 @@ export type ImportOutcome =
       skippedRows: number;
     }
   | { ok: false; code: string; message: string };
-
-/** Mirrors the API's rule: the datasource root, resolved from the repo root. */
-export function csvDatasourceRoot(env: NodeJS.ProcessEnv): string {
-  const configured = env.SQLITE_DATASOURCE_ROOT?.trim();
-  if (configured) {
-    return path.resolve(configured);
-  }
-  // tools/aol-db/src/importCommand.ts → repo root is three levels up.
-  const here = fileURLToPath(import.meta.url);
-  return path.resolve(path.dirname(here), '../../..', 'data/datasources');
-}
 
 export async function runCsvImport(
   filePath: string,
@@ -63,9 +52,9 @@ export async function runCsvImport(
   }
 
   const fileName = path.basename(filePath);
-  let plan: ReturnType<typeof parseCsvImport>;
   try {
-    plan = parseCsvImport({ fileName, content });
+    // Client-side pre-validation: catch obvious CSV errors before uploading.
+    parseCsvImport({ fileName, content });
   } catch (error) {
     const code = error instanceof CsvImportError ? error.code : 'CSV_PARSE_FAILED';
     return {
@@ -75,44 +64,24 @@ export async function runCsvImport(
     };
   }
 
-  const root = csvDatasourceRoot(env);
-  const importsDir = path.join(root, 'imports');
-  await mkdir(importsDir, { recursive: true });
-  const stem = `${plan.table}-${Date.now()}`;
-  const finalFile = path.join(importsDir, `${stem}.sqlite`);
-  const tempFile = path.join(importsDir, `.${stem}.writing`);
-
   try {
-    writeCsvImport(plan, tempFile);
-    await rename(tempFile, finalFile);
-  } catch (error) {
-    await rm(tempFile, { force: true }).catch(() => undefined);
-    return {
-      ok: false,
-      code: 'CSV_WRITE_FAILED',
-      message: error instanceof Error ? error.message : 'Could not write the SQLite file.',
+    const result = (await client.uploadCsv(fileName, content)) as {
+      datasource: { id: string; name: string };
+      table: string;
+      rowCount: number;
+      columnCount: number;
+      skippedRows: number;
     };
-  }
-
-  const relativeDatabase = path.relative(root, finalFile);
-  try {
-    const datasource = await client.createDatasource({
-      name: plan.table,
-      description: `Imported from ${fileName} (${plan.rows.length} rows).`,
-      dbtype: 'sqlite',
-      connection: { database: relativeDatabase },
-    });
     return {
       ok: true,
-      datasourceId: datasource.id,
-      datasourceName: datasource.name,
-      table: plan.table,
-      rowCount: plan.rows.length,
-      columnCount: plan.columns.length,
-      skippedRows: plan.skippedRows,
+      datasourceId: result.datasource.id,
+      datasourceName: result.datasource.name,
+      table: result.table,
+      rowCount: result.rowCount,
+      columnCount: result.columnCount,
+      skippedRows: result.skippedRows,
     };
   } catch (error) {
-    await rm(finalFile, { force: true }).catch(() => undefined);
     return {
       ok: false,
       code: 'IMPORT_REGISTRATION_FAILED',

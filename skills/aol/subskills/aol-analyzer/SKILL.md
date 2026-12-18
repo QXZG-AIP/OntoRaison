@@ -15,7 +15,7 @@ platforms: [linux, macos, windows]
 > - **本体语义与语法**：查阅 `agent-ontology-language`（`classes`、`relationships`、`aliases`、`labels`、顶层 `metrics` 的 `facts / dimensions / derivedFrom / judgedBy / guidance`、顶层 `standards`、类级 `functions`）。
 > - **单次虚拟 ABox 取数与前置校验**：查阅 `aol-virtual-abox`（P0–P4 平台取数、V1–V6 前置校验、R1 按类查实例、R2 沿关系展开、R3 单指标 SQL 聚合）。
 > - **数据源探查与只读 SQL 执行**：查阅 `aol-db`（`connections / tables / views / schema / query / test / config show`）。
-> - **分析口径铁律与能力边界**：见本技能 `references/metric-guardrails.md`（Track A/B/C 轨道划分 + G1–G5 口径铁律）。
+> - **分析口径铁律与能力边界**：见本技能 `references/metric-guardrails.md`（Track A/B/C 轨道划分 + G1–G8 口径铁律）。
 > - **多步分析配方与端到端走查**：见本技能 `references/analysis-patterns.md`（Pattern A1–A4 + 产线与 ERP 走查）。
 > - **输出模板**：Markdown 报告见 `templates/analysis-report.md`；机器消费 JSON 见 `templates/analysis-result.json`。
 > - **配套走查夹具**：`references/erp.aol.yaml` + `references/erp.pg.aol.binding.yaml`、`references/production-line.aol.yaml` + `references/production-line.pg.aol.binding.yaml`。
@@ -28,7 +28,7 @@ platforms: [linux, macos, windows]
 
 | 用途 | 本仓怎么做 |
 | --- | --- |
-| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，有 `$DATA` 时加 `--data-dir`，交给当前环境的受管后台任务执行），首次启动最多等 45 秒，首次使用先 `./install.sh`。沿用入口选定的 API 与编辑器地址；所有 `aol-db` 命令传 `--api-base-url "$BASE"` |
+| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，有 `$DATA` 时加 `--data-dir`，交给当前环境的受管后台任务执行），首次启动最多等 45 秒；安装缺项时严格按入口 `aol` §0.2 的安装授权流程处理，不把启动等同于安装授权。沿用入口选定的 API 与编辑器地址；所有 `aol-db` 命令传 `--api-base-url "$BASE"` |
 | 取 TBox + 绑定 | **平台 REST P0–P4**（唯一获取路径，见 `aol-virtual-abox` 的 `references/platform-retrieval.md`）；取最新保存版本 |
 | 项目数据目录 | `$DATA`（读指针第三行 `project-data:` 得到）；没有 `$DATA` 时用仓库 `data/` |
 | 校验本体 / 绑定 | `node "$ROOT/tools/aol-validator/dist/bin.js" <file>`；不要用 `npx aol-validate`（npm 上没有这个包） |
@@ -40,7 +40,16 @@ platforms: [linux, macos, windows]
 
 **证据纪律**：任何「已查询 / 已算出 / N 行 / 达标等级」的结论都必须基于本次实际执行的命令、退出码与关键输出。若当前环境未启动平台或未登记目标连接，完成语义对齐、口径核对与可执行 SQL 编排后，执行状态如实标注为 `待运行（说明未连接原因）`，绝不伪造查询返回行。这些证据属于**内部核验记录**；面向业务用户的报告按 `aol` §7 与 `references/first-run.md` 的语气要求——先给结论和一句人话解释，不主动展示命令、退出码或日志，用户要细节时再给。
 
-**受支持方言**：`postgresql`、`mysql`（含 `doris` / `hive`）、`clickhouse`、`sqlserver` 已支持；`sqlite` 支持只读文件、表和视图探查（命名空间 `main`）；`oracle`、`mongodb` 在连库前即返回 `DATASOURCE_DBTYPE_UNSUPPORTED`。
+**受支持方言**：`postgresql`、`mysql`（含 `doris` / `hive`）、`clickhouse`、`sqlserver` 均支持只读 SQL；`sqlite` 支持只读 SQL、文件/表/视图探查（命名空间 `main`），分析表达式见 `references/analysis-patterns.md` §1.2 的 SQLite 列；`oracle`、`mongodb` 在连库前即返回 `DATASOURCE_DBTYPE_UNSUPPORTED`。
+
+**专业分析执行边界**：
+
+- 每次正式分析先取 `data_as_of`（各事实表的 `MAX` 时间列与行数）；窗口未覆盖到用户要求的结束时间时，标记「数据未完整」，不把累计值当完整期间值。
+- 结果出现 `warning: RESULT_TRUNCATED` 时，不用该截断结果计算全集占比、总计或完整 Top-N；改用 SQL 内降维/聚合，或提高 `--limit` 后重跑并确认没有截断。
+- 按切片观察单位计算 `n`；默认 `n < 5` 只写成样本较少的观察，不下强因果结论。比率分母为 0 或缺失时写 `null`。
+- 报告保存/重跑的摘要只保留每条 SQL 前 20 行。重跑 delta 只在摘要覆盖范围内成立；若有 `truncated: true`，必须报告「结果超过摘要比较范围」，不能把空 delta 说成完全一致。
+
+**查询可观测性**：需要核对「SQL 是否真的执行、耗时多少、是否失败」时，可读取 `GET /datasources/_query_log`；它是进程内最近 200 条记录，重启后清空，不是持久审计日志。
 
 ---
 
@@ -87,7 +96,7 @@ platforms: [linux, macos, windows]
           └────────────────────┘ └────────────────┘ └──────────┘
 ```
 
-- **不重复造轮子**：单步 SQL 的映射规则（`classBindings.<C>.mappings`、`relationshipBindings.<rel>.joinOn / bridge / props`）完全遵循 `aol-virtual-abox`；本技能聚焦在**分析规划、口径守卫（G1–G5）、多步查询编排（A1–A4）与业务归因解读**。
+- **不重复造轮子**：单步 SQL 的映射规则（`classBindings.<C>.mappings`、`relationshipBindings.<rel>.joinOn / bridge / props`）完全遵循 `aol-virtual-abox`；本技能聚焦在**分析规划、口径守卫（G1–G8）、多步查询编排（A1–A4）与业务归因解读**。
 
 ---
 
@@ -135,12 +144,15 @@ platforms: [linux, macos, windows]
    - **V4** `queries` 资源不含 `${LAST_SYNC_TIME}`（含则拒绝内联并改查底层表/视图；含 `${ENV_VAR}` 须先解析真实值）
    - **V5** 过滤与分组属性均在 `mappings` 中（反查为物理列名）
    - **V6** 下钻路径上的关系均在 `relationshipBindings` 中（或走 R3b 声明探查来源）
-2. **五条数据分析口径铁律（G1–G5）**：
+2. **八条数据分析口径铁律（G1–G8）**：
    - **G1 Guidance 权威与语义边选择**：区分结构包含边（`containsStations`）与业务计件边（`hasStationPaypoint`），严格按 `guidance` 指定路径汇总。
-   - **G2 不可加指标守卫**：均值（`avgCycleSeconds`）与比率（达成率、紧急订单占比、毛利率）上卷到粗粒度或计算全局总计行时，**严禁对下层均值/比率再取 `AVG` 或 `SUM`**，必须回事实表或按 `SUM(分子) / NULLIF(SUM(分母), 0)` 重算。
+   - **G2 不可加指标守卫**：均值（`avgCycleSeconds`）与比率（达成率、紧急订单占比、毛利率）上卷到粗粒度或计算全局总计行时，**严禁对下层均值/比率再取 `AVG` 或 `SUM`**，必须回事实表或按 `SUM(分子) / NULLIF(SUM(分母), 0)` 重算；SQLite 还必须把分子转为 `REAL`，否则整数除法会截断。
    - **G3 复合指标与多指标 CTE 防扇出**：多指标联立或 1:N 关联聚合时，先在各自 CTE 内按目标维度 `GROUP BY`，再在外层按维度键 1:1 关联，防止主表行重复膨胀。
-   - **G4 时间日历与方言对齐**：优先使用 `guidance` 规定的业务日历（如 `Shift.shiftdate`）；不可达降级为自然时刻（如 `Cycle.starttime`）时必须写偏差注记。用 `aol-db config show <conn>` 确认 `dbtype` 后选用对应方言时间函数。
+   - **G4 时间日历与方言对齐**：优先使用 `guidance` 规定的业务日历（如 `Shift.shiftdate`）；不可达降级为自然时刻（如 `Cycle.starttime`）时必须写偏差注记。用 `aol-db config show <conn>` 确认 `dbtype` 后选用 `references/analysis-patterns.md` §1.2 的对应时间函数；SQLite 不得照搬 PostgreSQL 的 `date_trunc` / `EXTRACT`。
    - **G5 评判标准适用性门禁（`judgedBy`）**：`standards` 的阈值**不写进 SQL `WHERE`/`HAVING`**；分档前先核对「适用层级」「评判对象（含参照目标值是否齐备）」与「边界例外（如 `t = 0` 不出等级）」，不满足适用对象时设 `grade = null` 并说明原因。
+   - **G6 小样本与分母完整性门禁**：`n` 按当前切片中去重后的业务观察单位计（订单、客户、班次等，依据本体主键/指标事实粒度），不是 SQL 返回行数。默认 `n < 5` 的切片只描述为「样本较少的观察」，不据此作强因果归因或总体结论；若分母为 0 或缺失，比率必须为 `null`，不得替换成 0%、100% 或 `-100%`。该阈值是保守的报告护栏，不等于统计显著性检验；需要推断总体差异时，另确认抽样方式、独立性与检验方法，条件不明就不声称显著。
+   - **G7 数据截至与完整窗口门禁**：第一条聚合 SQL 前先取各事实表 `MAX(时间列)`；窗口末端未到用户要求时标记「数据未完整」，不把累计值当完整期间值；多表截至时间不一致时写清采用哪一种。
+   - **G8 时间窗边界与计数单位门禁**：datetime 列用 `[起, 末+1)` 半开区间，不用 `BETWEEN`（漏末日全天，见 `references/analysis-patterns.md` §1.3）；归属时间字段由 `guidance` 确认；1:N 明细算个数用 `COUNT(DISTINCT 主键)` 而非 `COUNT(*)`；SUM/AVG 前核对是否扣退款、含税与单位（分/元、秒/分钟），AOL 无 `unit` 字段，拿不准写「单位待确认」不擅自换算。
 
 ### Stage 3 · 多步取数与下钻执行（Multi-Step Execution via `aol-db`）
 
@@ -153,26 +165,27 @@ platforms: [linux, macos, windows]
 | 同维多指标联立与环比对比 | **Pattern A3** | 每个指标/时间窗独立 CTE 聚合 + 外层关联计算派生比率与全局基准（G2/G3） |
 | 拓扑覆盖率与孤立/集中度诊断 | **Pattern A4** | R1c 内联 `queries` 资源或 R2c `LEFT JOIN ... IS NULL` 排查无边实例与头部集中度 |
 
-**本仓 `aol-db` 三条生成硬约束**（违反会报错或结果错乱）：
+**本仓 `aol-db` 四条生成硬约束**（违反会报错或结果错乱）：
 1. **无参数绑定**：SQL 内直接拼字面量（单引号包裹并转义内部单引号为 `''`）。不要写 `:name`、`%(name)s`、`?`——它们会被原样发给数据库并报 `DRIVER_ERROR`。
 2. **`LIMIT` 写进 SQL**：`--limit` 只是客户端截断（默认 2000，上限 5000，超限只打 `warning: RESULT_TRUNCATED` 且退出码为 0），排序与分页必须在 SQL 内写 `ORDER BY ... LIMIT <n>`。
-3. **逐列唯一别名**：任何 JOIN / 子查询 / CTE 的每个投影列都必须显式写 `AS <唯一别名>`，避免 ClickHouse 改写列名或服务端报 `400 AMBIGUOUS_COLUMNS`。
+3. **见到截断就换写法**：出现 `RESULT_TRUNCATED` 时不得把返回行当全集；改用 SQL 内降维聚合，或提高 `--limit`（≤ 5000）重跑并确认无截断，再算占比/总计/Top-N。
+4. **逐列唯一别名**：任何 JOIN / 子查询 / CTE 的每个投影列都必须显式写 `AS <唯一别名>`，避免 ClickHouse 改写列名或服务端报 `400 AMBIGUOUS_COLUMNS`。
 
 ### Stage 4 · 归因综合与结构化呈现（Synthesis & Reporting）
 
 将多步查询结果还原为本体语义（虚拟实例身份串格式：`<ontology>@<version>:<Class>/<主键列>=<值>`），按问题复杂度输出结构化报告（模板见 `templates/analysis-report.md`，JSON 形态见 `templates/analysis-result.json`）。
 
-**口径来源与缺口**：报告里固定写清哪些口径来自本体、哪些是用户指定的本次条件或临时推断。缺口按 `agent-ontology-language` 的本体语义结构对照（Stage 1 的语义对齐结果即可用），不按行业或关键词预设；临时推断不得静默写回本体；把缺口交给 `aol` §1.3。用户回复更正或澄清时，沿用本次本体和指标交回 `aol` §1.3.1 判断；用不同口径试算时单列为即席结果，注明与已发布定义的差异并保留执行证据。
+**口径来源与缺口**：报告里固定写清哪些口径来自本体、哪些是用户指定的本次条件或临时推断。正式报告必须带 `data_as_of`、窗口完整性、关键切片观察单位 `n` 与分母状态；`n < 5` 只写样本较少的观察。缺口按 `agent-ontology-language` 的本体语义结构对照（Stage 1 的语义对齐结果即可用），不按行业或关键词预设；临时推断不得静默写回本体；把缺口交给 `aol` §1.3。用户回复更正或澄清时，沿用本次本体和指标交回 `aol` §1.3.1 判断；用不同口径试算时单列为即席结果，注明与已发布定义的差异并保留执行证据。
 
 **多用图表**：趋势用折线、对比用柱状、占比用条形/饼、分布用直方图；宿主支持图表或可视化组件时优先输出图，否则用 Markdown 表格 + 一句结论。不要只堆数字，也不要为了配图牺牲口径说明。
 
 **提一句试算**：用户在改指标口径（改 `guidance`、`facts`、维度或新增指标）且本体已有绑定时，可以顺带告诉他「编辑器里打开这个指标，点『试算一次』就能先看数字再保存」，不用等整轮分析跑完。只提一次，不展开教学。
 
-**收尾一步：问一次要不要存档（用户同意才做）**。对已发布本体的常规分析（Stage 0 推断/文件模式除外），报告给出后用一句话问：「要把这次的算法和结果存下来吗？下次问同样的问题可以先重跑对比。」用户同意时按平台 REST 把分析存档（`POST /ontologies/:id/analyses`，body 含 title、ontologyVersionNumber、datasourceName、sql[] 与 result 摘要；模板第 6 节），并告知「下次可以重跑对比」。用户没同意或平台不可用就跳过，不重复追问。一次分析最多问一次。
+**收尾一步：问一次要不要存档（用户同意才做）**。对已发布本体的常规分析（Stage 0 推断/文件模式除外），报告给出后用一句话问：「要把这次的算法和结果存下来吗？下次问同样的问题可以先重跑对比。」用户同意时按平台 REST 把分析存档（`POST /ontologies/:id/analyses`，body 至少含 `title`、`question`、`ontologyVersionNumber`、本次实际使用的 `bindingId`（无则 `null`）、`datasourceName`、`sql[]` 与 `result` 摘要；模板第 6 节），并告知「下次可以重跑对比」。**存档的每条 SQL 要列出明确列名，不用 `SELECT *`**——底表增删列时星号查询会让重跑的列集合漂移，delta 会报列变化，可比性也会下降。用户没同意或平台不可用就跳过，不重复追问。一次分析最多问一次。
 
 **开场一步：先查有没有可对比的存档**。用户的问题带着对比意味（「跟上个月比」「为什么变了」「和上次不一样」「数字对不对」）且平台里有已发布本体时，先 `GET /ontologies/:id/analyses` 看有没有相关存档：
 
-- **有**：选题目最贴的一条，`GET /ontologies/:id/analyses/:aid` 读它的 SQL 与上次结果，向用户说明「上次是按这个口径算的，结果是多少」，然后 `POST /ontologies/:id/analyses/:aid/rerun` 重跑对比。回答结构：先说结论（变没变、哪里变了），再列逐条差异（行数变化、数值变化，抄 rerun 返回的 delta），最后说明这次用的口径与上次一致（同一本体版本 + 同一 SQL）——这正是「同一口径才可比」的价值点。若用户其实想换口径比，按 §1.3.1 的「改」流程走，不把 rerun 结果冒充新口径的答案。
+- **有**：选题目最贴的一条，`GET /ontologies/:id/analyses/:aid` 读它的 SQL 与上次结果，向用户说明「上次是按这个口径算的，结果是多少」，然后 `POST /ontologies/:id/analyses/:aid/rerun` 重跑对比。回答结构：先说结论（变没变、哪里变了），再列逐条差异（行数变化、数值变化，抄 rerun 返回的 delta），最后说明这次用的口径与上次一致（同一本体版本 + 同一 SQL）——这正是「同一口径才可比」的价值点。**但要先看返回的 `comparisonComplete` 与 `ontologyVersionChanged`：摘要被截断时，空 delta 只能说「前 20 行摘要未变」，不能说完全一致；当前 head 与存档版本不同时，只能说数据侧按旧 SQL 重跑，不得声称当前口径仍一致。**若用户其实想换口径比，按 §1.3.1 的「改」流程走，不把 rerun 结果冒充新口径的答案。
 - **没有相关存档**：按正常流程算，算完按上面的收尾一步建议存档。
 - **存档重跑失败**（数据源连不上 / SQL 已失效）：报一个具体原因和一个恢复动作，然后回退到正常流程重算；不把失败说成「没有变化」。
 

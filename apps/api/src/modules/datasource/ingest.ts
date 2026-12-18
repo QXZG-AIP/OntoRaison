@@ -50,14 +50,23 @@ export function createCsvImportHandler(): RequestHandler {
   return async (req: Request, res) => {
     try {
       const raw = req.body;
-      if (!Buffer.isBuffer(raw) || raw.length === 0) {
+      // `express.text({ type: 'text/csv' })` (registered before `express.raw`)
+      // parses CSV bodies into a string, while octet-stream uploads arrive as a
+      // Buffer. Accept both; anything else means the body never reached us.
+      const body =
+        Buffer.isBuffer(raw)
+          ? raw
+          : typeof raw === 'string' && raw.length > 0
+            ? Buffer.from(raw, 'utf8')
+            : undefined;
+      if (body === undefined) {
         throw new CsvImportError(
           'Send the CSV file as the request body with content-type text/csv.',
           400,
           'CSV_EMPTY',
         );
       }
-      if (raw.length > CSV_IMPORT_MAX_BYTES) {
+      if (body.length > CSV_IMPORT_MAX_BYTES) {
         throw new CsvImportError(
           `The file exceeds the ${Math.round(CSV_IMPORT_MAX_BYTES / 1024 / 1024)} MiB limit.`,
           413,
@@ -74,7 +83,7 @@ export function createCsvImportHandler(): RequestHandler {
         );
       }
 
-      const plan = parseCsvImport({ fileName, content: raw.toString('utf8') });
+      const plan = parseCsvImport({ fileName, content: body.toString('utf8') });
 
       const root = sqliteDatasourceRoot();
       const importsDir = path.join(root, 'imports');
