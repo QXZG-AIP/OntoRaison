@@ -10,9 +10,17 @@ import { asMongoUnique, toAnalysisRecord, toSetUnset, type RawDoc } from './reco
 
 export function createAnalysisRepo(model: Model<IAnalysisRecord>): AnalysisRepo {
   return {
-    async listByOntology(ontologyId: string): Promise<AnalysisRecord[]> {
+    async listByOntology(ontologyId: string, opts?: { search?: string }): Promise<AnalysisRecord[]> {
+      const search = opts?.search?.trim();
+      const filter: Record<string, unknown> = { ontologyId, deletedAt: null };
+      if (search) {
+        filter.$or = [
+          { title: { $regex: search, $options: 'i' } },
+          { question: { $regex: search, $options: 'i' } },
+        ];
+      }
       const docs = await model
-        .find({ ontologyId, deletedAt: null })
+        .find(filter)
         .sort({ createdAt: -1 })
         .lean<RawDoc[]>();
       const out: AnalysisRecord[] = [];

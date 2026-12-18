@@ -54,4 +54,19 @@ describe('validate HTTP routes', () => {
     expect(createOntologyDocumentHandlers()).not.toHaveProperty('validate');
     expect(createBindingHandlers()).not.toHaveProperty('validate');
   });
+
+  it('mounts the analysis router with mergeParams so :id reaches handlers', () => {
+    // Regression: `router.use('/ontologies/:id/analyses', analysisRouter)`
+    // without `mergeParams: true` leaves `req.params.id` undefined inside the
+    // mounted router, so every analysis endpoint 404s as "Ontology not found"
+    // while all unit tests (which call the service layer directly) stay green.
+    const router = createApiRouter() as unknown as {
+      stack: (Layer & { handle?: { mergeParams?: boolean } })[];
+    };
+    const analysisLayer = router.stack.find(
+      (layer) => layer.regexp?.source.includes('analyses') === true,
+    );
+    expect(analysisLayer).toBeDefined();
+    expect(analysisLayer?.handle?.mergeParams).toBe(true);
+  });
 });

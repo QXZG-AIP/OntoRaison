@@ -100,10 +100,60 @@ describe('AnalysisList rerun', () => {
       current: rerunDelta.current,
       previous: rerunDelta.current,
       delta: [],
+      comparisonComplete: true,
+      ontologyVersionChanged: false,
     });
     renderList();
     fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_analyses_rerun }));
 
     expect(await screen.findByText(en.com_ui_ontology_analyses_rerun_unchanged)).toBeInTheDocument();
+  });
+
+  it('warns when the archive comparison scope is truncated even though delta is empty', async () => {
+    rerunMock.mockResolvedValue({
+      current: rerunDelta.current,
+      previous: rerunDelta.current,
+      delta: [],
+      comparisonComplete: false,
+      ontologyVersionChanged: false,
+    });
+    renderList();
+    fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_analyses_rerun }));
+
+    expect(
+      await screen.findByText(en.com_ui_ontology_analyses_rerun_incomplete),
+    ).toBeInTheDocument();
+    // The plain "identical" wording must not appear in this state.
+    expect(screen.queryByText(en.com_ui_ontology_analyses_rerun_unchanged)).not.toBeInTheDocument();
+  });
+
+  it('renders column-set changes from a re-run', async () => {
+    rerunMock.mockResolvedValue({
+      current: rerunDelta.current,
+      previous: rerunDelta.current,
+      delta: [{ index: 0, rowCountDelta: 0, changedCells: [], columnChanges: ['+ note'] }],
+      comparisonComplete: true,
+      ontologyVersionChanged: false,
+    });
+    renderList();
+    fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_analyses_rerun }));
+
+    expect(await screen.findByText('+ note')).toBeInTheDocument();
+  });
+
+  it('warns when the ontology head moved past the archived version', async () => {
+    rerunMock.mockResolvedValue({
+      current: rerunDelta.current,
+      previous: rerunDelta.current,
+      delta: [],
+      comparisonComplete: true,
+      ontologyVersionChanged: true,
+    });
+    renderList();
+    fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_analyses_rerun }));
+
+    expect(
+      await screen.findByText(en.com_ui_ontology_analyses_rerun_version_changed),
+    ).toBeInTheDocument();
   });
 });

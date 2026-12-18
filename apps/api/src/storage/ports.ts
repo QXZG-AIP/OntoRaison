@@ -249,7 +249,7 @@ export type AnalysisRecord = IAnalysisRecord;
 
 export type AnalysisRepo = {
   /** Live rows only, newest first. */
-  listByOntology(ontologyId: string): Promise<AnalysisRecord[]>;
+  listByOntology(ontologyId: string, opts?: { search?: string }): Promise<AnalysisRecord[]>;
   findById(ontologyId: string, analysisId: string): Promise<AnalysisRecord | null>;
   /** Throws UniqueViolationError when (ontologyId, title) is already live. */
   insert(record: AnalysisInsert): Promise<AnalysisRecord>;

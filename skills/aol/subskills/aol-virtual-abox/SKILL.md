@@ -28,7 +28,7 @@ platforms: [linux, macos, windows]
 
 | 用途 | 本仓怎么做 |
 | --- | --- |
-| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，有 `$DATA` 时加 `--data-dir`，交给当前环境的受管后台任务执行），首次启动最多等 45 秒，首次先 `./install.sh`。沿用入口选定的 API 与编辑器地址；所有 `aol-db` 命令传 `--api-base-url "$BASE"` |
+| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，有 `$DATA` 时加 `--data-dir`，交给当前环境的受管后台任务执行），首次启动最多等 45 秒；安装缺项时严格按入口 `aol` §0.2 的安装授权流程处理，不把启动等同于安装授权。沿用入口选定的 API 与编辑器地址；所有 `aol-db` 命令传 `--api-base-url "$BASE"` |
 | 列已登记数据源 | `aol-db connections`（一行一个 `name`，不是主机名，也不是 JDBC URL） |
 | 看连接驱动 | `aol-db config show <name>` 的 **`dbtype`** 字段。该命令会明文打印 `host` / `port` / `database`（账号与口令打码为 `******`）——只取 `dbtype`，其余按 §6 保密门脱敏 |
 | 探查表 / 视图 / 列 | `aol-db tables --connection <name>` / `views --connection <name>` / `schema <[namespace.]table> --connection <name>` / `test --connection <name>` |

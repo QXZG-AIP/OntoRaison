@@ -36,13 +36,18 @@ const SELECT_FULL = COLUMNS.map((spec) => spec.column).join(', ');
 
 export function createAnalysisRepo(db: DatabaseSync): AnalysisRepo {
   return {
-    async listByOntology(ontologyId: string): Promise<AnalysisRecord[]> {
-      const rows = db
-        .prepare(
-          `SELECT ${SELECT_FULL} FROM ontology_analyses
-           WHERE ontology_id = ? AND deleted_at IS NULL ORDER BY created_at DESC`,
-        )
-        .all(ontologyId);
+    async listByOntology(ontologyId: string, opts?: { search?: string }): Promise<AnalysisRecord[]> {
+      const search = opts?.search?.trim();
+      let sql = `SELECT ${SELECT_FULL} FROM ontology_analyses
+           WHERE ontology_id = ? AND deleted_at IS NULL`;
+      const params: (string | number)[] = [ontologyId];
+      if (search) {
+        sql += ` AND (title LIKE ? OR question LIKE ?)`;
+        const like = `%${search}%`;
+        params.push(like, like);
+      }
+      sql += ` ORDER BY created_at DESC`;
+      const rows = db.prepare(sql).all(...params);
       const out: AnalysisRecord[] = [];
       for (const row of rows) {
         const record = fromColumns<AnalysisRecord>(COLUMNS, row);

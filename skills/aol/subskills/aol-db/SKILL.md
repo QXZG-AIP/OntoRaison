@@ -133,7 +133,9 @@ aol-db query "SELECT number FROM system.numbers LIMIT 10" \
 
 默认 `--format json`，stdout **只是行数组**（不含列元数据）。`query` 用 `--format` 而不是 `--json` 控制输出；`--json` 对 `query` 无效，两者同时给时以 `--format` 为准。
 
-超过 `--limit` 时 stderr 一行 `warning: RESULT_TRUNCATED`，退出码仍是 0。`--limit` 大于 5000 时另有一行 `warning: LIMIT_CLAMPED 5000`，实际按 5000 执行；`--limit` 不写则用 `AOL_DB_PAGE_SIZE`（默认 2000）。
+超过 `--limit` 时 stderr 一行 `warning: RESULT_TRUNCATED`，退出码仍是 0。`--limit` 大于 5000 时另有一行 `warning: LIMIT_CLAMPED 5000`，实际按 5000 执行；`--limit` 不写则用 `AOL_DB_PAGE_SIZE`（默认 2000）。**出现截断时不要把本次返回行当全集**：计算占比、总计或完整 Top-N 前，改用 SQL 内聚合降维，或提高 `--limit`（≤ 5000）重跑并确认无截断。
+
+**查询可观测性**：平台在进程内保留最近 200 条查询记录（SQL 截 500 字符，成功记行数、失败记错误码），`GET "$BASE/datasources/_query_log"` 最新优先、可按 `?datasource=<id>` 过滤；重启后清空，不是持久审计日志。排查「这条 SQL 是否真的执行、耗时多少、为什么失败」时用它。
 
 ### 库
 

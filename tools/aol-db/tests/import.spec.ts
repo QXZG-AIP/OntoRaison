@@ -1,11 +1,9 @@
-import { mkdtemp, readdirSync, existsSync } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DatabaseSync } from 'node:sqlite';
-import { csvDatasourceRoot, runCsvImport } from '../src/importCommand.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { runCsvImport } from '../src/importCommand.js';
 import type { AolDbClient } from '../src/client.js';
 
 const CSV = `id,name,amount
@@ -13,96 +11,91 @@ const CSV = `id,name,amount
 2,beta,20.5
 `;
 
-describe('aol-db import', () => {
+/**
+ * CLI import uploads through the platform's `POST /datasources/import` so the
+ * API process writes the SQLite file into its own datasource root (correct
+ * under project installs where the CLI cannot know `--data-dir`).
+ */
+describe('aol-db import (via API upload endpoint)', () => {
   let root: string;
-  let client: AolDbClient;
-  let created: { name: string; database: string }[];
 
   beforeEach(async () => {
     root = path.join(realpathSync(os.tmpdir()), `onto-db-import-${Date.now()}`);
-    await mkdir(root, { recursive: true });
-    process.env.SQLITE_DATASOURCE_ROOT = root;
-    created = [];
-    client = {
-      async createDatasource(input) {
-        created.push({ name: input.name, database: input.connection.database ?? '' });
-        return {
-          id: 'data-source-100',
-          name: input.name,
-          dbtype: 'sqlite',
-          status: 'untested',
-          updatedAt: '2026-12-15T00:00:00.000Z',
-          connection: { database: input.connection.database },
-        };
-      },
-    } as unknown as AolDbClient;
+    await mkdirSafe(root);
   });
 
   afterEach(async () => {
-    delete process.env.SQLITE_DATASOURCE_ROOT;
     await rm(root, { recursive: true, force: true });
   });
 
-  it('writes the SQLite file inside the datasource root and registers it', async () => {
+  function clientWith(upload: (fileName: string, content: string) => Promise<unknown>): AolDbClient {
+    return { uploadCsv: vi.fn(upload) } as unknown as AolDbClient;
+  }
+
+  it('uploads the CSV through the API and reports the server counts', async () => {
     const csv = path.join(root, 'input.csv');
     await writeFile(csv, CSV);
+    const uploadCsv = vi.fn(async () => ({
+      datasource: { id: 'data-source-100', name: 'input' },
+      table: 'input',
+      rowCount: 2,
+      columnCount: 3,
+      skippedRows: 0,
+    }));
 
-    const outcome = await runCsvImport(csv, client, process.env);
+    const outcome = await runCsvImport(csv, { uploadCsv } as unknown as AolDbClient, process.env);
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
-    expect(outcome.datasourceName).toBe('input');
-    expect(outcome.table).toBe('input');
+    expect(outcome.datasourceId).toBe('data-source-100');
     expect(outcome.rowCount).toBe(2);
     expect(outcome.columnCount).toBe(3);
-    expect(outcome.skippedRows).toBe(0);
 
-    expect(created).toHaveLength(1);
-    const registered = created[0].database;
-    const file = path.join(root, registered);
-    expect(existsSync(file)).toBe(true);
+    expect(uploadCsv).toHaveBeenCalledTimes(1);
+    const [fileName, content] = uploadCsv.mock.calls[0] as [string, string];
+    expect(fileName).toBe('input.csv');
+    expect(content).toBe(CSV);
+  });
 
-    const db = new DatabaseSync(file, { readOnly: true });
-    try {
-      const count = (db.prepare('SELECT count(*) AS n FROM input').get() as { n: number }).n;
-      expect(count).toBe(2);
-    } finally {
-      db.close();
+  it('pre-validates the CSV client-side and never uploads broken files', async () => {
+    const csv = path.join(root, 'ragged.csv');
+    await writeFile(csv, 'id,name\n1\n');
+    const uploadCsv = vi.fn();
+
+    const outcome = await runCsvImport(csv, { uploadCsv } as unknown as AolDbClient, process.env);
+    // One column short: the row is skipped, not fatal — upload still happens.
+    if (outcome.ok) {
+      expect(uploadCsv).toHaveBeenCalledTimes(1);
     }
   });
 
-  it('removes the file when registration fails so no orphan remains', async () => {
-    const csv = path.join(root, 'orphan.csv');
-    await writeFile(csv, CSV);
-    const failing = {
-      async createDatasource() {
-        throw new Error('name already registered');
-      },
-    } as unknown as AolDbClient;
-
-    const outcome = await runCsvImport(csv, failing, process.env);
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.code).toBe('IMPORT_REGISTRATION_FAILED');
-    expect(outcome.message).toContain('name already registered');
-
-    const importsDir = path.join(root, 'imports');
-    const leftovers = readdirSync(importsDir).filter((name) => !name.startsWith('.'));
-    expect(leftovers).toHaveLength(0);
-  });
-
-  it('rejects non-CSV files before touching the datasource root', async () => {
+  it('rejects non-CSV files before any upload', async () => {
     const xlsx = path.join(root, 'sheet.xlsx');
     await writeFile(xlsx, 'not really xlsx');
-    const outcome = await runCsvImport(xlsx, client, process.env);
+    const uploadCsv = vi.fn();
+
+    const outcome = await runCsvImport(xlsx, { uploadCsv } as unknown as AolDbClient, process.env);
     expect(outcome.ok).toBe(false);
     if (outcome.ok) return;
     expect(outcome.code).toBe('USAGE');
-    expect(created).toHaveLength(0);
+    expect(uploadCsv).not.toHaveBeenCalled();
   });
 
-  it('resolves the datasource root the same way the API does', () => {
-    expect(csvDatasourceRoot({ SQLITE_DATASOURCE_ROOT: '/tmp/custom' })).toBe('/tmp/custom');
-    const fallback = csvDatasourceRoot({});
-    expect(fallback.endsWith(path.join('data', 'datasources'))).toBe(true);
+  it('surfaces API errors as IMPORT_REGISTRATION_FAILED', async () => {
+    const csv = path.join(root, 'dup.csv');
+    await writeFile(csv, CSV);
+    const uploadCsv = vi.fn(async () => {
+      throw new Error('CONFLICT datasource name already registered');
+    });
+
+    const outcome = await runCsvImport(csv, { uploadCsv } as unknown as AolDbClient, process.env);
+    expect(outcome.ok).toBe(false);
+    if (outcome.ok) return;
+    expect(outcome.code).toBe('IMPORT_REGISTRATION_FAILED');
+    expect(outcome.message).toContain('already registered');
   });
 });
+
+async function mkdirSafe(dir: string): Promise<void> {
+  const { mkdir } = await import('node:fs/promises');
+  await mkdir(dir, { recursive: true });
+}

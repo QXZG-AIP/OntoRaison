@@ -111,7 +111,8 @@ function normalizeAnalysisResult(
           typeof row === 'object' && row !== null ? summarizeRow(row as Record<string, unknown>) : {},
         )
       : [];
-    return { sql, rowCount, columns, sample };
+    const truncated = item.truncated === true;
+    return { sql, rowCount, columns, sample, ...(truncated ? { truncated: true } : {}) };
   });
   return { statements };
 }
@@ -151,38 +152,9 @@ async function summarizeExecution(
       rowCount: resultSet.rowCount,
       columns: resultSet.columns.map((column) => column.name),
       sample: resultSet.rows.slice(0, ANALYSIS_SAMPLE_ROWS).map(summarizeRow),
+      ...(resultSet.truncated ? { truncated: true } : {}),
     });
   }
-/**
- * Clamps a caller-supplied summary to the same shape the service computes, so a
- * huge or malformed body cannot inflate `result_json`: at most
- * {@link ANALYSIS_SAMPLE_ROWS} rows per statement, string cells only sized by
- * their JSON, and never more statements than were archived.
- */
-function normalizeAnalysisResult(
-  input: unknown,
-  statementCount: number,
-): AnalysisResultSummary {
-  const raw = (typeof input === 'object' && input !== null ? input : {}) as {
-    statements?: unknown;
-  };
-  const list = Array.isArray(raw.statements) ? raw.statements : [];
-  const statements = list.slice(0, Math.max(statementCount, 0)).map((entry) => {
-    const item = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>;
-    const sql = typeof item.sql === 'string' ? item.sql : '';
-    const rowCount = Number.isFinite(Number(item.rowCount)) ? Number(item.rowCount) : 0;
-    const columns = Array.isArray(item.columns)
-      ? item.columns.filter((column): column is string => typeof column === 'string').slice(0, 100)
-      : [];
-    const sample = Array.isArray(item.sample)
-      ? item.sample.slice(0, ANALYSIS_SAMPLE_ROWS).map((row) =>
-          typeof row === 'object' && row !== null ? summarizeRow(row as Record<string, unknown>) : {},
-        )
-      : [];
-    return { sql, rowCount, columns, sample };
-  });
-  return { statements };
-}
 
   return out;
 }
@@ -221,9 +193,9 @@ async function requireOntology(ontologyId: string) {
   }
 }
 
-export async function listAnalyses(ontologyId: string): Promise<TAnalysisListResponse> {
+export async function listAnalyses(ontologyId: string, opts?: { search?: string }): Promise<TAnalysisListResponse> {
   await requireOntology(ontologyId);
-  const records = await requireStore().analyses.listByOntology(ontologyId);
+  const records = await requireStore().analyses.listByOntology(ontologyId, opts);
   return { analyses: records.map(toItem) };
 }
 
@@ -317,7 +289,18 @@ function deltaFor(current: AnalysisResultSummary, previous: AnalysisResultSummar
     const now = current.statements[index];
     const before = previous.statements[index];
     const changedCells: string[] = [];
+    const columnChanges: string[] = [];
     if (now && before) {
+      // Column set can drift under SELECT * when the underlying table changes.
+      // Report it explicitly; iterating now.columns alone would hide removed columns.
+      const nowCols = new Set(now.columns);
+      const beforeCols = new Set(before.columns);
+      for (const col of now.columns) {
+        if (!beforeCols.has(col)) columnChanges.push(`+ ${col}`);
+      }
+      for (const col of before.columns) {
+        if (!nowCols.has(col)) columnChanges.push(`- ${col}`);
+      }
       const rows = Math.min(now.sample.length, before.sample.length);
       for (let row = 0; row < rows; row += 1) {
         for (const column of now.columns) {
@@ -332,8 +315,13 @@ function deltaFor(current: AnalysisResultSummary, previous: AnalysisResultSummar
       }
     }
     const rowCountDelta = (now?.rowCount ?? 0) - (before?.rowCount ?? 0);
-    if (rowCountDelta !== 0 || changedCells.length > 0 || !now || !before) {
-      deltas.push({ index, rowCountDelta, changedCells });
+    if (rowCountDelta !== 0 || changedCells.length > 0 || columnChanges.length > 0 || !now || !before) {
+      deltas.push({
+        index,
+        rowCountDelta,
+        changedCells,
+        ...(columnChanges.length > 0 ? { columnChanges } : {}),
+      });
     }
   }
   return deltas;
@@ -343,16 +331,26 @@ export async function rerunAnalysis(
   ontologyId: string,
   analysisId: string,
 ): Promise<TAnalysisRerunResponse> {
-  await requireOntology(ontologyId);
+  const ontology = await requireOntology(ontologyId);
   const record = await requireStore().analyses.findById(ontologyId, analysisId);
   if (!record) {
     throw new AnalysisError('Analysis not found.', 404, 'NOT_FOUND');
   }
   const current = await summarizeExecution(record.datasourceName, record.sql);
+  const head = await getHeadOntologyVersion(ontology.id);
+  const currentOntologyVersionNumber = head?.versionNumber ?? null;
+  const ontologyVersionChanged = currentOntologyVersionNumber !== null &&
+    currentOntologyVersionNumber !== record.ontologyVersionNumber;
+  const comparisonComplete = [...current.statements, ...record.result.statements]
+    .every((statement) => statement.truncated !== true);
   return {
     current,
     previous: record.result,
     delta: deltaFor(current, record.result),
+    comparisonComplete,
+    archivedOntologyVersionNumber: record.ontologyVersionNumber,
+    currentOntologyVersionNumber,
+    ontologyVersionChanged,
   };
 }
 

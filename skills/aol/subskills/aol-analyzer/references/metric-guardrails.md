@@ -1,4 +1,4 @@
-# 本体数据分析口径铁律与能力边界（G1–G5 & Track A/B/C）
+# 本体数据分析口径铁律与能力边界（G1–G8 & Track A/B/C）
 
 > 语义依据：`agent-ontology-language`（类 / 关系 / 别名 `aliases` / 函数 `functions` / 指标 `metrics` / 标准 `standards`）与 `aol-virtual-abox`（V1–V6 前置校验、R1–R3 配方）。
 > 执行通道：`aol-db`（只读 SQL）。
@@ -40,7 +40,7 @@
 
 ---
 
-## 3. 五条数据分析口径铁律（G1–G5）
+## 3. 数据分析口径铁律（G1–G8）
 
 ### G1 · Guidance 权威优先与语义关系路径选择
 
@@ -66,14 +66,14 @@
 - **合法维度取交集**：复合指标（含 `derivedFrom`）或多指标同表联立时，目标切片维度必须是各基础指标 `dimensions` 交集的子集。
 - **按粒度先聚合再关联（CTE 模式）**：每个基础指标或不同事实源各自在独立 `WITH <cte> AS (...)` 中按目标维度 `GROUP BY` 聚合完毕，保证每个 CTE 的主键唯一对应目标维度元组，最后在外层 `SELECT` 按维度键做 1:1 `JOIN` 并计算派生表达式。
 
-### G4 · 时间日历口径与四方言对齐（Calendar vs. Timestamp & Dialect）
+### G4 · 时间日历口径与五方言对齐（Calendar vs. Timestamp & Dialect)
 
 工业与企业本体常区分**业务日历**（如班次日历 `Shift.shiftdate`、财年）与**自然时刻**（如事件发生时间 `Cycle.starttime`、`PurchaseOrder.orderDate`）。
 
 **铁律**：
 1. 先核对 `guidance` 对时间维度的规定（如 `throughput` 规定日/周/月/季/年用 `Shift.shiftdate`，每小时用 `Cycle.starttime`）。
 2. 若绑定中业务日历类或关联关系不可达（如 `Shift` 与 `producedIn` 未绑定），允许降级到自然时间戳列，但**必须在报告与 `provenance.deviations` 中显式声明时间口径降级及原因**。
-3. 时间截断函数必须先通过 `aol-db config show <connection>` 的 `dbtype` 字段确认方言（脱敏丢弃其余连接字段），只允许使用 `postgresql`、`mysql`（含 `doris` / `hive`）、`clickhouse`、`sqlserver` 四种受支持方言的语法（见 `references/analysis-patterns.md` §1.2）。
+3. 时间截断函数必须先通过 `aol-db config show <connection>` 的 `dbtype` 字段确认方言（脱敏丢弃其余连接字段），只允许使用 `postgresql`、`mysql`（含 `doris` / `hive`）、`clickhouse`、`sqlserver`、`sqlite` 五种受支持方言的语法（见 `references/analysis-patterns.md` §1.2）。SQLite 的月份/日期/小时分别用 `date(c, 'start of month')`、`date(c)`、`strftime('%Y-%m-%d %H:00:00', c)`；秒数差用两个 `strftime('%s', …)` 转成 `REAL` 后相减。
 
 ### G5 · 评判标准适用性门禁（`judgedBy` Applicability Gate）
 
@@ -85,3 +85,23 @@
    - **适用层级**：当前查询的 `GROUP BY` 粒度是否匹配标准声明的层级？（如 `attainmentGrade` 仅适用 `Line`；`overCycleSeverity` 仅适用 `Station`。）
    - **评判对象与依赖量**：标准要求的参照量是否齐备？（如 `attainmentGrade` 评判的是「相对该班次目标产量的达成率」，若当前查询只有产量绝对值而无班次目标值，则**不具备评判条件，必须设 `grade = null` 并说明原因**，不得凭空捏造目标值或直接拿绝对值套百分比阈值。）
    - **边界与例外条款**：严格执行标准中的边界豁免（如 `overCycleSeverity` 规定 `t = 0 表示无超节拍，不出等级`，此时 `t = 0` 的工位评判为「无超节拍（不出等级）」，不得归入「轻微」）。
+
+### G6 · 小样本与分母完整性门禁（Small Samples & Denominator Completeness）
+
+- `n` 按当前切片中去重后的业务观察单位计（订单、客户、班次等，依据本体主键/指标事实粒度），不是 SQL 返回行数。
+- 默认 `n < 5` 的切片只描述为「样本较少的观察」，不据此作强因果归因或总体结论。
+- 分母为 0 或缺失时，比率必须是 `null`；不得替换成 0%、100% 或 `-100%`。
+- 这个阈值是保守的报告护栏，不等于统计显著性检验。需要推断总体差异时，另确认抽样方式、独立性与检验方法；条件不明就不声称「显著」。
+
+### G7 · 数据截至与完整窗口门禁（Data Freshness & Complete Window）
+
+- 在第一条业务聚合 SQL 前，先按 `analysis-patterns.md` §Stage 3 Step 0 取 `MAX(<时间列>)` 与事实行数。
+- `data_as_of` 早于用户要求的窗口末尾时，标记窗口未完整，不把当前累计值当完整期间值。
+- 多事实表联立时逐表取截至时间；表之间不一致时，报告最晚/最早采用哪一种必须写清，不能静默把不同截至时间混成同一时点。
+
+### G8 · 时间窗边界与计数单位门禁（Date Boundaries & Counting Units）
+
+- datetime/timestamp 列的时间窗一律用半开区间 `[起, 末+1)`，不用 `BETWEEN 起 AND 末`（后者会漏掉末日全天，见 `analysis-patterns.md` §1.3 实测示例）。闭区间必须先按日截断再比。
+- 归属时间字段（下单/支付/结算/班次日）由 `guidance` 或用户确认决定，写入报告；不默认用 `created_at`。
+- 「至今」窗口末端钉在 `MAX(data_as_of, …)` 的较小值，不用数据库服务器的 `CURRENT_DATE`（时区与数据完整性都不可控）。
+- 计数前先定观察单位：1:N 明细表上算「订单数/客户数」用 `COUNT(DISTINCT <业务主键>)` 或从粒度表计数，不用 `COUNT(*)`。`SUM`/`AVG` 前核对度量列是否已扣退款、含税与否、单位（分/元、秒/分钟）与 `guidance` 一致；AOL schema 无 `unit` 字段，单位拿不准就写「单位待确认」，不擅自换算。

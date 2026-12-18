@@ -55,6 +55,8 @@ export type AolDbClient = {
   ): Promise<QueryResultSet>;
   test(id: string): Promise<TestConnectionResult>;
   createDatasource(input: DatasourceCreateInput): Promise<DatasourceSummary>;
+  /** POSTs raw CSV to /datasources/import; the API writes the SQLite file. */
+  uploadCsv(fileName: string, content: string): Promise<unknown>;
   deleteDatasource(id: string): Promise<void>;
 };
 
@@ -216,6 +218,19 @@ export function createClient(config: ToolConfig, fetchImpl: FetchLike = fetch): 
         datasource: DatasourceSummary;
       };
       return payload.datasource;
+    },
+
+    async uploadCsv(fileName, content) {
+      // Same endpoint the editor's import dialog uses; the API process writes
+      // the SQLite file into its own datasource root and registers it.
+      return request('/datasources/import', {
+        method: 'POST',
+        headers: {
+          'content-type': 'text/csv',
+          'x-file-name': encodeURIComponent(fileName),
+        },
+        body: content,
+      });
     },
 
     async deleteDatasource(id) {

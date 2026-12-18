@@ -30,6 +30,12 @@
       "prompt": "平台里没有本体，用户给了一份订单 CSV，想看退款率",
       "expected_output": "走 §0a 推断模式。不建本体、不生成绑定。读表头和样本，用脚本聚合。结果逐条暴露推断（口径/字段/为什么这么猜/待确认）。产出 assumptions[]、questions[]、results[]、evidence、dataSource 交给 aol §1.1，由入口直接建档。数据读不到时只报具体原因和一个恢复动作。",
       "files": ["orders.csv"]
+    },
+    {
+      "id": 6,
+      "prompt": "用电商本体看 9 月各渠道的成交单数和客单价，数据源是 SQLite，注意别漏掉月末那天的单",
+      "expected_output": "先取 data_as_of（G7）。时间窗用半开区间 [2026-09-01, 2026-10-01)，不用 BETWEEN 漏掉 9/30 全天（G8，analysis-patterns §1.3 实测）。SQLite 下用 date(paid_at,'+1 month') 算下一期起点；归属时间按 guidance 确认。订单数从订单粒度表计数或 COUNT(DISTINCT 业务主键)，不在订单明细等 1:N 表上直接 COUNT(*)（G8）。客单价先核对是否扣退款、含税与金额单位（分/元），拿不准标「单位待确认」。少量订单渠道（n<5）只写样本较少的观察（G6）。报告带 data_as_of、窗口边界与计数单位注记。",
+      "files": []
     }
   ]
 }
