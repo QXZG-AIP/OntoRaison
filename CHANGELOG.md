@@ -7,6 +7,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Container stack could not create any non-SQLite datasource.** The compose stack never received `DATASOURCE_ENCRYPTION_KEY`, so every write of a credential--bearing datasource (MySQL, PostgreSQL, ClickHouse, MongoDB, …) failed with `503 MISSING_KEY` — only CSV import worked. The key (or `DATASOURCE_ENCRYPTION_KEY_FILE`) is now passed through from the host environment or the repo `.env`, with generation and backup instructions in the compose header. Verified end to end in the running stack: with a key, a PostgreSQL datasource is created with encrypted credentials (masked in responses); without one, the API still refuses with 503.
+- **A failed `npm ci` no longer produces a broken image.** Both Dockerfiles joined the install steps with `;`, so the RUN's exit status came from the trailing `npm cache clean --force` — a failed install exited 0 and shipped an image without usable `node_modules`. The steps now chain with `&&` so the build fails loudly (reproduced during this change's own first build: npm `Exit handler never called!` under a flaky registry now aborts the build instead of half-finishing it).
+
+### Changed
+
+- **Compose stack behaves like a deployment, not a dev toy.** Both services gain `restart: unless-stopped`; the web container waits for the API's Docker healthcheck (`condition: service_healthy`) instead of a bare start ordering, and runs its own healthcheck so orchestrators see real readiness. The compose header documents the encryption-key requirement and the network-boundary rule (the open-source build has no login and exposes a read-only SQL endpoint — keep the ports loopback-published and put a gateway in front for remote access).
+- **nginx serves the SPA like a production asset host.**
+  - **Compression:** `gzip` is enabled for text assets (the editor's `Editor-*.js` measured 3.8 MB raw → 984 KB with gzip, −74%).
+  - **Caching:** content-hashed `/assets/*` get a single authoritative `Cache-Control: public, max-age=31536000, immutable`; `index.html` keeps revalidating. (`expires` was deliberately avoided — it would emit a second, conflicting `Cache-Control` header.)
+  - **Security headers:** a shared `nginx/security-headers.conf` adds CSP (`default-src 'self'`, `connect-src` allows only the version-check API on api.github.com), `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` and `Referrer-Policy: same-origin`. The snippet is included both at server level and inside the `/assets/` location, because nginx's `add_header` inheritance breaks once a location declares any header of its own.
+  - **Upload limit:** `client_max_body_size` raised from 4m to 25m on the proxied path so the documented 24 MB CSV/Excel upload limit is not rejected by nginx before Express sees it.
+  - CSP was verified in a real browser against the running container: external scripts and inline event handlers are blocked with `disposition: enforce` while the editor renders normally (React, Monaco and the graph canvas unaffected).
+
 ### Added
 
 - **First-launch onboarding**. On first use with no usable ontology, the entry skill runs a short onboarding before the analysis flow: identify the workspace type (top level of the user's project only — code repo / data folder / empty directory) and give matching action points; confirm in one sentence "what this project is for" (read from README, package manifests, and similar — at most 3 files, first 100 lines each, no recursive scanning); ask the user's role once (owner/operator, operations, finance, product, data/tech, or free text); then have the AI draft an ontology skeleton from the confirmed context and role — at most 6 entities, 6 metrics, 3 standards, each labeled as an inference with its source, presented within one screen. The user only confirms/edits/deletes — no fill-in-the-blank (AI drafts and expands, humans judge). Unconfirmed items never block: the draft proceeds to building with `待补充` markers. The skeleton becomes the confirmed baseline handed to `aol-creator`, refined by the first computed pass. Wording lives in the new `skills/aol/references/onboarding.md`; `SKILL.md` §1.1 gains a step 0, and `first-run.md` plus the README files are updated accordingly.

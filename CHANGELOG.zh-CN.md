@@ -7,6 +7,21 @@ English version: [CHANGELOG.md](CHANGELOG.md)
 
 ## [Unreleased]
 
+### 修复
+
+- **容器栈无法创建任何非 SQLite 数据源。** compose 栈从未拿到 `DATASOURCE_ENCRYPTION_KEY`，所有需要凭据的数据源写入（MySQL、PostgreSQL、ClickHouse、MongoDB 等）一律 `503 MISSING_KEY`——只有 CSV 导入能用。现在密钥（或 `DATASOURCE_ENCRYPTION_KEY_FILE`）从宿主环境或仓库 `.env` 透传，compose 头部写明生成与备份方法。已在运行中的栈里端到端验证：注入密钥后成功创建 PostgreSQL 数据源（凭据密文存储、响应脱敏）；不注入则 API 仍正确拒绝并返回 503。
+- **`npm ci` 失败不再产出坏镜像。** 两份 Dockerfile 用 `;` 串联安装步骤，RUN 的退出码取自末尾的 `npm cache clean --force`——安装失败也会 exit 0，镜像带着不完整的 `node_modules` 照常产出。步骤改用 `&&` 串联，失败即断构建（本次改动自己的首次构建就复现了：npm 源不稳时的 `Exit handler never called!` 现在会中止构建，而不是半成品混过去）。
+
+### 变更
+
+- **compose 栈按部署形态运行，不再像开发玩具。** 两个服务都加 `restart: unless-stopped`；web 容器等待 API 的 Docker 健康检查（`condition: service_healthy`）后才启动，替代原来的裸启动顺序，并自带健康检查让编排方看到真实就绪状态。compose 头部补充密钥要求与网络边界规则（开源版无登录且暴露只读 SQL 端点——端口保持只发布到 127.0.0.1，远程访问必须再套网关）。
+- **nginx 按 producción 资产主机的方式伺服 SPA。**
+  - **压缩：** 开启文本资源 `gzip`（编辑器 `Editor-*.js` 实测 3.8 MB → 984 KB，−74%）。
+  - **缓存：** 内容哈希命名的 `/assets/*` 获得单一权威头 `Cache-Control: public, max-age=31536000, immutable`；`index.html` 保持每次校验。（刻意不用 `expires`——它会再发一条 `Cache-Control`，两条并存时浏览器取用规则不一致。）
+  - **安全响应头：** 新增共享的 `nginx/security-headers.conf`：CSP（`default-src 'self'`，`connect-src` 只放行 api.github.com 的版本检查）、`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy: same-origin`。片段在 server 级和 `/assets/` location 里各 include 一次——nginx 的 `add_header` 继承规则是 location 一旦自己声明任何头就整体切断继承。
+  - **上传上限：** 反代路径的 `client_max_body_size` 从 4m 提到 25m，让文档写明的 24 MB CSV/Excel 上传上限不会被 nginx 先一步 413 掉。
+  - CSP 已在真实浏览器对着运行中的容器验证：外部脚本与内联事件处理器被 `disposition: enforce` 强制拦截，同时编辑器正常渲染（React、Monaco、画布均不受影响）。
+
 ### 新增
 
 - **首次启动引导**。首次使用且没有可用本体时，入口技能先做一轮引导再进入分析：识别工作区类型（只看项目顶层一层：代码仓库 / 数据文件夹 / 空目录）并给出对应行动点；用一句话向用户确认「这个项目是干嘛的」（读 README、包清单等，最多 3 个文件各前 100 行，不递归扫描）；问一次用户身份（老板/经营者、运营、财务、产品/项目、数据/技术或自说）；然后按确认后的语境与身份，由 AI 起草业务逻辑图（本体）骨架——实体 ≤ 6、指标 ≤ 6、评判标准 ≤ 3，每条标推断与依据，用户只做确认/改/删，不做填空（AI 扩容、人类判断）；未逐项确认也不阻塞，按草稿继续建档，未确认项标「待补充」。骨架作为建档基线交给 `aol-creator`，初算结果再对其增改。话术见新增的 `skills/aol/references/onboarding.md`；`SKILL.md` §1.1 新增第 0 步、`first-run.md` 与 README 同步。
