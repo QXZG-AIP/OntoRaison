@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { dropMongoDatabase, mongoSuiteUri } from './mongoSuite.testutil.js';
 import { UniqueViolationError } from './errors.js';
 import type {
+  AnalysisInsert,
   BindingInsert,
   ConfirmationInsert,
   DatasourceInsert,
@@ -109,6 +110,22 @@ function confirmation(over: Partial<ConfirmationInsert> = {}): ConfirmationInser
     revision: 1,
     confirmedAt: null,
     orphanedAt: null,
+    ...over,
+  };
+}
+
+function analysis(over: Partial<AnalysisInsert> = {}): AnalysisInsert {
+  return {
+    id: 'an_1',
+    ontologyId: 'ont_1',
+    title: '渠道复盘',
+    question: '上月哪个渠道没达标',
+    ontologyVersionNumber: 1,
+    bindingId: null,
+    datasourceName: 'DS',
+    sql: ['SELECT 1 AS one'],
+    result: { statements: [{ sql: 'SELECT 1 AS one', rowCount: 1, columns: ['one'], sample: [{ one: 1 }] }] },
+    deletedAt: null,
     ...over,
   };
 }
@@ -466,6 +483,52 @@ function describeStorageContract(
       const updated = await store.confirmations.update(created.id, { userQuote: undefined });
       expect(updated?.userQuote).toBeUndefined();
       expect((updated?.updatedAt.getTime() ?? 0)).toBeGreaterThan(created.updatedAt.getTime());
+    });
+
+    it('analysis round-trips its inputs and result summary', async () => {
+      await store.ontologies.insert(ontology());
+      await store.analyses.insert(analysis());
+
+      const found = await store.analyses.findById('ont_1', 'an_1');
+      expect(found?.title).toBe('渠道复盘');
+      expect(found?.sql).toEqual(['SELECT 1 AS one']);
+      expect(found?.result.statements[0].columns).toEqual(['one']);
+      expect(found?.result.statements[0].sample).toEqual([{ one: 1 }]);
+      expect(found?.deletedAt).toBeNull();
+
+      const listed = await store.analyses.listByOntology('ont_1');
+      expect(listed).toHaveLength(1);
+    });
+
+    it('analysis title is unique per ontology among live rows', async () => {
+      await store.ontologies.insert(ontology());
+      await store.analyses.insert(analysis());
+
+      await expect(
+        store.analyses.insert(analysis({ id: 'an_2' })),
+      ).rejects.toThrowError(UniqueViolationError);
+
+      // Soft delete frees the title, matching the slug behaviour.
+      expect(await store.analyses.softDelete('ont_1', 'an_1', new Date('2026-04-01T00:00:00.000Z'))).toBe(true);
+      expect(await store.analyses.findById('ont_1', 'an_1')).toBeNull();
+      await store.analyses.insert(analysis({ id: 'an_2' }));
+      expect(await store.analyses.findById('ont_1', 'an_2')).not.toBeNull();
+    });
+
+    it('analysis list is newest first and the update patch sticks', async () => {
+      await store.ontologies.insert(ontology());
+      await store.analyses.insert(analysis({ id: 'an_1', title: 'first' }));
+      await settle();
+      await store.analyses.insert(analysis({ id: 'an_2', title: 'second' }));
+
+      const listed = await store.analyses.listByOntology('ont_1');
+      expect(listed.map((row) => row.title)).toEqual(['second', 'first']);
+
+      const updated = await store.analyses.update('ont_1', 'an_2', {
+        question: '改成新的问题',
+      });
+      expect(updated?.question).toBe('改成新的问题');
+      expect(await store.analyses.update('ont_1', 'missing', { question: 'x' })).toBeNull();
     });
   });
 }

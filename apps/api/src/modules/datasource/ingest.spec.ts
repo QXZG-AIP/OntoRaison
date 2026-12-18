@@ -1,0 +1,95 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import express, { type Express } from 'express';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { getStore, initStorage } from '../../storage/index.js';
+import { executeDatasourceQuery } from './service.js';
+import { createCsvImportHandler } from './ingest.js';
+
+/**
+ * Integration test for POST /datasources/import through a real express app.
+ *
+ * Regression: `express.text({ type: 'text/csv' })` is registered before
+ * `express.raw`, so a `content-type: text/csv` request body arrives as a
+ * **string**, not a Buffer. The handler used to require `Buffer.isBuffer(raw)`,
+ * which rejected every real upload (editor dialog and CLI alike) with
+ * `CSV_EMPTY` — while the unit suite, which called the handler with mocked
+ * objects, stayed green.
+ */
+describe('POST /datasources/import (real express body parsing)', () => {
+  let dir: string;
+  let sourceDir: string;
+  let app: Express;
+  let server: http.Server;
+  let baseUrl: string;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'ontology-ingest-'));
+    sourceDir = path.join(dir, 'sources');
+    process.env.SQLITE_DATASOURCE_ROOT = sourceDir;
+    process.env.STORAGE_URL = path.join(dir, 'platform.sqlite');
+    await initStorage({ driver: 'sqlite', file: path.join(dir, 'platform.sqlite') });
+
+    // Mirror apps/api/src/index.ts middleware order exactly.
+    app = express();
+    app.use(express.json({ limit: '4mb' }));
+    app.use(express.text({ type: 'text/csv', limit: '24mb' }));
+    app.use(express.raw({ type: 'application/octet-stream', limit: '24mb' }));
+    app.post('/datasources/import', createCsvImportHandler());
+    server = app.listen(0);
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await getStore().close();
+    delete process.env.SQLITE_DATASOURCE_ROOT;
+    delete process.env.STORAGE_URL;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('accepts a string body produced by express.text for content-type text/csv', async () => {
+    const response = await fetch(`${baseUrl}/datasources/import`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/csv', 'x-file-name': 'orders.csv' },
+      body: 'order_id,channel,settled_amount\n1,web,199.00\n2,store,89.50\n',
+    });
+    expect(response.status).toBe(201);
+    const payload = (await response.json()) as {
+      datasource: { id: string; name: string };
+      rowCount: number;
+      columnCount: number;
+    };
+    expect(payload.rowCount).toBe(2);
+    expect(payload.columnCount).toBe(3);
+
+    // The registered datasource is immediately queryable.
+    const result = await executeDatasourceQuery(payload.datasource.id, {
+      sql: 'SELECT COUNT(*) AS n FROM orders',
+    });
+    expect(result.rows[0]).toEqual({ n: 2 });
+  });
+
+  it('still accepts a raw Buffer (octet-stream) body', async () => {
+    const response = await fetch(`${baseUrl}/datasources/import`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream', 'x-file-name': 'orders.csv' },
+      body: 'order_id,channel,settled_amount\n1,web,199.00\n',
+    });
+    expect(response.status).toBe(201);
+  });
+
+  it('rejects an empty body with CSV_EMPTY', async () => {
+    const response = await fetch(`${baseUrl}/datasources/import`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/csv', 'x-file-name': 'empty.csv' },
+      body: '',
+    });
+    expect(response.status).toBe(400);
+    const payload = (await response.json()) as { code: string };
+    expect(payload.code).toBe('CSV_EMPTY');
+  });
+});

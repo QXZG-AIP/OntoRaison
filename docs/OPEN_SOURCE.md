@@ -105,3 +105,4 @@ git push --force https://github.com/QXZG-AIP/OntoRaison.git public-release:main
 - [贡献指南](../CONTRIBUTING.md)
 - [安全策略](../SECURITY.md)
 - [开发者文档](DEVELOPMENT.md)
+- [路线图](ROADMAP.md) / [功能开发设计](feature-design-2026-12.md)

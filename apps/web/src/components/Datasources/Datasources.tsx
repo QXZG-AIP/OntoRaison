@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import type { JSX } from 'react';
 import { DatasourceDbType } from '@ontology/shared';
-import { ChevronLeft, ChevronRight, Database, Ellipsis, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Database, Ellipsis, FileSpreadsheet, Plus, Upload } from 'lucide-react';
 import {
   Button,
   Input,
@@ -20,6 +20,7 @@ import {
 } from '~/data-provider';
 import { useLocalize } from '~/hooks';
 import DatasourceForm from './DatasourceForm';
+import CsvImportDialog from './CsvImportDialog';
 import {
   describeConnectionFailure,
   type ConnectionFailureDescription,
@@ -119,6 +120,7 @@ export default function DatasourcesSettings() {
   const deleteMutation = useDeleteDatasourceMutation();
   const testMutation = useTestDatasourceMutation();
   const [mode, setMode] = useState<'list' | 'form'>('list');
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<DatasourceRow | null>(null);
   const [query, setQuery] = useState('');
   const [pageIndex, setPageIndex] = useState(0);
@@ -279,6 +281,15 @@ export default function DatasourcesSettings() {
           <Plus className="size-4" aria-hidden />
           {localize('com_ui_datasource_add')}
         </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="shrink-0 gap-1.5"
+          onClick={() => setImportOpen(true)}
+        >
+          <Upload className="size-4" aria-hidden />
+          {localize('com_ui_datasource_import_action')}
+        </Button>
       </div>
 
       <Input
@@ -314,14 +325,19 @@ export default function DatasourcesSettings() {
                 {localize('com_ui_datasource_empty_option_connect_body')}
               </span>
             </div>
-            <div className="flex flex-col items-start gap-1 rounded-lg border border-border-light bg-surface-secondary/40 p-4 text-left">
-              <span className="text-sm font-medium text-text-primary">
+            <button
+              type="button"
+              className="flex flex-col items-start gap-1 rounded-lg border border-border-light bg-surface-secondary/40 p-4 text-left hover:bg-surface-hover focus-visible:outline-primary"
+              onClick={() => setImportOpen(true)}
+            >
+              <span className="flex items-center gap-1.5 text-sm font-medium text-text-primary">
+                <FileSpreadsheet className="size-4 shrink-0 text-text-secondary" aria-hidden />
                 {localize('com_ui_datasource_empty_option_file')}
               </span>
               <span className="text-xs leading-5 text-text-secondary">
                 {localize('com_ui_datasource_empty_option_file_body')}
               </span>
-            </div>
+            </button>
             <div className="flex flex-col items-start gap-1 rounded-lg border border-border-light bg-surface-secondary/40 p-4 text-left">
               <span className="text-sm font-medium text-text-primary">
                 {localize('com_ui_datasource_empty_option_practice')}
@@ -555,6 +571,7 @@ export default function DatasourcesSettings() {
           </div>
         </>
       )}
+      {importOpen && <CsvImportDialog onClose={() => setImportOpen(false)} />}
     </div>
   );
 }

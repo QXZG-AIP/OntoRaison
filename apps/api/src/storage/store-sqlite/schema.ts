@@ -44,6 +44,13 @@ export const DDL: readonly string[] = [
     orphaned_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   'CREATE UNIQUE INDEX IF NOT EXISTS ux_confirmations_ontology_unit ON ontology_confirmations(ontology_id, unit_id)',
   'CREATE INDEX IF NOT EXISTS ix_confirmations_ontology ON ontology_confirmations(ontology_id)',
+  `CREATE TABLE IF NOT EXISTS ontology_analyses(
+    id TEXT PRIMARY KEY, ontology_id TEXT NOT NULL, title TEXT NOT NULL, question TEXT NOT NULL DEFAULT '',
+    ontology_version_number INTEGER NOT NULL, binding_id TEXT, datasource_name TEXT NOT NULL,
+    sql_json TEXT NOT NULL, result_json TEXT NOT NULL, created_by TEXT, deleted_at TEXT,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  'CREATE UNIQUE INDEX IF NOT EXISTS ux_analyses_ontology_title ON ontology_analyses(ontology_id, title) WHERE deleted_at IS NULL',
+  'CREATE INDEX IF NOT EXISTS ix_analyses_ontology ON ontology_analyses(ontology_id)',
 ];
 
 /**

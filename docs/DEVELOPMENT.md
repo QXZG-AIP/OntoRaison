@@ -213,4 +213,9 @@ docker build -f Dockerfile.web -t local/ontoraison-web:dev .
 - [x] 独立 API + SPA 脚手架
 - [x] ontology / datasource 服务迁入
 - [x] 现仓跳转
-- [ ] P1 读库 introspect → AOL YAML
+- [ ] P1 读库 introspect → AOL YAML（v0.5 计划中，见 [ROADMAP.md](ROADMAP.md) 与 [feature-design-2026-12.md](feature-design-2026-12.md) 的功能 4）
+
+## 路线图与功能设计
+
+- [ROADMAP.md](ROADMAP.md) / [ROADMAP.en.md](ROADMAP.en.md)：v0.5 规划中的五个功能，按「用户价值 ÷ 工作量」排序。
+- [feature-design-2026-12.md](feature-design-2026-12.md) / [feature-design-2026-12.en.md](feature-design-2026-12.en.md)：这五个功能的完整开发设计（现状缺口 → 目标与非目标 → 数据与接口 → API / 编辑器 / 技能三侧落点 → 验收标准）。实施前以当前检出的代码复核一遍落点。
