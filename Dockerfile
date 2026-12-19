@@ -32,10 +32,13 @@ COPY --chown=10001:10001 packages/shared/package.json ./packages/shared/package.
 COPY --chown=10001:10001 tools/aol-validator/package.json ./tools/aol-validator/package.json
 COPY --chown=10001:10001 tools/aol-db/package.json ./tools/aol-db/package.json
 
-RUN npm config set registry "${NPM_REGISTRY}" ; \
-    npm config set replace-registry-host npmjs ; \
-    npm ci --omit=dev --no-audit ; \
-    npm cache clean --force
+# `npm ci` must fail the build. Joined with `;` the exit status of the whole
+# RUN becomes the status of the last command (`npm cache clean`), so a failed
+# install used to exit 0 and produced an image with a missing node_modules.
+RUN npm config set registry "${NPM_REGISTRY}" \
+    && npm config set replace-registry-host npmjs \
+    && npm ci --omit=dev --no-audit \
+    && npm cache clean --force
 
 # ---------------------------------------------------------------------------
 # 编译阶段
@@ -58,10 +61,10 @@ COPY --chown=node:node tools/aol-validator/package.json ./tools/aol-validator/pa
 COPY --chown=node:node tools/aol-db/package.json ./tools/aol-db/package.json
 
 RUN \
-    npm config set registry "${NPM_REGISTRY}" ; \
-    npm config set replace-registry-host npmjs ; \
-    npm config set fetch-retries 5 ; \
-    export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--use-system-ca" ; \
+    npm config set registry "${NPM_REGISTRY}" \
+    && npm config set replace-registry-host npmjs \
+    && npm config set fetch-retries 5 \
+    && export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--use-system-ca" ; \
     attempt=1 ; \
     until timeout "$NPM_CI_TIMEOUT_SECONDS" npm ci --no-audit ; do \
         status=$? ; \
