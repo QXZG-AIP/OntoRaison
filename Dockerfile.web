@@ -25,9 +25,9 @@ RUN \
     npm config set registry "${NPM_REGISTRY}" \
     && npm config set replace-registry-host npmjs \
     && npm config set fetch-retries 5 \
-    && export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--use-system-ca" ; \
-    attempt=1 ; \
-    until timeout "$NPM_CI_TIMEOUT_SECONDS" npm ci --no-audit ; do \
+    && export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--use-system-ca" \
+    && attempt=1 \
+    && until timeout "$NPM_CI_TIMEOUT_SECONDS" npm ci --no-audit ; do \
         status=$? ; \
         if [ "$attempt" -ge "$NPM_CI_ATTEMPTS" ]; then \
             exit "$status" ; \
