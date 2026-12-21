@@ -38,6 +38,8 @@ JSON
 | POST /audits | 校验并保存已有的原始技能 JSON |
 | POST /audits/generate | 首次提交 answer、可选 evidence 和 target。202 返回 skill。追加 plan 和 skillDigest 再提交，200 返回记录及 bundle。409 表示版本已变，需重新获取。422 表示校验失败 |
 
+聊天宿主也可先用 `{sourceRef, target}` 查询已保存的结果。`sourceRef` 是宿主为当前用户、会话、回答 ID 和版本生成的 64 位小写十六进制摘要。回答版本变化时必须换用新摘要。它只参与缓存定位，不授予消息读取权限。未命中时仍返回 `needs_plan`。智能体按需读取获授权的原会话后，宿主沿用上述两个字段，再提交原回答 `answer`、实际可用的 `evidence`、`plan` 和 `skillDigest`。平台执行相同的原文、证据和计划校验。第三方 AOL 脚本继续使用完整输入。
+
 记录的元数据与技能 JSON 分开存放。需要原始包时，从记录详情接口读取 `bundle`。校验采用技能的 [JSON Schema](../apps/api/src/modules/audit/numeric-audit.schema.json)，兼容 1.x 中用计数表达 coverage.replies 的历史结果。单包最多 3 MB，每图最多 2000 节点和 8000 条边。相同用户和相同输入复用同一记录，重试相同输入不会覆盖已有记录。记录在 SQLite 或 MongoDB 中独立持久保存，宿主应独立规划保留期限。链接本身不授予权限。
 
 ## 订阅与本地执行

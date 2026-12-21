@@ -134,8 +134,20 @@ export function auditRouter(load: () => Promise<SkillState> = loadSkill, build =
     '/generate',
     handle(async (req, res) => {
       const who = owner(req);
-      const request = input(req.body);
-      const id = digest([who, 'generate', request]);
+      // A chat host can look up an immutable message revision before the agent reads it.
+      // Inline callers (including AOL) still key by their complete input.
+      const { sourceRef, target = '' } = req.body ?? {};
+      if (
+        sourceRef !== undefined &&
+        (typeof sourceRef !== 'string' ||
+          !/^[a-f0-9]{64}$/.test(sourceRef) ||
+          typeof target !== 'string' ||
+          target.length > 500)
+      ) {
+        throw new InvalidBundle('无效的回答版本或追溯目标。');
+      }
+      const inline = sourceRef ? undefined : input(req.body);
+      const id = digest([who, 'generate', inline ?? { sourceRef, target }]);
       const previous = await read(who, id);
       if (previous) {
         res.json(previous);
@@ -162,6 +174,7 @@ export function auditRouter(load: () => Promise<SkillState> = loadSkill, build =
         res.status(409).json({ code: 'SKILL_UPDATED', message: '追溯技能已经更新，请重新获取。' });
         return;
       }
+      const request = inline ?? input(req.body);
       let promise = running.get(id);
       if (!promise) {
         if (running.size >= 8) {
