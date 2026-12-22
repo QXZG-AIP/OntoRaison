@@ -11,6 +11,7 @@ import { loadDesign } from './compile/design.mjs';
 import { runCheck } from './compile/diagnostics.mjs';
 import { compileOntology } from './compile/ontology.mjs';
 import { compileBlueprint } from './compile/blueprint.mjs';
+import { compileConfirmations } from './compile/confirmations.mjs';
 import { updateLock } from './compile/lock.mjs';
 import { writeFileAtomic } from './compile/runtime.mjs';
 import { createPlatformClient } from './platform/api.mjs';
@@ -97,10 +98,12 @@ async function main() {
       process.exit(10);
     }
     const bp = compileBlueprint(design, facts, onto);
+    const confirmations = compileConfirmations(design);
     const nextLock = updateLock(facts, design);
     writeFileAtomic(path.join(runDir, 'out', 'ontology.aol.yaml'), onto.yaml);
     writeFileAtomic(path.join(runDir, 'out', 'blueprint.json'), JSON.stringify(bp, null, 2));
     writeFileAtomic(path.join(runDir, 'out', 'todos.json'), JSON.stringify(bp.todos, null, 2));
+    writeFileAtomic(path.join(runDir, 'out', 'confirmations.json'), JSON.stringify(confirmations, null, 2));
     writeFileAtomic(lockPath, JSON.stringify(nextLock, null, 2));
     console.log(`\nCheck passed. Compiled ontology & blueprint to ${path.join(runDir, 'out')}.`);
     console.log(`Next: node pbi2aol.mjs publish --run "${runDir}"`);
@@ -110,14 +113,17 @@ async function main() {
   if (cmd === 'publish') {
     const ontoYaml = fs.readFileSync(path.join(runDir, 'out', 'ontology.aol.yaml'), 'utf8');
     const bp = JSON.parse(fs.readFileSync(path.join(runDir, 'out', 'blueprint.json'), 'utf8'));
-    const client = createPlatformClient({ baseUrl: flags.api || process.env.ONTORAISON_API || 'http://127.0.0.1:3001' });
+    const confPath = path.join(runDir, 'out', 'confirmations.json');
+    const confirmations = fs.existsSync(confPath) ? JSON.parse(fs.readFileSync(confPath, 'utf8')) : [];
+    const client = createPlatformClient({ baseUrl: flags.api || process.env.ONTORAISON_API || 'http://127.0.0.1:3088' });
     const pub = await publishOntologyPhase1({
       client,
       publishPath: path.join(runDir, 'publish.json'),
       ontologyKey: bp.ontology.name.toLowerCase(),
-      displayName: bp.ontology.name,
+      displayName: bp.ontology.displayName || bp.ontology.name,
       yaml: ontoYaml,
       version: bp.ontology.version,
+      confirmations,
     });
     const readiness = await checkDatasourceReadiness(client, bp);
     console.log(JSON.stringify({ publish: pub, readiness }, null, 2));
@@ -128,7 +134,7 @@ async function main() {
   if (cmd === 'bind') {
     const ontoYaml = fs.readFileSync(path.join(runDir, 'out', 'ontology.aol.yaml'), 'utf8');
     const bp = JSON.parse(fs.readFileSync(path.join(runDir, 'out', 'blueprint.json'), 'utf8'));
-    const client = createPlatformClient({ baseUrl: flags.api || process.env.ONTORAISON_API || 'http://127.0.0.1:3001' });
+    const client = createPlatformClient({ baseUrl: flags.api || process.env.ONTORAISON_API || 'http://127.0.0.1:3088' });
     const readiness = await checkDatasourceReadiness(client, bp);
     if (readiness.status === 'waiting_datasource') {
       console.log(JSON.stringify(readiness, null, 2));

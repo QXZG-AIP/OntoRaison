@@ -9,7 +9,8 @@ export async function checkDatasourceReadiness(client, blueprint) {
 
   for (const req of blueprint.datasources || []) {
     const candidates = platformDs.filter((p) => {
-      const typeMatch = !req.dialect || req.dialect === 'unknown' || String(p.type || '').toLowerCase() === req.dialect.toLowerCase();
+      const pType = String(p.dbtype || p.type || '').toLowerCase();
+      const typeMatch = !req.dialect || req.dialect === 'unknown' || pType === req.dialect.toLowerCase();
       return typeMatch;
     });
 
@@ -59,7 +60,7 @@ export async function checkDatasourceReadiness(client, blueprint) {
         matched[req.id] = {
           platformId: best.cand.id,
           platformName: best.cand.name,
-          type: best.cand.type,
+          type: best.cand.dbtype || best.cand.type,
           hitCount: best.hitCount,
         };
       }

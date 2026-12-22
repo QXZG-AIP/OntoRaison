@@ -25,7 +25,7 @@ node scripts/pbi2aol.mjs show field "<字段名>" --run "<runDir>"
 # 3. 编写 design/_model.yaml 与各业务域设计文件，循环运行 check 直至 0 Error
 node scripts/pbi2aol.mjs check --run "<runDir>"
 
-# 4. 第一阶段发布本体草稿并自动检查数据源就绪
+# 4. 第一阶段发布本体草稿、同步待确认核验记录（PUT /api/ontologies/:id/confirmations）并自动检查数据源就绪
 node scripts/pbi2aol.mjs publish --run "<runDir>"
 
 # 5. 数据源就绪后执行第二阶段编译、实测与绑定发布
@@ -43,5 +43,6 @@ node scripts/pbi2aol.mjs bind --run "<runDir>"
 
 - 概念识别、拆分合并与实例化规则：读 `references/modeling.md`
 - 指标设计、可加性与待确认口径标记：读 `references/metrics.md`
+- 核验记录登记与锚点规范：读 `../../references/confirmation.md` §1、§9（`check` 会把 `todos[]` 与 `pending` 指标编译为 `out/confirmations.json`，发布时必须同步到 `/api/ontologies/:id/confirmations`，不能只写在说明文本里）
 - 数据源就绪、方言限制、权限 `held` 与验证：读 `references/binding.md`
 - 中断恢复、增量更新与冲突处理：读 `references/recovery.md`

@@ -9,6 +9,7 @@ import { loadDesign } from './design.mjs';
 import { runCheck } from './diagnostics.mjs';
 import { compileOntology } from './ontology.mjs';
 import { compileBlueprint } from './blueprint.mjs';
+import { compileConfirmations } from './confirmations.mjs';
 import { updateLock } from './lock.mjs';
 
 function makeSampleFacts() {
@@ -197,4 +198,30 @@ test('loadDesign merges _model.yaml and domain files', async () => {
   assert.equal(d.ontology, 'Demo');
   assert.ok(d.concepts.Order);
   fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('compileConfirmations maps todos and pending metrics to confirmation units', () => {
+  const design = makeValidDesign();
+  design.todos = [
+    { id: 'T-001', on: 'Order', ask: '订单粒度是否含取消单？', assume: '含取消单', basis: '实测' },
+    { id: 'T-002', on: 'Order.amount', ask: '金额是否为美元？', assume: '按美元', basis: '推断' },
+  ];
+  design.metrics.pendingSales = {
+    displayName: '待确认销售额',
+    origin: 'pending',
+    todoId: 'T-002',
+    fact: 'Order',
+    formula: { sum: 'amount' },
+    dimensions: ['Product'],
+  };
+
+  const units = compileConfirmations(design);
+  assert.equal(units.length, 3);
+  assert.deepEqual(units[0].anchor, { kind: 'class', ref: 'Order' });
+  assert.equal(units[0].unitId, 'T-001');
+  assert.equal(units[0].worth.tier, 'high');
+  assert.deepEqual(units[1].anchor, { kind: 'class', ref: 'Order', item: 'amount', itemKind: 'property' });
+  assert.deepEqual(units[2].anchor, { kind: 'metric', ref: 'pendingSales', field: 'guidance' });
+  assert.equal(units[2].unitId, 'metric:pendingSales:guidance');
+  assert.match(units[2].statement, /金额是否为美元/);
 });

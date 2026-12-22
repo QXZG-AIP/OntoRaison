@@ -10,8 +10,8 @@ import { checkDatasourceReadiness } from '../bind/readiness.mjs';
 
 test('createPlatformClient enforces endpoint allow-list and forbids /apply or instance endpoints', async () => {
   const client = createPlatformClient({ baseUrl: 'http://127.0.0.1:9', fetchImpl: async () => ({ ok: true, json: async () => ({}) }) });
-  await assert.rejects(() => client._request('POST', '/api/v1/ontologies/1/apply'), /forbidden|not allowed/i);
-  await assert.rejects(() => client._request('POST', '/api/v1/instances/upload'), /forbidden|not allowed/i);
+  await assert.rejects(() => client._request('POST', '/api/ontologies/1/apply'), /forbidden|not allowed/i);
+  await assert.rejects(() => client._request('POST', '/api/instances/upload'), /forbidden|not allowed/i);
 });
 
 test('threeWayMergeYaml auto-merges disjoint changes and preserves remote on conflict with TODO', () => {
@@ -32,6 +32,7 @@ test('publishOntologyPhase1 is idempotent and does not duplicate ontology on ret
 
   const store = new Map();
   let nextId = 1;
+  let syncedUnits = null;
   const mockClient = {
     async listOntologies() { return [...store.values()]; },
     async createOntology(body) {
@@ -51,9 +52,16 @@ test('publishOntologyPhase1 is idempotent and does not duplicate ontology on ret
       const cur = store.get(id);
       return { id: 'ver_1', ontologyId: id, version: body.version, revision: cur.revision };
     },
+    async putConfirmations(id, body) {
+      syncedUnits = { id, ...body };
+      return { confirmations: body.units, summary: { total: body.units.length, confirmed: 0, pending: body.units.length, byAnchor: [] } };
+    },
   };
 
   const yaml = 'ontology: SalesDomain\nversion: 0.1.0\nclasses:\n  Order:\n    properties:\n      id: { type: integer }\n';
+  const confirmations = [
+    { unitId: 'T-001', anchor: { kind: 'class', ref: 'Order' }, statement: '订单口径待确认', status: 'inferred', worth: { tier: 'high' } },
+  ];
   const r1 = await publishOntologyPhase1({
     client: mockClient,
     publishPath,
@@ -61,11 +69,14 @@ test('publishOntologyPhase1 is idempotent and does not duplicate ontology on ret
     displayName: '销售订单本体',
     yaml,
     version: '0.1.0',
+    confirmations,
   });
   assert.equal(r1.ontologyId, 'ont_1');
+  assert.equal(r1.confirmationsSynced, 1);
+  assert.equal(syncedUnits.units.length, 1);
   assert.equal(store.size, 1);
 
-  // Repeat publish with same content -> idempotent, still 1 ontology
+  // Repeat publish with same content & confirmations -> idempotent, still 1 ontology
   const r2 = await publishOntologyPhase1({
     client: mockClient,
     publishPath,
@@ -73,6 +84,7 @@ test('publishOntologyPhase1 is idempotent and does not duplicate ontology on ret
     displayName: '销售订单本体',
     yaml,
     version: '0.1.0',
+    confirmations,
   });
   assert.equal(r2.ontologyId, 'ont_1');
   assert.equal(r2.skipped, true);

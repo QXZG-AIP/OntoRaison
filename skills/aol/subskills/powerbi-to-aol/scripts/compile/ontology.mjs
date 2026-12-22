@@ -61,6 +61,7 @@ export async function compileOntology(design, facts, { version = '0.1.0', bindin
   const doc = {
     ontology: design.ontology,
     version,
+    ...(design.displayName ? { displayName: design.displayName } : {}),
     description: `状态：草稿 | 绑定状态：${bindingStatus} | 验证状态：第一阶段本体门禁通过 | 源模型指纹：${facts.fingerprint}`,
     classes,
     ...(Object.keys(relationships).length > 0 ? { relationships } : {}),

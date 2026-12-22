@@ -2,20 +2,20 @@
 // Explicitly excludes /apply and all instance/index upload endpoints.
 
 const ALLOWED_PATTERNS = [
-  /^GET \/api\/v1\/ontologies$/,
-  /^POST \/api\/v1\/ontologies$/,
-  /^GET \/api\/v1\/ontologies\/[^/]+$/,
-  /^PUT \/api\/v1\/ontologies\/[^/]+$/,
-  /^POST \/api\/v1\/ontologies\/[^/]+\/versions$/,
-  /^GET \/api\/v1\/ontologies\/[^/]+\/confirmations$/,
-  /^PUT \/api\/v1\/ontologies\/[^/]+\/confirmations$/,
-  /^GET \/api\/v1\/datasources$/,
-  /^POST \/api\/v1\/datasources\/[^/]+\/test$/,
-  /^GET \/api\/v1\/datasources\/[^/]+\/schema$/,
-  /^POST \/api\/v1\/datasources\/[^/]+\/query$/,
+  /^GET \/api\/ontologies$/,
+  /^POST \/api\/ontologies$/,
+  /^GET \/api\/ontologies\/[^/]+$/,
+  /^PUT \/api\/ontologies\/[^/]+$/,
+  /^POST \/api\/ontologies\/[^/]+\/versions$/,
+  /^GET \/api\/ontologies\/[^/]+\/confirmations$/,
+  /^PUT \/api\/ontologies\/[^/]+\/confirmations$/,
+  /^GET \/api\/datasources$/,
+  /^POST \/api\/datasources\/test$/,
+  /^GET \/api\/datasources\/[^/]+\/schema$/,
+  /^POST \/api\/datasources\/[^/]+\/query$/,
 ];
 
-export function createPlatformClient({ baseUrl = 'http://127.0.0.1:3001', fetchImpl = globalThis.fetch } = {}) {
+export function createPlatformClient({ baseUrl = 'http://127.0.0.1:3088', fetchImpl = globalThis.fetch } = {}) {
   const base = baseUrl.replace(/\/$/, '');
 
   async function _request(method, endpoint, body) {
@@ -37,18 +37,24 @@ export function createPlatformClient({ baseUrl = 'http://127.0.0.1:3001', fetchI
     return res.json();
   }
 
+  // The platform wraps CRUD responses in a named envelope ({ ontology },
+  // { ontologies }, { datasources }); older deployments returned the payload
+  // directly. Normalize both shapes here so callers always see the entity/list.
+  const listOf = (res, key) => (Array.isArray(res) ? res : res?.[key] ?? res?.items ?? []);
+  const entityOf = (res, key) => res?.[key] ?? res;
+
   return {
     _request,
-    listOntologies: () => _request('GET', '/api/v1/ontologies'),
-    createOntology: (body) => _request('POST', '/api/v1/ontologies', body),
-    getOntology: (id) => _request('GET', `/api/v1/ontologies/${encodeURIComponent(id)}`),
-    updateOntology: (id, body) => _request('PUT', `/api/v1/ontologies/${encodeURIComponent(id)}`, body),
-    publishVersion: (id, body) => _request('POST', `/api/v1/ontologies/${encodeURIComponent(id)}/versions`, body),
-    getConfirmations: (id) => _request('GET', `/api/v1/ontologies/${encodeURIComponent(id)}/confirmations`),
-    putConfirmations: (id, body) => _request('PUT', `/api/v1/ontologies/${encodeURIComponent(id)}/confirmations`, body),
-    listDatasources: () => _request('GET', '/api/v1/datasources'),
-    testDatasource: (id) => _request('POST', `/api/v1/datasources/${encodeURIComponent(id)}/test`),
-    getDatasourceSchema: (id) => _request('GET', `/api/v1/datasources/${encodeURIComponent(id)}/schema`),
-    queryDatasource: (id, sql) => _request('POST', `/api/v1/datasources/${encodeURIComponent(id)}/query`, { sql }),
+    listOntologies: async () => listOf(await _request('GET', '/api/ontologies'), 'ontologies'),
+    createOntology: async (body) => entityOf(await _request('POST', '/api/ontologies', body), 'ontology'),
+    getOntology: async (id) => entityOf(await _request('GET', `/api/ontologies/${encodeURIComponent(id)}`), 'ontology'),
+    updateOntology: async (id, body) => entityOf(await _request('PUT', `/api/ontologies/${encodeURIComponent(id)}`, body), 'ontology'),
+    publishVersion: (id, body) => _request('POST', `/api/ontologies/${encodeURIComponent(id)}/versions`, body),
+    getConfirmations: (id) => _request('GET', `/api/ontologies/${encodeURIComponent(id)}/confirmations`),
+    putConfirmations: (id, body) => _request('PUT', `/api/ontologies/${encodeURIComponent(id)}/confirmations`, body),
+    listDatasources: async () => listOf(await _request('GET', '/api/datasources'), 'datasources'),
+    testDatasource: (id) => _request('POST', '/api/datasources/test', { id, connection: {} }),
+    getDatasourceSchema: (id) => _request('GET', `/api/datasources/${encodeURIComponent(id)}/schema`),
+    queryDatasource: (id, sql) => _request('POST', `/api/datasources/${encodeURIComponent(id)}/query`, { sql }),
   };
 }

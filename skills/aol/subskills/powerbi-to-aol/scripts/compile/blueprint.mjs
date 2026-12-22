@@ -103,7 +103,7 @@ export function compileBlueprint(design, facts, compiledOntology) {
   return {
     schema: 'powerbi-aol-blueprint/1',
     source: { format: facts.format, fingerprint: facts.fingerprint, path: facts.sourcePath },
-    ontology: { name: design.ontology, version: compiledOntology.doc.version },
+    ontology: { name: design.ontology, displayName: design.displayName || design.ontology, version: compiledOntology.doc.version },
     datasources: [...dsMap.values()].map((d) => ({ ...d, objects: [...d.objects] })),
     relations,
     classes,
