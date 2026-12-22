@@ -7,8 +7,17 @@ import { parseMQuery, extractSqlObjects } from './m.mjs';
 import { buildFacts } from './fields.mjs';
 import { showOverview, showTable, showField } from './show.mjs';
 
-const SAMPLE_A = 'D:\\XiaominZhou\\睿思\\营销广告数据.SemanticModel';
-const SAMPLE_B = 'D:\\XiaominZhou\\睿思\\销售订单明细.SemanticModel';
+// Real-sample regression tests are opt-in via environment variables so no
+// local/private filesystem paths are committed. Example (PowerShell):
+//   $env:PBI_SAMPLE_A = "C:\path\to\SampleA.SemanticModel"
+//   $env:PBI_SAMPLE_B = "C:\path\to\SampleB.SemanticModel"
+const SAMPLE_A = process.env.PBI_SAMPLE_A || '';
+const SAMPLE_B = process.env.PBI_SAMPLE_B || '';
+const hasRealSamples =
+  Boolean(SAMPLE_A && SAMPLE_B) && fs.existsSync(SAMPLE_A) && fs.existsSync(SAMPLE_B);
+const skipRealSamples = hasRealSamples
+  ? false
+  : 'Set PBI_SAMPLE_A and PBI_SAMPLE_B to local sample .SemanticModel directories to run';
 
 test('parseDax extracts table/column refs, measure refs, USERELATIONSHIP, and whitelist AST', () => {
   const res = parseDax("DIVIDE(SUM('Sales Orders'[Amount]), COUNTROWS(Orders))");
@@ -44,7 +53,7 @@ test('extractSqlObjects ignores CTE names and extracts physical tables', () => {
   assert.deepEqual(extractSqlObjects(sql).sort(), ['dim.customers', 'ods.raw_orders']);
 });
 
-test('buildFacts folds auto date tables, merges cross-table fields, and supports show queries', { skip: !fs.existsSync(SAMPLE_A) || !fs.existsSync(SAMPLE_B) }, () => {
+test('buildFacts folds auto date tables, merges cross-table fields, and supports show queries', { skip: skipRealSamples }, () => {
   for (const [label, dir] of [['A', SAMPLE_A], ['B', SAMPLE_B]]) {
     const model = extractSource(dir);
     const facts = buildFacts(model);

@@ -9,8 +9,17 @@ import { buildFacts } from '../../skills/aol/subskills/powerbi-to-aol/scripts/so
 import { showOverview } from '../../skills/aol/subskills/powerbi-to-aol/scripts/source/show.mjs';
 
 const CLI = path.resolve('skills/aol/subskills/powerbi-to-aol/scripts/pbi2aol.mjs');
-const SAMPLE_A = 'D:\\XiaominZhou\\睿思\\营销广告数据.SemanticModel';
-const SAMPLE_B = 'D:\\XiaominZhou\\睿思\\销售订单明细.SemanticModel';
+// Real-sample regression tests are opt-in via environment variables so no
+// local/private filesystem paths are committed. Example (PowerShell):
+//   $env:PBI_SAMPLE_A = "C:\path\to\SampleA.SemanticModel"
+//   $env:PBI_SAMPLE_B = "C:\path\to\SampleB.SemanticModel"
+const SAMPLE_A = process.env.PBI_SAMPLE_A || '';
+const SAMPLE_B = process.env.PBI_SAMPLE_B || '';
+const hasRealSamples =
+  Boolean(SAMPLE_A && SAMPLE_B) && fs.existsSync(SAMPLE_A) && fs.existsSync(SAMPLE_B);
+const skipRealSamples = hasRealSamples
+  ? false
+  : 'Set PBI_SAMPLE_A and PBI_SAMPLE_B to local sample .SemanticModel directories to run';
 
 test('Large-scale model (300 tables, 6000 columns) extracts and merges at 100% coverage', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pbi2aol-large-'));
@@ -36,7 +45,7 @@ test('Large-scale model (300 tables, 6000 columns) extracts and merges at 100% c
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-test('CLI init, show, and status work end-to-end on Sample A and Sample B', { skip: !fs.existsSync(SAMPLE_A) || !fs.existsSync(SAMPLE_B) }, () => {
+test('CLI init, show, and status work end-to-end on Sample A and Sample B', { skip: skipRealSamples }, () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pbi2aol-e2e-'));
   for (const [name, dir] of [['sampleA', SAMPLE_A], ['sampleB', SAMPLE_B]]) {
     const runDir = path.join(tmp, name);

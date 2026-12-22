@@ -8,8 +8,17 @@ import { parseTmdl, renderTmdlAst } from './tmdl.mjs';
 import { extractSource } from './extract.mjs';
 import { redactCredentials } from './credentials.mjs';
 
-const SAMPLE_A = 'D:\\XiaominZhou\\睿思\\营销广告数据.SemanticModel';
-const SAMPLE_B = 'D:\\XiaominZhou\\睿思\\销售订单明细.SemanticModel';
+// Real-sample regression tests are opt-in via environment variables so no
+// local/private filesystem paths are committed. Example (PowerShell):
+//   $env:PBI_SAMPLE_A = "C:\path\to\SampleA.SemanticModel"
+//   $env:PBI_SAMPLE_B = "C:\path\to\SampleB.SemanticModel"
+const SAMPLE_A = process.env.PBI_SAMPLE_A || '';
+const SAMPLE_B = process.env.PBI_SAMPLE_B || '';
+const hasRealSamples =
+  Boolean(SAMPLE_A && SAMPLE_B) && fs.existsSync(SAMPLE_A) && fs.existsSync(SAMPLE_B);
+const skipRealSamples = hasRealSamples
+  ? false
+  : 'Set PBI_SAMPLE_A and PBI_SAMPLE_B to local sample .SemanticModel directories to run';
 
 test('redactCredentials strips passwords, secrets, tokens, and keys', () => {
   const raw = 'Driver={ClickHouse};Server=10.0.0.1;Uid=readonly;Pwd=SuperSecret123!;Token=abc.def.ghi;ApiKey="my-key"';
@@ -156,7 +165,7 @@ test('extractSource rejects .pbix with actionable message', () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-test('Sample A & B TMDL byte-exact round-trip and exact object counts', { skip: !fs.existsSync(SAMPLE_A) || !fs.existsSync(SAMPLE_B) }, () => {
+test('Sample A & B TMDL byte-exact round-trip and exact object counts', { skip: skipRealSamples }, () => {
   const modelA = extractSource(SAMPLE_A);
   assert.equal(modelA.format, 'tmdl');
   assert.equal(modelA.tables.length, 29);
