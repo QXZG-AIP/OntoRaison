@@ -158,6 +158,7 @@ stdout 是裸行数组（每行一个 dict）。错误分流：
 10. **跨库展开拼不了单条 SQL**：两端 datasource 的 `connection` 不同时，分两侧 `aol-db query` + 你在上下文里按 join 键合并（INNER，spec §4.2）；join 键类型不一致 fail-closed 报告，不隐式转换。
 11. **只读门禁只认关键字，不是安全边界**。它能挡住 `DROP` / `DELETE`，但挡不住 `pg_read_file(...)` 这类函数调用——因此数据源必须是只读账号。技能内也不要生成任何非 `SELECT` / `WITH … SELECT` / `EXPLAIN` 语句。
 12. **`aol-db config show` 会明文打印 `host` / `port` / `database`**（账号与口令已打码为 `******`）。只取 `dbtype`，其余内容不展示、不写入产物、不进日志（保密门：§6）。
+13. **待确认口径守卫**：若指标的 `description` 或 `guidance` 首行标注 `口径状态：待确认`，返回指标结果时必须显式标注为暂定口径，不得作为已确认的正式指标。
 
 ---
 

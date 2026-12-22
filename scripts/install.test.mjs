@@ -31,6 +31,7 @@ const SUB_SKILLS = [
   'aol-virtual-abox',
   'aol-guide',
   'aol-upgrade',
+  'powerbi-to-aol',
 ];
 
 function layout() {

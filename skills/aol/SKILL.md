@@ -204,6 +204,7 @@ Windows 指针通常是 `D:\...`：PowerShell 直接使用；Git Bash 转成 `/d
 | 用本体做数据分析 | 移交 `aol-analyzer` |
 | 按本体查、改、删实例数据 | 移交 `aol-use` |
 | 不落库直接查实例与指标 | 移交 `aol-virtual-abox` |
+| 从 Power BI 模型转换生成 AOL 本体与数据绑定 | 移交 `powerbi-to-aol` |
 
 **一次只推进一件事。** 改动前后都要让用户看到全貌（草稿、差异、校验结果），不要静默改完就宣布成功。
 
@@ -313,6 +314,7 @@ BODY=${RESP%$'\n'*}
   | 基于本体做分析 | 移交 `aol-analyzer` |
   | 只读查数据 | 移交 `aol-db` |
   | 不落库直接查实例与指标 | 移交 `aol-virtual-abox` |
+| 从 Power BI 模型转换生成 AOL 本体与数据绑定 | 移交 `powerbi-to-aol` |
   | 写数据绑定 | 移交 `aol-data-binding` |
   | 跟着案例走一遍 | 移交 `aol-guide` |
   | 检查更新、升级版本 | 移交 `aol-upgrade`；只在用户主动要求时执行 |
@@ -324,7 +326,7 @@ BODY=${RESP%$'\n'*}
 
 ## 9. 子技能路由（本包内文件，不是独立技能）
 
-本技能是唯一入口，也是唯一被宿主注册的技能。9 个子技能是本包内的文件，位于 `subskills/<名字>/SKILL.md`（相对本文件所在目录）。**用文件读取工具按路径读取，不要按技能名加载。** 本文件与子技能文档里出现的 `aol-creator`、`aol-analyzer` 等子技能名，一律按这张表解析成路径；子技能之间不互相替代。
+本技能是唯一入口，也是唯一被宿主注册的技能。10 个子技能是本包内的文件，位于 `subskills/<名字>/SKILL.md`（相对本文件所在目录）。**用文件读取工具按路径读取，不要按技能名加载。** 本文件与子技能文档里出现的 `aol-creator`、`aol-analyzer` 等子技能名，一律按这张表解析成路径；子技能之间不互相替代。
 
 | 触发场景 | 必读文件 | 关键入口 |
 | --- | --- | --- |
@@ -335,6 +337,7 @@ BODY=${RESP%$'\n'*}
 | 数据源只读探查、只读 SQL、获授权的写入 | `subskills/aol-db/SKILL.md` | 写入见其 §6 |
 | 按本体查实例、新增 / 修改 / 删除实例、分析后回写 | `subskills/aol-use/SKILL.md` | 写入流程见 `subskills/aol-use/references/database-writes.md` |
 | 不落库直接查实例与单指标 | `subskills/aol-virtual-abox/SKILL.md` | P0–P4 平台取数、V1–V6 前置校验、R1–R3 |
+| Power BI 模型转 AOL 本体与绑定 | `subskills/powerbi-to-aol/SKILL.md` | 编译器模式无损提取、语义建模、两阶段发布与实测绑定 |
 | 带用户走完整案例、用户手册 | `subskills/aol-guide/SKILL.md` | 案例选择与练习分支；用户手册模式 |
 | 用户主动要求检查更新、升级到最新 main | `subskills/aol-upgrade/SKILL.md` | 检查更新或直接 `apply` 升级并重启验证，只报是否成功和版本号 |
 

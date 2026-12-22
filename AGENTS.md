@@ -4,11 +4,11 @@
 
 ## 仓库提供什么
 
-1 个技能包 `aol`，入口是 `skills/aol/SKILL.md`（带 YAML frontmatter `name` + `description`），包内另有 9 个子技能，每个是 `skills/aol/subskills/<子技能名>/SKILL.md`：
+1 个技能包 `aol`，入口是 `skills/aol/SKILL.md`（带 YAML frontmatter `name` + `description`），包内另有 10 个子技能，每个是 `skills/aol/subskills/<子技能名>/SKILL.md`：
 
-`aol-creator`、`aol-analyzer`、`aol-use`、`aol-guide`、`aol-upgrade`、`agent-ontology-language`、`aol-data-binding`、`aol-db`、`aol-virtual-abox`。
+`aol-creator`、`aol-analyzer`、`aol-use`、`aol-guide`、`aol-upgrade`、`agent-ontology-language`、`aol-data-binding`、`aol-db`、`aol-virtual-abox`、`powerbi-to-aol`。
 
-`aol` 是 OntoRaison 的唯一入口，也是唯一被宿主注册的技能：首次使用、打开编辑器、功能问答、对象定位都从这里进。9 个子技能是包内文件，由入口按场景读取（路由表见 `skills/aol/SKILL.md` §9），不是独立安装单元，也不能按技能名加载；入口层不重复它们的规范。
+`aol` 是 OntoRaison 的唯一入口，也是唯一被宿主注册的技能：首次使用、打开编辑器、功能问答、对象定位都从这里进。10 个子技能是包内文件，由入口按场景读取（路由表见 `skills/aol/SKILL.md` §9），不是独立安装单元，也不能按技能名加载；入口层不重复它们的规范。
 
 ## 技能装到哪里
 

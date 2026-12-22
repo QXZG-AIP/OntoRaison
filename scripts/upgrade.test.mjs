@@ -270,7 +270,7 @@ test('check fails cleanly for a directory that is not a git repository', () => {
 test('aol entry routes version upgrades to the aol-upgrade sub-skill', () => {
   const entry = readFileSync(path.join(ROOT, 'skills', 'aol', 'SKILL.md'), 'utf8');
   assert.match(entry, /升级到最新版/);
-  assert.match(entry, /9 个子技能/);
+  assert.match(entry, /10 个子技能/);
   assert.match(entry, /subskills\/aol-upgrade\/SKILL\.md/);
   const skill = readFileSync(
     path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-upgrade', 'SKILL.md'),

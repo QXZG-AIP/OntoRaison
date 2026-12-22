@@ -195,6 +195,7 @@ platforms: [linux, macos, windows]
 4. **不核对适用性就强行给 `judgedBy` 打分**：`attainmentGrade` 需要班次目标产量才能算达成率；按自然月算出的绝对好品数不在适用对象内，必须置 `grade = null` 并解释原因。
 5. **为外部库指标或未绑定类硬编 SQL**：`timeDistribution` / `idleMinutes` 声明由 `external-metrics` 提供，`erp` 的 `Material` 类未绑定——遇到这两类情况必须走 Track C 或 V1 诚实报告，绝不猜测表名。
 6. **跨库 JOIN 写进单条 SQL**：两端 `datasource.connection` 不同时，先在各连接内 `GROUP BY` 聚合降维，再在上下文做 INNER hash join（键类型不一致时 fail-closed 报告）。
+7. **待确认口径指标**：若指标的 `description` 或 `guidance` 首行标注 `口径状态：待确认`，必须在分析结果与口径注记中明确标明为「暂定口径，待业务确认」，不得作为正式结论直接引用。
 
 ---
 
