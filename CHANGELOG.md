@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+Fifth public release on GitHub. The v0.5 feature set lands — version diff, ontology health check, reverse generation, CSV import, and analysis archive with re-run — together with production hardening of the container stack and nginx, and broader onboarding, installation, and upgrade tooling.
+
 ### Fixed
 
 - **Container stack could not create any non-SQLite datasource.** The compose stack never received `DATASOURCE_ENCRYPTION_KEY`, so every write of a credential--bearing datasource (MySQL, PostgreSQL, ClickHouse, MongoDB, …) failed with `503 MISSING_KEY` — only CSV import worked. The key (or `DATASOURCE_ENCRYPTION_KEY_FILE`) is now passed through from the host environment or the repo `.env`, with generation and backup instructions in the compose header. Verified end to end in the running stack: with a key, a PostgreSQL datasource is created with encrypted credentials (masked in responses); without one, the API still refuses with 503.
@@ -225,5 +229,6 @@ First documented release. OntoRaison shipped as a standalone, self-hostable mono
 - Version snapshot and ontology document are written in two steps, not one transaction: a crash can leave a "snapshot written, document not updated" state (identical on mongo).
 - Public CI runs on GitHub Actions; equivalence tests for the mongo driver require a local test database (`MONGO_TEST_URI`).
 
-[Unreleased]: https://github.com/QXZG-AIP/OntoRaison/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/QXZG-AIP/OntoRaison/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/QXZG-AIP/OntoRaison/releases/tag/v0.5.0
 [0.4.0]: https://github.com/QXZG-AIP/OntoRaison/releases/tag/v0.4.0
