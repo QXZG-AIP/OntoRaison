@@ -146,6 +146,6 @@ classBindings:
   });
 
   it('names the missing side in its error', async () => {
-    await expect(getOntologyVersionAgainst(ontologyId, 99, 1)).rejects.toThrow(/version 99/i);
+    await expect(getOntologyVersionAgainst(ontologyId, 99, 1)).rejects.toMatchObject({ message: expect.stringMatching(/version 99/i), status: 404, code: 'NOT_FOUND' });
   });
 });

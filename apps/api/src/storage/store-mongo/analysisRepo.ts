@@ -14,9 +14,10 @@ export function createAnalysisRepo(model: Model<IAnalysisRecord>): AnalysisRepo 
       const search = opts?.search?.trim();
       const filter: Record<string, unknown> = { ontologyId, deletedAt: null };
       if (search) {
+        const literal = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         filter.$or = [
-          { title: { $regex: search, $options: 'i' } },
-          { question: { $regex: search, $options: 'i' } },
+          { title: { $regex: literal, $options: 'i' } },
+          { question: { $regex: literal, $options: 'i' } },
         ];
       }
       const docs = await model

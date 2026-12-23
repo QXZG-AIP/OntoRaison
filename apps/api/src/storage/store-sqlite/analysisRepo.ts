@@ -42,8 +42,8 @@ export function createAnalysisRepo(db: DatabaseSync): AnalysisRepo {
            WHERE ontology_id = ? AND deleted_at IS NULL`;
       const params: (string | number)[] = [ontologyId];
       if (search) {
-        sql += ` AND (title LIKE ? OR question LIKE ?)`;
-        const like = `%${search}%`;
+        sql += ` AND (title LIKE ? ESCAPE '!' OR question LIKE ? ESCAPE '!')`;
+        const like = `%${search.replace(/[!%_]/g, '!$&')}%`;
         params.push(like, like);
       }
       sql += ` ORDER BY created_at DESC`;

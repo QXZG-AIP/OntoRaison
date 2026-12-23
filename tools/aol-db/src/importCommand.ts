@@ -42,7 +42,7 @@ export async function runCsvImport(
   }
   let content: string;
   try {
-    content = await readFile(filePath, 'utf8');
+    content = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(filePath));
   } catch (error) {
     return {
       ok: false,

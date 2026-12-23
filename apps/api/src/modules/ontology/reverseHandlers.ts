@@ -15,7 +15,6 @@ import {
 
 type GenerateBody = {
   datasource?: unknown;
-  schema?: unknown;
   includeTables?: unknown;
   ontologyName?: unknown;
 };
@@ -29,7 +28,6 @@ export function createReverseDraftHandler(): RequestHandler {
       }
       const request: ReverseDraftRequest = {
         datasource: body.datasource.trim(),
-        schema: typeof body.schema === 'string' ? body.schema.trim() || undefined : undefined,
         includeTables: Array.isArray(body.includeTables)
           ? body.includeTables.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
           : undefined,
@@ -45,7 +43,14 @@ export function createReverseDraftHandler(): RequestHandler {
         );
       }
 
-      const schema = await listDatabaseSchema(config);
+      let schema;
+      try {
+        schema = await listDatabaseSchema(config);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Schema lookup failed.';
+        res.status(502).json({ code: 'DRIVER_ERROR', message, error: 'DRIVER_ERROR' });
+        return;
+      }
       const draft = buildReverseDraft({
         schema: schema.map((table) => ({
           name: table.name,
@@ -68,7 +73,7 @@ export function createReverseDraftHandler(): RequestHandler {
         return;
       }
       const message = error instanceof Error ? error.message : 'Reverse generation failed.';
-      res.status(502).json({ code: 'DRIVER_ERROR', message, error: 'DRIVER_ERROR' });
+      res.status(500).json({ code: 'INTERNAL_ERROR', message, error: 'INTERNAL_ERROR' });
     }
   };
 }

@@ -50,9 +50,7 @@ export function createCsvImportHandler(): RequestHandler {
   return async (req: Request, res) => {
     try {
       const raw = req.body;
-      // `express.text({ type: 'text/csv' })` (registered before `express.raw`)
-      // parses CSV bodies into a string, while octet-stream uploads arrive as a
-      // Buffer. Accept both; anything else means the body never reached us.
+      // Preserve support for hosts that already parsed text/csv as a string.
       const body =
         Buffer.isBuffer(raw)
           ? raw
@@ -73,7 +71,18 @@ export function createCsvImportHandler(): RequestHandler {
           'CSV_TOO_LARGE',
         );
       }
-      const fileName = String(req.headers['x-file-name'] ?? 'import.csv');
+      let fileName = String(req.headers['x-file-name'] ?? 'import.csv');
+      try {
+        fileName = decodeURIComponent(fileName);
+      } catch {
+        throw new CsvImportError('Invalid file name encoding.', 400, 'CSV_INVALID_FILENAME');
+      }
+      let content: string;
+      try {
+        content = new TextDecoder('utf-8', { fatal: true }).decode(body);
+      } catch {
+        throw new CsvImportError('Please save the CSV as UTF-8.', 400, 'CSV_INVALID_ENCODING');
+      }
       const extension = path.extname(fileName).toLowerCase();
       if (!ALLOWED_EXTENSIONS.includes(extension)) {
         throw new CsvImportError(
@@ -83,7 +92,7 @@ export function createCsvImportHandler(): RequestHandler {
         );
       }
 
-      const plan = parseCsvImport({ fileName, content: body.toString('utf8') });
+      const plan = parseCsvImport({ fileName, content });
 
       const root = sqliteDatasourceRoot();
       const importsDir = path.join(root, 'imports');
@@ -114,7 +123,10 @@ export function createCsvImportHandler(): RequestHandler {
         connection: { database: relativeDatabase },
       };
       try {
-        const datasource = await createDatasource(input);
+        const datasource = await createDatasource(input).catch((error) => {
+          if (!(error instanceof DatasourceError) || error.code !== 'CONFLICT') throw error;
+          return createDatasource({ ...input, name: stem });
+        });
         res.status(201).json({
           datasource,
           table: plan.table,

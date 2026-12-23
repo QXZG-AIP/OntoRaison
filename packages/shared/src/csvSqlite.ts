@@ -86,7 +86,7 @@ export function splitCsvLine(line: string): string[] {
 /** True when the text looks numeric in the CSV sense (thousand separators allowed). */
 function isNumericCell(cell: string): 'integer' | 'real' | null {
   const value = cell.trim();
-  if (value === '') return null;
+  if (value === '' || /^-?0\d/.test(value)) return null;
   if (/^-?\d+$/.test(value)) return 'integer';
   if (/^-?\d*\.\d+$/.test(value)) return 'real';
   // "1,234.5" keeps its separators in storage — stripping them here would
@@ -108,7 +108,19 @@ export function parseCsvImport(input: CsvImportInput): CsvImportPlan {
     );
   }
   const text = input.content.replace(/^\uFEFF/, '');
-  const lines = text.split(/\r?\n/).filter((line, index, all) => !(line === '' && index === all.length - 1));
+  const lines: string[] = [];
+  let start = 0;
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '"') quoted = !quoted;
+    if (!quoted && (text[i] === '\n' || text[i] === '\r')) {
+      lines.push(text.slice(start, i));
+      if (text[i] === '\r' && text[i + 1] === '\n') i++;
+      start = i + 1;
+    }
+  }
+  if (quoted) throw new CsvImportError('Unclosed quoted field.', 400, 'CSV_INVALID_QUOTES');
+  if (start < text.length) lines.push(text.slice(start));
   while (lines.length > 0 && lines[lines.length - 1] === '') {
     lines.pop();
   }
@@ -148,6 +160,7 @@ export function parseCsvImport(input: CsvImportInput): CsvImportPlan {
     }
     rows.push(cells);
     for (let index = 0; index < cells.length; index += 1) {
+      if (!cells[index].trim()) continue;
       const kind = isNumericCell(cells[index]);
       if (kind === null) {
         kinds[index] = null;
@@ -210,7 +223,7 @@ export function writeCsvImport(plan: CsvImportPlan, file: string): { rowCount: n
     db.exec('BEGIN');
     try {
       for (const row of plan.rows) {
-        insert.run(...row);
+        insert.run(...row.map((cell) => cell.trim() ? cell : null));
       }
       db.exec('COMMIT');
     } catch (error) {
