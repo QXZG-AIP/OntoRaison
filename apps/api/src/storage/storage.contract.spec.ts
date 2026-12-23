@@ -500,6 +500,17 @@ function describeStorageContract(
       expect(listed).toHaveLength(1);
     });
 
+    it('preserves truncated when the archived row count equals the sample size', async () => {
+      await store.ontologies.insert(ontology());
+      const input = analysis();
+      const statement = input.result.statements[0];
+      input.result.statements[0] = { ...statement, truncated: true };
+      await store.analyses.insert(input);
+
+      const found = await store.analyses.findById('ont_1', input.id);
+      expect(found?.result.statements[0]).toEqual({ ...statement, truncated: true });
+    });
+
     it('analysis title is unique per ontology among live rows', async () => {
       await store.ontologies.insert(ontology());
       await store.analyses.insert(analysis());

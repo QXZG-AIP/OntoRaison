@@ -142,7 +142,7 @@
           "description": "数据源引用：ontology-platform 登记的数据源 name（`npx aol-db connections` 可见）；名称全局唯一，不包含任何连接或凭证信息",
           "type": "string",
           "minLength": 1,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}_-]*$"
         },
         "tables": {
           "type": "object",
@@ -167,7 +167,7 @@
         "source": {
           "description": "数据源点分路径：<datasource>.<type>.<name>",
           "type": "string",
-          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.(tables|views|queries)\\.[A-Za-z_][A-Za-z0-9_-]*$"
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.(tables|views|queries)\\.[\\p{L}\\p{M}\\p{N}_-]+$"
         },
         "description": { "type": "string" },
         "keys": { "$ref": "#/$defs/keysDef" },
@@ -195,7 +195,7 @@
         "datasource": {
           "description": "数据源点分路径：<datasource>.<type>.<name>",
           "type": "string",
-          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.(tables|views|queries)\\.[A-Za-z_][A-Za-z0-9_-]*$"
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.(tables|views|queries)\\.[\\p{L}\\p{M}\\p{N}_-]+$"
         },
         "keys": {
           "description": "实例主键列（≥1）",
@@ -220,7 +220,7 @@
         "datasource": {
           "description": "中间表点分路径：<datasource>.<type>.<name>",
           "type": "string",
-          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.(tables|views|queries)\\.[A-Za-z_][A-Za-z0-9_-]*$"
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.(tables|views|queries)\\.[\\p{L}\\p{M}\\p{N}_-]+$"
         },
         "sourceJoinOn": {
           "description": "中间表中连接源实例的列",
@@ -279,7 +279,7 @@
         "datasource": {
           "description": "数据源点分路径：<datasource>.<type>.<name>",
           "type": "string",
-          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.(tables|views|queries)\\.[A-Za-z_][A-Za-z0-9_-]*$"
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.(tables|views|queries)\\.[\\p{L}\\p{M}\\p{N}_-]+$"
         },
         "mappings": {
           "description": "边属性名 → 列名映射（值为列名字符串，不允许 null）",

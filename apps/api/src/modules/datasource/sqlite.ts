@@ -16,7 +16,7 @@ function outsideRoot(): DatasourceError {
   return new DatasourceError('SQLite file must be inside the API data/datasources directory or SQLITE_DATASOURCE_ROOT.', 400, 'INVALID_INPUT');
 }
 
-function datasourceRoot(): string {
+export function resolveSqliteDatasourceRoot(): string {
   return path.resolve(REPO_ROOT, process.env.SQLITE_DATASOURCE_ROOT?.trim() || 'data/datasources');
 }
 
@@ -24,7 +24,7 @@ export function resolveSqliteDatasourcePath(value: unknown): string {
   if (typeof value !== 'string' || !value.trim() || value.includes('\0')) {
     throw new DatasourceError('SQLite database file path is required.', 400, 'INVALID_INPUT');
   }
-  const root = datasourceRoot();
+  const root = resolveSqliteDatasourceRoot();
   const file = path.resolve(root, value.trim());
   if (!isWithin(root, file)) {
     throw outsideRoot();
@@ -37,7 +37,7 @@ function existingSqliteFile(value: string): string {
   let realRoot: string;
   let realFile: string;
   try {
-    realRoot = realpathSync(datasourceRoot());
+    realRoot = realpathSync(resolveSqliteDatasourceRoot());
     realFile = realpathSync(file);
   } catch {
     throw new DatasourceError('SQLite database file does not exist or cannot be read by the API.', 400, 'INVALID_INPUT');

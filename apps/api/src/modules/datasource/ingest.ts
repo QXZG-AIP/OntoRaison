@@ -2,7 +2,7 @@ import { mkdir, rename, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { REPO_ROOT } from '../../storage/config.js';
+import { resolveSqliteDatasourceRoot } from './sqlite.js';
 import type { Request, RequestHandler } from 'express';
 import {
   CSV_IMPORT_MAX_BYTES,
@@ -37,13 +37,6 @@ function csvError(res: Parameters<RequestHandler>[1], error: unknown): void {
   }
   const message = error instanceof Error ? error.message : 'CSV import failed.';
   res.status(500).json({ error: message, code: 'INTERNAL_ERROR' });
-}
-
-function sqliteDatasourceRoot(): string {
-  // Same rule `modules/datasource/sqlite.ts` uses: resolved from the repo root
-  // (the API's own directory is three levels up from it), not from cwd.
-  const configured = process.env.SQLITE_DATASOURCE_ROOT?.trim();
-  return configured ? path.resolve(configured) : path.resolve(REPO_ROOT, 'data/datasources');
 }
 
 export function createCsvImportHandler(): RequestHandler {
@@ -94,7 +87,7 @@ export function createCsvImportHandler(): RequestHandler {
 
       const plan = parseCsvImport({ fileName, content });
 
-      const root = sqliteDatasourceRoot();
+      const root = resolveSqliteDatasourceRoot();
       const importsDir = path.join(root, 'imports');
       await mkdir(importsDir, { recursive: true });
       const stem = `${plan.table}-${Date.now()}-${randomBytes(3).toString('hex')}`;

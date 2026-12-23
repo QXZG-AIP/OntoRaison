@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import express, { type Express } from 'express';
@@ -7,6 +8,8 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getStore, initStorage } from '../../storage/index.js';
 import { executeDatasourceQuery } from './service.js';
+import { REPO_ROOT } from '../../storage/config.js';
+import * as drivers from './drivers.js';
 import { createApiRouter } from '../../routes.js';
 
 /**
@@ -42,6 +45,14 @@ describe('POST /datasources/import (real express body parsing)', () => {
     app.use(createApiRouter());
     server = app.listen(0);
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  const post = (route: string, body: unknown) => fetch(baseUrl + route, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+
+  const importCsv = (file: string, body: string) => fetch(baseUrl + '/datasources/import', {
+    method: 'POST', headers: { 'content-type': 'text/csv', 'x-file-name': encodeURIComponent(file) }, body,
   });
 
   afterEach(async () => {
@@ -133,9 +144,6 @@ describe('POST /datasources/import (real express body parsing)', () => {
       body: 'channel,amount\nweb,25\nweb,50\n',
     });
     expect(imported.status).toBe(201);
-    const post = (route: string, body: unknown) => fetch(baseUrl + route, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-    });
     const reverse = await post('/ontologies/generate/draft', { datasource: 'events' });
     expect(reverse.status).toBe(200);
     const { draft } = await reverse.json();
@@ -159,6 +167,81 @@ describe('POST /datasources/import (real express body parsing)', () => {
     expect(binding.content).not.toMatch(/primary:/);
     expect(validation.errors.some((issue: { code: string }) => issue.code === 'B10')).toBe(true);
     expect(await (await fetch(baseUrl + bindingsPath)).json()).toEqual(before);
+  });
+
+  it('uses the repo-relative datasource root even when launched from the API directory', async () => {
+    const cwd = process.cwd();
+    process.env.SQLITE_DATASOURCE_ROOT = path.relative(REPO_ROOT, sourceDir);
+    try {
+      process.chdir(path.join(REPO_ROOT, 'apps/api'));
+      const result = await importCsv('orders.csv', 'amount\n25\n');
+      expect(result.status, await result.clone().text()).toBe(201);
+      const { datasource } = await result.json();
+      expect((await executeDatasourceQuery(datasource.id, { sql: 'SELECT amount FROM orders' })).rows)
+        .toEqual([{ amount: 25 }]);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
+  it('can persist a reverse draft with Chinese physical names and read its physical schema', async () => {
+    mkdirSync(sourceDir, { recursive: true });
+    const db = new DatabaseSync(path.join(sourceDir, 'retail.sqlite'));
+    db.exec('CREATE TABLE "销售明细" ("单号" INTEGER PRIMARY KEY, "金额" REAL)');
+    db.close();
+    const registered = await post('/datasources', {
+      name: '销售库', dbtype: 'sqlite', connection: { database: 'retail.sqlite' },
+    });
+    expect(registered.status).toBe(201);
+    const generated = await post('/ontologies/generate/draft', { datasource: '销售库' });
+    expect(generated.status, await generated.clone().text()).toBe(200);
+    const { draft } = await generated.json();
+    expect(draft.coverage).toMatchObject({ matched: 1, unmatchedTables: [] });
+    expect(draft.ontology.content).toContain('Generated from column 金额');
+    expect(draft.binding.content).toContain('.tables.销售明细');
+    expect(draft.binding.content).toMatch(/Column_[a-f0-9_]+: 金额/);
+    const saved = await post('/ontologies', { content: draft.ontology.content, bindingContent: draft.binding.content });
+    expect(saved.status, await saved.clone().text()).toBe(201);
+  });
+
+  it('generates a Chinese CSV candidate and does not match punctuation-only AOL names to it', async () => {
+    expect((await importCsv('销售.csv', '金额\n25\n')).status).toBe(201);
+    const { draft } = await (await post('/ontologies/generate/draft', { datasource: '销售' })).json();
+    expect(draft.coverage.matched).toBe(1);
+    expect(draft.binding.content).not.toContain('primary:');
+    const created = await post('/ontologies', {
+      content: 'ontology: unrelated\nversion: 1.0.0\ndisplayName: Unrelated\nclasses:\n  _: {}\n',
+    });
+    expect(created.status, await created.clone().text()).toBe(201);
+    const { ontology } = await created.json();
+    const result = await post('/ontologies/' + ontology.id + '/bindings/from-datasource', { datasource: '销售' });
+    expect(result.status).toBe(200);
+    expect((await result.json()).binding.content).not.toContain('classBindings:');
+  });
+
+  it('redacts driver error details on both schema-based draft endpoints', async () => {
+    expect((await importCsv('events.csv', 'amount\n25\n')).status).toBe(201);
+    const { ontology } = await (await post('/ontologies', { displayName: 'Fixture' })).json();
+    const schema = vi.spyOn(drivers, 'listDatabaseSchema').mockRejectedValue(new Error('Connection failed password=fixture-only'));
+    try {
+      for (const route of ['/ontologies/generate/draft', '/ontologies/' + ontology.id + '/bindings/from-datasource']) {
+        const response = await post(route, { datasource: 'events' });
+        expect(response.status).toBe(502);
+        const body = await response.json();
+        expect(body.code).toBe('DRIVER_ERROR');
+        expect(body.message).toContain('Connection failed');
+        expect(body.message).not.toContain('fixture-only');
+      }
+    } finally {
+      schema.mockRestore();
+    }
+  });
+
+  it('ignores a non-scalar search parameter instead of handing it to the analysis repository', async () => {
+    const { ontology } = await (await post('/ontologies', { displayName: 'Search Fixture' })).json();
+    const response = await fetch(baseUrl + '/ontologies/' + ontology.id + '/analyses?search=a&search=b');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ analyses: [] });
   });
 
 });

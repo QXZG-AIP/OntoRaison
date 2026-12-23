@@ -98,12 +98,9 @@ function checkBindingCoverage(model: OntologyModel, bindingContent: string): Hea
     });
     return items;
   }
-  let binding: ReturnType<typeof parseBinding>;
-  try {
-    binding = parseBinding(bindingContent);
-  } catch {
-    // A binding that cannot even parse is the diagnostics panel's problem.
-    return items;
+  const binding = parseBinding(bindingContent);
+  if (binding.error) {
+    return [{ domain: 'bindingCoverage', id: 'binding:invalid', target: binding.error }];
   }
 
   for (const cls of model.classes) {
