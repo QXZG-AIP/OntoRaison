@@ -55,6 +55,16 @@ function warning(over: Partial<LocatedIssue> = {}): LocatedIssue {
 }
 
 describe('runOntologyHealthCheck', () => {
+  it('reports one actionable binding parse issue instead of missing bindings for each class', () => {
+    const report = runOntologyHealthCheck({
+      model: parseOntology('ontology: plant\nclasses:\n  A: {}\n  B: {}\n'),
+      bindingContent: 'classBindings: [unterminated',
+    });
+    expect(report.items).toEqual([
+      { domain: 'bindingCoverage', id: 'binding:invalid', target: expect.any(String) },
+    ]);
+  });
+
   it('reports an unbound ontology as one item, not one per class', () => {
     const report = runOntologyHealthCheck({ model: parseOntology(ONTOLOGY), bindingContent: '' });
     const binding = report.items.filter((item) => item.domain === 'bindingCoverage');

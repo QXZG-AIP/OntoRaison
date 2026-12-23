@@ -297,7 +297,7 @@ export function setBindingOntologyVersion(source: string, version: string): stri
   return document.toString({ lineWidth: 0 });
 }
 
-const SOURCE_PATH = /^([A-Za-z_][A-Za-z0-9_-]*)\.(tables|views|queries)\.([A-Za-z_][A-Za-z0-9_-]*)$/;
+const SOURCE_PATH = /^([A-Za-z_][A-Za-z0-9_-]*)\.(tables|views|queries)\.([\p{L}\p{M}\p{N}_-]+)$/u;
 
 /**
  * Resolves a `source` / `datasource` path. Tables and views live in the database,

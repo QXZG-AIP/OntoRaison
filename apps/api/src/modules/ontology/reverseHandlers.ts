@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import { redactSecrets } from '../datasource/crypto.js';
 import { OntologyDocumentError } from './documentService.js';
 import { buildReverseDraft, type ReverseDraftRequest } from './reverse.js';
 import { listDatabaseSchema } from '../datasource/drivers.js';
@@ -47,7 +48,7 @@ export function createReverseDraftHandler(): RequestHandler {
       try {
         schema = await listDatabaseSchema(config);
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Schema lookup failed.';
+        const message = error instanceof Error ? redactSecrets(error.message) : 'Schema lookup failed.';
         res.status(502).json({ code: 'DRIVER_ERROR', message, error: 'DRIVER_ERROR' });
         return;
       }

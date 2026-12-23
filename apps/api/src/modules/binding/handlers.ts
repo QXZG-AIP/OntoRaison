@@ -7,6 +7,7 @@ import {
   listBindings,
   updateBinding,
 } from './service.js';
+import { DatasourceError } from '../datasource/types.js';
 import { draftBindingFromDatasource } from './fromDatasource.js';
 import type { AuthedRequest } from '../../auth.js';
 
@@ -26,7 +27,7 @@ function actorId(req: AuthedRequest): string | undefined {
 }
 
 function sendError(res: Response, error: unknown): void {
-  if (error instanceof OntologyDocumentError) {
+  if (error instanceof OntologyDocumentError || error instanceof DatasourceError) {
     res.status(error.status).json({ code: error.code, message: error.message, error: error.code });
     return;
   }

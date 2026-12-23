@@ -8,8 +8,7 @@ import { HintTip } from '../HintTip';
 import { MentionTextarea } from '../mention';
 import { isValidOntologyIdentifier } from '../issues';
 import { useLocalize } from '~/hooks';
-import { MetricTrialRun } from './trial';
-import type { MetricSqlBindingTable } from '@ontology/shared';
+import { MetricTrialRun, type MetricTrialTable } from './trial';
 
 export type MetricDraft = Pick<
   OntologyMetric,
@@ -123,7 +122,6 @@ export function MetricDialog({
   onErrorClear,
   /** Physical table bindings + the datasource to run the trial against. */
   trialTables,
-  trialDatasourceId,
   trialProperties,
 }: {
   open: boolean;
@@ -134,8 +132,7 @@ export function MetricDialog({
   onClose: () => void;
   onSave: (draft: MetricDraft) => void;
   onErrorClear?: () => void;
-  trialTables?: Record<string, MetricSqlBindingTable>;
-  trialDatasourceId?: string | null;
+  trialTables?: Record<string, MetricTrialTable>;
   trialProperties?: OntologyDataProperty[];
 }) {
   const localize = useLocalize();
@@ -243,10 +240,10 @@ export function MetricDialog({
                 </span>
               </p>
               <MetricTrialRun
+                key={JSON.stringify([referenceMetric.facts, referenceMetric.dimensions])}
                 metric={{ name: referenceMetric.name, facts: referenceMetric.facts, dimensions: referenceMetric.dimensions }}
                 properties={trialProperties ?? []}
                 tables={trialTables ?? {}}
-                datasourceId={trialDatasourceId ?? null}
               />
             </div>
             <MetricReferenceEditor

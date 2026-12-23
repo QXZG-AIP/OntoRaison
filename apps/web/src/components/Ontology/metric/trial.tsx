@@ -5,6 +5,11 @@ import type { OntologyDataProperty } from '../model';
 import { api } from '~/api/client';
 import { useLocalize } from '~/hooks';
 
+export type MetricTrialTable = MetricSqlBindingTable & {
+  datasourceId: string | null;
+  primaryKeys: string[];
+};
+
 type TrialRow = Record<string, unknown>;
 
 /**
@@ -19,19 +24,19 @@ export function MetricTrialRun({
   metric,
   properties,
   tables,
-  datasourceId,
 }: {
   metric: { name: string; facts: string[]; dimensions: string[] };
   properties: OntologyDataProperty[];
-  tables: Record<string, MetricSqlBindingTable>;
-  datasourceId: string | null;
+  tables: Record<string, MetricTrialTable>;
 }) {
   const localize = useLocalize();
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<TrialRow[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  if (!datasourceId || Object.keys(tables).length === 0) {
+  const factClass = metric.facts.find((name) => Object.hasOwn(tables, name));
+  const table = factClass ? tables[factClass] : undefined;
+  if (!factClass || !table?.datasourceId) {
     return (
       <p className="text-xs text-text-secondary">
         {localize('com_ui_ontology_metric_trial_no_binding')}
@@ -41,10 +46,12 @@ export function MetricTrialRun({
 
   const run = async () => {
     const measureProperty = properties.find((property) =>
+      property.owner === factClass && Object.hasOwn(table.mappings, property.name) &&
+      !table.primaryKeys.includes(table.mappings[property.name]) &&
       ['integer', 'number', 'float', 'double'].includes(property.datatype),
     );
     const plan = buildMetricSql({
-      metric,
+      metric: { ...metric, facts: [factClass] },
       tables,
       aggregate: measureProperty ? 'SUM' : 'COUNT',
       measureColumn: measureProperty?.name,
@@ -58,7 +65,7 @@ export function MetricTrialRun({
     setMessage(null);
     try {
       const response = await api.post<{ rows: TrialRow[] }>(
-        `/datasources/${datasourceId}/query`,
+        `/datasources/${table.datasourceId}/query`,
         { sql: plan.sql, limit: 20 },
       );
       setRows(response.data.rows.slice(0, 20));

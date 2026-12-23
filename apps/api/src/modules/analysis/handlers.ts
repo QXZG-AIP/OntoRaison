@@ -34,7 +34,8 @@ function sendError(res: Parameters<RequestHandler>[1], error: unknown): void {
 export function createAnalysisHandlers(): AnalysisHandlers {
   const list: RequestHandler = async (req, res) => {
     try {
-      res.status(200).json(await listAnalyses(String(req.params.id), { search: req.query.search as string | undefined }));
+      const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+      res.status(200).json(await listAnalyses(String(req.params.id), { search }));
     } catch (error) {
       sendError(res, error);
     }

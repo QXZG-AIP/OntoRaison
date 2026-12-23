@@ -112,6 +112,7 @@ import ReverseDraftDialog from './ReverseDraftDialog';
 import { runOntologyHealthCheck, type HealthItem } from './diagnostics/health';
 import { useGetOntologyVersionDiffQuery } from '~/data-provider';
 import { useGetDatasourcesQuery } from '~/data-provider';
+import type { MetricTrialTable } from './metric/trial';
 import { useVersionSaveDialog } from './VersionSaveDialog';
 import ClassDialog from './ClassDialog';
 import type { ClassDraft } from './ClassDialog';
@@ -218,7 +219,6 @@ import {
   type BindingRemovals,
   resolveSource,
 } from './binding/model';
-import type { MetricSqlBindingTable } from '@ontology/shared';
 import BindingCreatePanel from './binding/CreatePanel';
 import { cn } from '~/utils';
 
@@ -1407,37 +1407,26 @@ export default function OntologyWorkspace({
   // Metric trial-run inputs: physical table names per bound class + datasource id.
   const datasourcesListQuery = useGetDatasourcesQuery();
   const metricTrialTables = useMemo(() => {
+    const tables: Record<string, MetricTrialTable> = Object.create(null);
     const binding = activeBindingModel;
-    if (!binding || binding.error) {
-      return { tables: {} as Record<string, MetricSqlBindingTable>, datasourceId: null as string | null };
-    }
-    const tables: Record<string, MetricSqlBindingTable> = {};
-    let datasourceId: string | null = null;
-    const nameToId = new Map<string, string>();
-    const list = (datasourcesListQuery.data as { datasources?: { id: string; name: string }[] } | undefined)?.datasources;
-    for (const item of Array.isArray(list) ? list : []) {
-      if (item?.id && item?.name) {
-        nameToId.set(item.name, item.id);
-      }
-    }
+    if (!binding || binding.error) return tables;
+    const data = datasourcesListQuery.data as { datasources?: { name: string; id: string }[] } | undefined;
+    const list = Array.isArray(data?.datasources) ? data.datasources : [];
+    const nameToId = new Map(list.map(({ name, id }) => [name, id]));
+    const aliasToId = new Map(binding.datasources.map(({ alias, connection }) => [alias, nameToId.get(connection)]));
     for (const [className, classBinding] of binding.classBindings) {
       const source = resolveSource(binding, classBinding.source);
-      if (!source || source.kind !== 'tables') {
-        continue;
-      }
-      const mappings: Record<string, string> = {};
-      for (const mapping of classBinding.mappings) {
-        mappings[mapping.property] = mapping.column;
-      }
-      tables[className] = { source: classBinding.source, table: source.name, mappings };
-      if (!datasourceId) {
-        const aliasEntry = binding.datasources.find((item) => item.alias === source.datasource);
-        if (aliasEntry) {
-          datasourceId = nameToId.get(aliasEntry.connection) ?? null;
-        }
-      }
+      if (!source || source.kind !== 'tables') continue;
+      const datasourceId = aliasToId.get(source.datasource) ?? null;
+      tables[className] = {
+        datasourceId,
+        primaryKeys: classBinding.primaryKeys.length ? classBinding.primaryKeys : source.primaryKeys,
+        source: classBinding.source,
+        table: source.name,
+        mappings: Object.fromEntries(classBinding.mappings.map(({ property, column }) => [property, column])),
+      };
     }
-    return { tables, datasourceId };
+    return tables;
   }, [activeBindingModel, datasourcesListQuery.data]);
 
   const changeDraft = useCallback((nextSource: string, removeBindings = false, nextBinding?: string) => {
@@ -5658,11 +5647,8 @@ export default function OntologyWorkspace({
         onErrorClear={() =>
           setMetricDialog((current) => (current?.error ? { ...current, error: '' } : current))
         }
-        trialTables={metricTrialTables.tables}
-        trialDatasourceId={metricTrialTables.datasourceId}
-        trialProperties={model.properties.filter((property) =>
-          model.metrics.some((metric) => metric.facts.includes(property.owner)),
-        )}
+        trialTables={metricTrialTables}
+        trialProperties={model.properties}
       />
 
       <StandardDialog

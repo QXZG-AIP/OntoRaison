@@ -40,17 +40,38 @@ export type ReverseDraft = {
 };
 
 /** Identifiers that must survive in an AOL document unchanged. */
-const AOL_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const AOL_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+const PHYSICAL_TABLE_NAME = /^[\p{L}\p{M}\p{N}_-]+$/u;
+const DATATYPE_NAMES = new Set(['string', 'integer', 'number', 'boolean', 'array', 'object', 'date', 'datetime', 'uri', 'enum']);
 
 /** Database type names that carry no usable type family. */
 const UNKNOWN_TYPE = 'string';
 
 export function normalizeIdentifier(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return value.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+}
+
+/** Stable ASCII term for a physical identifier that AOL cannot use directly. */
+function fallbackTerm(prefix: 'Table' | 'Column', name: string): string {
+  return `${prefix}_${Array.from(name, (character) => character.codePointAt(0)!.toString(16)).join('_')}`;
+}
+
+function unusedTerm(name: string, used: Set<string>): string {
+  let candidate = name;
+  for (let suffix = 2; used.has(candidate); suffix += 1) {
+    candidate = `${name}_${suffix}`;
+  }
+  used.add(candidate);
+  return candidate;
+}
+
+function canUsePropertyName(name: string): boolean {
+  return AOL_IDENTIFIER.test(name) && !DATATYPE_NAMES.has(name);
 }
 
 /** AOL term names may not be digits-only or clash with datatype keywords. */
 function safeClassName(tableName: string): string {
+  if (/[^\x00-\x7F]/.test(tableName)) return fallbackTerm('Table', tableName);
   const base = tableName
     .replace(/[^A-Za-z0-9_]+/g, '_')
     .replace(/^_+|_+$/g, '')
@@ -105,20 +126,22 @@ function indexTables(tables: SchemaTable[]): {
   return { byIdentifier, ambiguous };
 }
 
-function describeProperties(table: SchemaTable): { properties: Record<string, { type: string; required?: true }>; primaryKeys: string[] } {
-  const properties: Record<string, { type: string; required?: true }> = {};
-  const primaryKeys: string[] = [];
-  for (const column of table.columns) {
-    if (!AOL_IDENTIFIER.test(column.name)) {
-      continue;
-    }
-    properties[column.name] = { type: columnTypeName(column.type) };
-    if (column.primary) {
-      primaryKeys.push(column.name);
-      properties[column.name] = { ...properties[column.name], required: true };
-    }
-  }
-  return { properties, primaryKeys };
+function describeProperties(table: SchemaTable) {
+  const usedNames = new Set(table.columns.map((column) => column.name).filter(canUsePropertyName));
+  const entries = table.columns.map((column) => ({
+    column,
+    term: canUsePropertyName(column.name) ? column.name : unusedTerm(fallbackTerm('Column', column.name), usedNames),
+  }));
+  return {
+    properties: Object.fromEntries(entries.map(({ column, term }) => [term, {
+      type: columnTypeName(column.type),
+      ...(column.primary ? { required: true } : {}),
+      ...(term !== column.name ? { description: `Generated from column ${column.name}; pending confirmation.` } : {}),
+    }])),
+    mappings: Object.fromEntries(entries.map(({ column, term }) => [term, column.name])),
+    primaryKeys: table.columns.filter((column) => column.primary).map((column) => column.name),
+    renamedColumns: entries.filter(({ column, term }) => term !== column.name).map(({ column }) => column.name),
+  };
 }
 
 export function bindingAlias(name: string): string {
@@ -146,13 +169,15 @@ export function buildReverseDraft(input: BuildReverseDraftInput): ReverseDraft {
   const { byIdentifier, ambiguous } = indexTables(all);
 
   const unmatchedTables: string[] = [];
-  const classes: Record<string, unknown> = {};
+  const classes: Record<string, unknown> = Object.create(null);
+  const usedClassNames = new Set<string>();
+  const warnings: string[] = [];
   const relationships: Record<string, unknown> = {};
-  const classSources: { className: string; tableName: string; primaryKeys: string[] }[] = [];
+  const classSources: { className: string; tableName: string; primaryKeys: string[]; mappings: Record<string, string> }[] = [];
 
   for (const table of all) {
     const tableKey = normalizeIdentifier(table.name);
-    if (!tableKey) {
+    if (!tableKey || !PHYSICAL_TABLE_NAME.test(table.name)) {
       unmatchedTables.push(table.name);
       continue;
     }
@@ -161,11 +186,10 @@ export function buildReverseDraft(input: BuildReverseDraftInput): ReverseDraft {
       // Ambiguous, so it is reported once by the index; skip the duplicate.
       continue;
     }
-    const className = safeClassName(table.name);
-    const { properties, primaryKeys } = describeProperties(table);
-    // A partial composite key would identify the wrong rows.
-    if (primaryKeys.length !== table.columns.filter((column) => column.primary).length) {
-      primaryKeys.length = 0;
+    const className = unusedTerm(safeClassName(table.name), usedClassNames);
+    const { properties, mappings, primaryKeys, renamedColumns } = describeProperties(table);
+    if (/[^\x00-\x7F]/.test(table.name) || renamedColumns.length > 0) {
+      warnings.push(`Table ${table.name} was generated as ${className}. Review generated identifiers for columns: ${renamedColumns.join(', ') || 'none'}.`);
     }
     if (Object.keys(properties).length === 0) {
       unmatchedTables.push(table.name);
@@ -177,7 +201,7 @@ export function buildReverseDraft(input: BuildReverseDraftInput): ReverseDraft {
       description: `Generated from table ${table.name}; pending confirmation.`,
       properties,
     };
-    classSources.push({ className, tableName: table.name, primaryKeys });
+    classSources.push({ className, tableName: table.name, primaryKeys, mappings });
   }
 
   // Foreign-key heuristics: a column named `<class><key>` on a table whose own
@@ -247,10 +271,7 @@ export function buildReverseDraft(input: BuildReverseDraftInput): ReverseDraft {
         {
           source: `${bindingAlias(datasource)}.tables.${entry.tableName}`,
           keys: { primary: entry.primaryKeys },
-          mappings: Object.fromEntries(
-            Object.keys((classes[entry.className] as { properties: Record<string, unknown> }).properties)
-              .map((property) => [property, property]),
-          ),
+          mappings: entry.mappings,
         },
       ];
     }),
@@ -284,7 +305,6 @@ export function buildReverseDraft(input: BuildReverseDraftInput): ReverseDraft {
     relationshipBindings: {},
   };
 
-  const warnings: string[] = [];
   const missingKeys = classSources.filter((entry) => entry.primaryKeys.length === 0);
   if (missingKeys.length > 0) {
     warnings.push(`Tables need confirmed primary keys before class bindings can be added: ${missingKeys.map((entry) => entry.tableName).join(', ')}.`);
@@ -293,7 +313,7 @@ export function buildReverseDraft(input: BuildReverseDraftInput): ReverseDraft {
     warnings.push(`Several tables normalize to the same name: ${ambiguous.join(', ')}. Pick one explicitly.`);
   }
   if (unmatchedTables.length > 0) {
-    warnings.push(`Tables without usable columns were skipped: ${unmatchedTables.join(', ')}.`);
+    warnings.push(`Tables with unsupported names or without columns were skipped: ${unmatchedTables.join(', ')}.`);
   }
   if (all.length === 0) {
     warnings.push('No tables matched the request; the draft is empty.');

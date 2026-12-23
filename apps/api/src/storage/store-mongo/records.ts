@@ -397,6 +397,7 @@ export function toAnalysisRecord(doc: unknown): AnalysisRecord | null {
           ? entry.columns.filter((column): column is string => typeof column === 'string')
           : [],
         sample: Array.isArray(entry.sample) ? (entry.sample as Record<string, unknown>[]) : [],
+        ...(entry.truncated === true ? { truncated: true } : {}),
       }))
     : [];
   return {
