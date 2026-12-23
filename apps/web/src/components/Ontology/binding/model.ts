@@ -1144,13 +1144,10 @@ export function generateOntologyBinding(
       return [{ property: property.name, column }];
     });
     const primary = table.columns.filter((column) => column.primary).map((column) => column.name);
-    const keys =
-      primary.length > 0
-        ? primary
-        : mappings.slice(0, 1).map((mapping) => mapping.column.name);
+    const keys = primary;
     const tablePath = [...datasourcePath, 'tables', table.name];
     ensureMap(document, tablePath);
-    setFlowList(document, [...tablePath, 'keys', 'primary'], keys);
+    if (keys.length) setFlowList(document, [...tablePath, 'keys', 'primary'], keys);
     const columns = ensureMap(document, [...tablePath, 'columns']);
     const written = new Set<string>();
     for (const column of table.columns.filter((item) => keys.includes(item.name))) {
@@ -1168,7 +1165,7 @@ export function generateOntologyBinding(
     ensureMap(document, classPath);
     const source = `${alias}.tables.${table.name}`;
     document.setIn([...classPath, 'source'], source);
-    setFlowList(document, [...classPath, 'keys', 'primary'], keys);
+    if (keys.length) setFlowList(document, [...classPath, 'keys', 'primary'], keys);
     const mappingNode = ensureMap(document, [...classPath, 'mappings']);
     for (const mapping of mappings) {
       mappingNode.set(mapping.property, mapping.column.name);

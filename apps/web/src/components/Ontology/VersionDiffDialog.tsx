@@ -72,18 +72,18 @@ export default function VersionDiffDialog({ open, diff, onClose }: VersionDiffDi
           </div>
           <div className="grid grid-cols-2 border-b border-border-light px-4 py-2 text-xs text-text-secondary">
             <span>
-              {localize('com_ui_ontology_diff_side_version', { version: diff.version.versionNumber })}
-              {diff.version.changeDescription
-                ? ` · ${diff.version.changeDescription}`
-                : ''}
-              {` · ${formatDate(diff.version.createdAt)}`}
-            </span>
-            <span>
               {localize('com_ui_ontology_diff_side_against', { against: diff.against.versionNumber })}
               {diff.against.changeDescription
                 ? ` · ${diff.against.changeDescription}`
                 : ''}
               {` · ${formatDate(diff.against.createdAt)}`}
+            </span>
+            <span>
+              {localize('com_ui_ontology_diff_side_version', { version: diff.version.versionNumber })}
+              {diff.version.changeDescription
+                ? ` · ${diff.version.changeDescription}`
+                : ''}
+              {` · ${formatDate(diff.version.createdAt)}`}
             </span>
           </div>
           <div className="min-h-0 flex-1">
@@ -97,11 +97,23 @@ export default function VersionDiffDialog({ open, diff, onClose }: VersionDiffDi
               </div>
             ) : (
               <DiffEditor
+                keepCurrentOriginalModel
+                keepCurrentModifiedModel
+                onMount={(editor) => {
+                  const model = editor.getModel();
+                  editor.onDidDispose(() => {
+                    // Dispose the models after Monaco has detached both inner editors.
+                    queueMicrotask(() => {
+                      model?.original.dispose();
+                      model?.modified.dispose();
+                    });
+                  });
+                }}
                 original={against}
                 modified={version}
                 language="yaml"
                 theme="vs"
-                options={{ readOnly: true, renderSideBySide: true, minimap: { enabled: false } }}
+                options={{ readOnly: true, renderSideBySide: true, automaticLayout: true, minimap: { enabled: false } }}
                 height="100%"
               />
             )}

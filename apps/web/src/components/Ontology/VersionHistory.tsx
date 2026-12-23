@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type Ref } from 'react';
 import * as Popover from '@radix-ui/react-popover';
 import { Check, ChevronDown } from 'lucide-react';
 import { usePortalContainer } from '@librechat/client';
@@ -32,7 +32,7 @@ function VersionNote({ text }: { text: string }) {
   );
 }
 
-export default function VersionHistory({ versions, activeVersion, currentLabel, selectedLabel, selectedVersion, disabled, onOpen, onSelect, onCompare }: {
+export default function VersionHistory({ versions, activeVersion, currentLabel, selectedLabel, selectedVersion, disabled, onOpen, onSelect, onCompare, triggerRef }: {
   versions: TOntologyVersionListItem[];
   activeVersion: number | null;
   currentLabel: string;
@@ -40,6 +40,7 @@ export default function VersionHistory({ versions, activeVersion, currentLabel, 
   selectedVersion: number | null;
   disabled: boolean;
   onOpen: () => void;
+  triggerRef?: Ref<HTMLButtonElement>;
   onSelect: (value: string) => void;
   /** When omitted the version picker does not offer the comparison action. */
   onCompare?: (version: number, against: number) => void;
@@ -66,7 +67,7 @@ export default function VersionHistory({ versions, activeVersion, currentLabel, 
       setOpen(nextOpen);
       if (nextOpen) onOpen();
     }}>
-      <Popover.Trigger disabled={disabled} aria-label={localize('com_ui_ontology_version_history')} aria-describedby={labelId}
+      <Popover.Trigger ref={triggerRef} disabled={disabled} aria-label={localize('com_ui_ontology_version_history')} aria-describedby={labelId}
         className="flex h-10 w-32 shrink-0 items-center justify-between gap-2 rounded-lg border border-border-light bg-surface-primary px-3 text-sm text-text-primary focus-visible:outline-primary disabled:opacity-50 lg:w-44">
         <span id={labelId} className="truncate">{selectedVersion == null ? currentLabel : selectedLabel}</span>
         <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
@@ -80,7 +81,10 @@ export default function VersionHistory({ versions, activeVersion, currentLabel, 
               <button
                 type="button"
                 disabled={picks.length !== 2}
-                onClick={() => onCompare(picks[1], picks[0])}
+                onClick={() => {
+                  onCompare(Math.max(...picks), Math.min(...picks));
+                  setOpen(false);
+                }}
                 className="min-h-8 w-full rounded-md bg-surface-secondary px-3 text-sm text-text-primary hover:bg-surface-hover focus-visible:outline-primary disabled:opacity-50"
               >
                 {localize('com_ui_ontology_version_compare')}

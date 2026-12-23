@@ -25,8 +25,8 @@ export type HealthItem = {
   id: string;
   /** Human-readable target, e.g. `Line` or `line_output`. */
   target: string;
-  /** Which editor surface fixes it. */
-  fix: string;
+  /** Source location for validator warnings. */
+  issue?: LocatedIssue;
 };
 
 export type HealthReport = {
@@ -95,7 +95,6 @@ function checkBindingCoverage(model: OntologyModel, bindingContent: string): Hea
       domain: 'bindingCoverage',
       id: 'binding:missing',
       target: '',
-      fix: '',
     });
     return items;
   }
@@ -114,7 +113,6 @@ function checkBindingCoverage(model: OntologyModel, bindingContent: string): Hea
         domain: 'bindingCoverage',
         id: `binding:class:${cls.name}`,
         target: cls.name,
-        fix: '',
       });
     }
   }
@@ -133,7 +131,6 @@ function checkBindingCoverage(model: OntologyModel, bindingContent: string): Hea
         domain: 'bindingCoverage',
         id: `binding:relationship:${name}`,
         target: name,
-        fix: '',
       });
     }
   }
@@ -147,7 +144,6 @@ function checkBindingCoverage(model: OntologyModel, bindingContent: string): Hea
         domain: 'bindingCoverage',
         id: `binding:orphanClass:${className}`,
         target: className,
-        fix: '',
       });
     }
   }
@@ -157,7 +153,6 @@ function checkBindingCoverage(model: OntologyModel, bindingContent: string): Hea
         domain: 'bindingCoverage',
         id: `binding:orphanRelationship:${name}`,
         target: name,
-        fix: '',
       });
     }
   }
@@ -174,7 +169,6 @@ function checkMetricCompleteness(model: OntologyModel): HealthItem[] {
         domain: 'metricCompleteness',
         id: `metric:unjudged:${metric.name}`,
         target: metric.name,
-        fix: '',
       });
     } else {
       for (const judgedBy of metric.judgedBy) {
@@ -183,7 +177,6 @@ function checkMetricCompleteness(model: OntologyModel): HealthItem[] {
             domain: 'metricCompleteness',
             id: `metric:missingStandard:${metric.name}:${judgedBy}`,
             target: metric.name,
-            fix: '',
           });
         }
       }
@@ -194,7 +187,6 @@ function checkMetricCompleteness(model: OntologyModel): HealthItem[] {
           domain: 'metricCompleteness',
           id: `metric:missingSource:${metric.name}:${derived}`,
           target: metric.name,
-          fix: '',
         });
       }
     }
@@ -210,7 +202,6 @@ function checkCaliberConfirmation(pendingCalibers: number | null | undefined): H
     domain: 'caliberConfirmation',
     id: 'caliber:pending',
     target: String(pendingCalibers),
-    fix: '',
   }];
 }
 
@@ -227,8 +218,7 @@ function checkVersionState(
         domain: 'versionState',
         id: 'version:stale',
         target: String(headVersionNumber),
-        fix: '',
-      }];
+        }];
 }
 
 /**
@@ -244,7 +234,7 @@ function checkNamingAndOrphans(issues: LocatedIssue[]): HealthItem[] {
       domain: 'namingAndOrphans' as const,
       id: `naming:${issue.ruleId}:${issue.targetKind}:${issue.targetName}`,
       target: issue.targetName,
-      fix: '',
+      issue,
     }));
 }
 

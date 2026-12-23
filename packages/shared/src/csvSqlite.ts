@@ -95,9 +95,8 @@ function isNumericCell(cell: string): 'integer' | 'real' | null {
 }
 
 /**
- * Parses CSV text into a table plan. Column types are the intersection of the
- * per-cell kinds — one non-numeric cell makes the column TEXT, which matches
- * how the practice fixtures and spreadsheet exports actually behave.
+ * Parses CSV text into a table plan. Empty cells do not affect inference.
+ * Text columns preserve identifiers with leading zeroes as exported.
  */
 export function parseCsvImport(input: CsvImportInput): CsvImportPlan {
   if (Buffer.byteLength(input.content, 'utf8') > CSV_IMPORT_MAX_BYTES) {
@@ -151,7 +150,7 @@ export function parseCsvImport(input: CsvImportInput): CsvImportPlan {
 
   const rows: string[][] = [];
   let skippedRows = 0;
-  const kinds: ('integer' | 'real' | null)[] = header.map(() => 'integer');
+  const kinds = header.map(() => ({ numeric: false, real: false, text: false, formatted: false }));
   for (const line of dataLines) {
     const cells = splitCsvLine(line);
     if (cells.length !== header.length) {
@@ -161,21 +160,33 @@ export function parseCsvImport(input: CsvImportInput): CsvImportPlan {
     rows.push(cells);
     for (let index = 0; index < cells.length; index += 1) {
       if (!cells[index].trim()) continue;
-      const kind = isNumericCell(cells[index]);
-      if (kind === null) {
-        kinds[index] = null;
-      } else if (kinds[index] === 'integer' && kind === 'real') {
-        kinds[index] = 'real';
+      const value = cells[index].trim();
+      const kind = isNumericCell(value);
+      const column = kinds[index];
+      column.numeric ||= kind !== null;
+      column.real ||= kind === 'real';
+      const formatted = /^-?0\d+$|^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(value);
+      column.formatted ||= formatted;
+      column.text ||= kind === null && !formatted;
+      if (column.text && column.numeric) {
+        throw new CsvImportError(
+          `Column "${header[index]}" mixes numbers and text. Use one type for the column.`,
+          400,
+          'CSV_MIXED_TYPE',
+        );
       }
     }
+  }
+
+  if (rows.length === 0) {
+    throw new CsvImportError('The file has no data rows.', 400, 'CSV_NO_DATA');
   }
 
   const columns = header.map((name, index) => ({
     name,
     // A quoted header may duplicate another; SQLite rejects duplicate columns.
-    type: (kinds[index] ?? 'TEXT') === 'integer' ? 'INTEGER' as const
-      : (kinds[index] ?? 'TEXT') === 'real' ? 'REAL' as const
-      : 'TEXT' as const,
+    type: kinds[index].text || kinds[index].formatted ? 'TEXT' as const
+      : kinds[index].real ? 'REAL' as const : 'INTEGER' as const,
   }));
 
   return {

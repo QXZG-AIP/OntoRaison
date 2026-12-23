@@ -40,9 +40,11 @@ describe('parseCsvImport', () => {
     expect(plan.skippedRows).toBe(1);
   });
 
-  it('downgrades a column to TEXT when one cell is not numeric', () => {
-    const plan = parseCsvImport({ fileName: 'b.csv', content: 'id,mixed\n1,2\n3,x\n' });
-    expect(plan.columns.find((column) => column.name === 'mixed')?.type).toBe('TEXT');
+  it('rejects number and text mixtures and files without data rows', () => {
+    expect(() => parseCsvImport({ fileName: 'b.csv', content: 'id,mixed\n1,2\n3,x\n' }))
+      .toThrow(expect.objectContaining({ code: 'CSV_MIXED_TYPE' }));
+    expect(() => parseCsvImport({ fileName: 'b.csv', content: 'id,name\n' }))
+      .toThrow(expect.objectContaining({ code: 'CSV_NO_DATA' }));
   });
 
   it('deduplicates repeated header names', () => {

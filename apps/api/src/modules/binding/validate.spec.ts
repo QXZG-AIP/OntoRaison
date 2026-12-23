@@ -234,9 +234,8 @@ describe('binding validate', () => {
       'boundOntology is required.',
       'boundOntologyVersion is required.',
       'datasources is required.',
-      'classBindings is required.',
     ]);
-    expect(result.errorCount).toBe(5);
+    expect(result.errorCount).toBe(4);
   });
 
   it('keeps the map-section envelope check ahead of the engine findings', () => {

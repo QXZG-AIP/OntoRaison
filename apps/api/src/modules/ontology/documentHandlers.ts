@@ -89,12 +89,18 @@ export function createOntologyDocumentHandlers(): OntologyDocumentHandlers {
     try {
       const body = (req.body ?? {}) as {
         content?: string;
+        bindingContent?: unknown;
         slug?: string;
         displayName?: string;
         source?: 'manual' | 'import' | 'migrated-file';
       };
+      if (body.bindingContent !== undefined &&
+        (typeof body.bindingContent !== 'string' || !body.bindingContent.trim())) {
+        throw new OntologyDocumentError('bindingContent must be non-empty text.', 400, 'INVALID_INPUT');
+      }
       const ontology = await createOntologyDocument({
         content: body.content,
+        bindingContent: body.bindingContent,
         slug: body.slug,
         displayName: body.displayName,
         source: body.source,

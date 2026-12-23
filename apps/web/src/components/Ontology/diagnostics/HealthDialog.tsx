@@ -4,6 +4,7 @@ import {
   HEALTH_DOMAIN_LABELS,
   HEALTH_DOMAIN_MESSAGE_KEYS,
   type HealthDomain,
+  type HealthItem,
   type HealthReport,
 } from './health';
 import { formatLocatedIssue } from '../issues';
@@ -25,15 +26,13 @@ const DOMAIN_ORDER: HealthDomain[] = [
  * the list. Read-only: no row mutates anything.
  */
 export function HealthDialog({
-  report, onClose, onOpenHealth,
+  report, onClose, onNavigate,
 }: {
   report: HealthReport;
   onClose: () => void;
-  /** Opens the health report from the toolbar. */
-  onOpenHealth?: () => void;
+  onNavigate: (item: HealthItem) => void;
 }) {
   const localize = useLocalize();
-  void onOpenHealth;
   const byDomain = new Map<HealthDomain, number>();
   for (const item of report.items) {
     byDomain.set(item.domain, (byDomain.get(item.domain) ?? 0) + 1);
@@ -77,7 +76,13 @@ export function HealthDialog({
                 .filter((item) => item.domain === domain)
                 .map((item) => (
                   <li key={item.id} className="text-xs text-text-secondary">
-                    <code className="break-all">{item.target || item.id}</code>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(item)}
+                      className="break-all text-left text-primary underline"
+                    >
+                      <code>{item.target || localize(HEALTH_DOMAIN_MESSAGE_KEYS[item.domain], { count: 1 })}</code>
+                    </button>
                   </li>
                 ))}
             </ul>

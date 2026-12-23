@@ -8,6 +8,7 @@ import {
   applyOntologyVersion,
   createOntologyDocument,
   deleteOntologyDocument,
+  listOntologyDocuments,
   OntologyDocumentError,
   saveOntologyWithBinding,
   updateOntologyDocument,
@@ -103,6 +104,13 @@ function describeOntologyService(name: string, init: Initializer): void {
         code: 'CONFLICT',
         message: 'An ontology named “2” already exists.',
       });
+    });
+
+    it('does not leave an ontology when an initial binding fails validation', async () => {
+      await expect(createOntologyDocument({ content, bindingContent: 'binding: [broken' }))
+        .rejects.toMatchObject({ status: 400, code: 'INVALID_CONTENT' });
+      expect(await listOntologyDocuments()).toEqual([]);
+      await expect(createOntologyDocument({ content })).resolves.toMatchObject({ revision: 1 });
     });
 
     it('rejects a duplicate name supplied through imported content', async () => {

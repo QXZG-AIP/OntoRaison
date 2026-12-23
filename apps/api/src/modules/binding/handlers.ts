@@ -7,11 +7,13 @@ import {
   listBindings,
   updateBinding,
 } from './service.js';
+import { draftBindingFromDatasource } from './fromDatasource.js';
 import type { AuthedRequest } from '../../auth.js';
 
 export type BindingHandlers = {
   list: RequestHandler;
   create: RequestHandler;
+  fromDatasource: RequestHandler;
   update: RequestHandler;
   remove: RequestHandler;
 };
@@ -57,6 +59,16 @@ export function createBindingHandlers(): BindingHandlers {
     res.status(201).json({ binding });
   });
 
+  const fromDatasource = withErrors(async (req, res) => {
+    const { datasource, content } = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof datasource !== 'string' || !datasource.trim() ||
+      (content !== undefined && (typeof content !== 'string' || !content.trim()))) {
+      throw new OntologyDocumentError('datasource is required and content must be non-empty text.', 400, 'INVALID_INPUT');
+    }
+    const draft = await draftBindingFromDatasource(String(req.params.id), datasource.trim(), content);
+    res.status(200).json(draft);
+  });
+
   const update = withErrors(async (req, res) => {
     const body = (req.body ?? {}) as BindingBody;
     if (typeof body.content !== 'string' || typeof body.expectedRevision !== 'number') {
@@ -81,5 +93,5 @@ export function createBindingHandlers(): BindingHandlers {
     res.status(200).json(result);
   });
 
-  return { list, create, update, remove };
+  return { list, create, fromDatasource, update, remove };
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { api } from '~/api/client';
 import en from '~/locales/en/translation.json';
@@ -99,4 +99,42 @@ describe('OntologyView', () => {
     expect(await screen.findByRole('heading', { name: en.com_ui_datasource_list_title })).toBeVisible();
     expect(within(screen.getByRole('complementary')).getByRole('searchbox')).toBeVisible();
   });
+  it('keeps the analysis tab active after navigation through the editor shell', async () => {
+    renderRoute('/ontology');
+    await screen.findByText(en.com_ui_ontology_empty_title);
+    const tab = screen.getByRole('tab', { name: en.com_ui_ontology_tab_analyses });
+    fireEvent.click(tab);
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: en.com_ui_ontology_tab_analyses })).toBeVisible();
+    expect(screen.queryByText(en.com_ui_ontology_empty_title)).not.toBeInTheDocument();
+  });
+
+  it('sends the generated binding with the ontology when confirming a reverse draft', async () => {
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url === '/ontologies') return { data: { ontologies: [] } };
+      if (url === '/datasources') return { data: { datasources: [{ id: 'source', name: 'orders', dbtype: 'sqlite' }] } };
+      throw new Error(`Unexpected request to ${url}`);
+    });
+    const draft = {
+      ontology: { content: 'ontology: orders', suggestedName: 'Orders' },
+      binding: { content: 'binding: orders', datasourceAlias: 'orders' },
+      coverage: { tables: 1, matched: 1, unmatchedTables: [], ambiguousClasses: [] },
+      warnings: ['Confirm the primary key'],
+    };
+    const post = vi.spyOn(api, 'post').mockImplementation(async (url) => url === '/ontologies/generate/draft'
+      ? { data: { draft } } : { data: { ontology: { id: 'orders' } } });
+    renderRoute('/ontology');
+    fireEvent.click(await screen.findByRole('button', { name: en.com_ui_ontology_reverse_action }));
+    const picker = await screen.findByLabelText(en.com_ui_ontology_reverse_pick);
+    await within(picker).findByRole('option', { name: 'orders (sqlite)' });
+    fireEvent.change(picker, { target: { value: 'source' } });
+    fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_reverse_generate }));
+    expect(await screen.findByText(draft.warnings[0])).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_reverse_confirm }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/ontologies', expect.objectContaining({
+      content: draft.ontology.content,
+      bindingContent: draft.binding.content,
+    })));
+  });
+
 });

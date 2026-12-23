@@ -100,4 +100,18 @@ describe('buildReverseDraft', () => {
     const report = validateContent(draft.ontology.content);
     expect(report.errorCount).toBe(0);
   });
+  it('keeps schema metadata for keyless tables without inventing a class binding', async () => {
+    const candidate = buildReverseDraft({
+      schema: [{ name: 'events', columns: [{ name: 'channel', type: 'varchar' }] }],
+      datasource: 'csv_events',
+      datasourceType: 'sqlite',
+    });
+    expect(candidate.ontology.content).toContain('Events:');
+    expect(candidate.binding.content).toContain('events:');
+    expect(candidate.binding.content).not.toMatch(/primary:|classBindings:/);
+    expect(candidate.warnings.join(' ')).toMatch(/primary keys.*events/);
+    const { validatePairContent } = await import('@ontology/aol-validator');
+    expect(validatePairContent(candidate.ontology.content, candidate.binding.content).errorCount).toBe(0);
+  });
+
 });

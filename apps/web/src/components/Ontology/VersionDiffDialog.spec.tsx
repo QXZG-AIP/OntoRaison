@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import en from '~/locales/en/translation.json';
 import type { TOntologyVersionDiff } from 'librechat-data-provider';
 import VersionDiffDialog from './VersionDiffDialog';
+import VersionHistory from './VersionHistory';
 
 vi.mock('@monaco-editor/react', () => ({
   DiffEditor: ({ original, modified }: { original: string; modified: string }) => (
@@ -27,6 +28,9 @@ describe('VersionDiffDialog', () => {
     // The older side is `original`, the picked one `modified` (site only exists in v3).
     const text = screen.getByTestId('diff').textContent?.replace(/\s+/g, '') ?? '';
     expect(text).toBe('ontology:plant||ontology:plantsite:x');
+    const older = screen.getByText(/Version 2 \(older\)/);
+    const newer = screen.getByText(/Version 3 \(newer\)/);
+    expect(older.compareDocumentPosition(newer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'aol.yaml' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'binding.yaml' })).toBeInTheDocument();
   });
@@ -57,4 +61,30 @@ describe('VersionDiffDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_diff_close }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+});
+it('orders the comparison chronologically even when the newer version is selected first', () => {
+  const onCompare = vi.fn();
+  const versions = [3, 2].map((versionNumber) => ({
+    versionNumber, yamlVersion: '1.0.' + versionNumber, source: 'manual' as const,
+    createdAt: '2026-12-10T08:00:00.000Z',
+  }));
+  render(<VersionHistory
+    versions={versions}
+    activeVersion={3}
+    currentLabel="Current"
+    selectedLabel="Selected"
+    selectedVersion={null}
+    disabled={false}
+    onOpen={vi.fn()}
+    onSelect={vi.fn()}
+    onCompare={onCompare}
+  />);
+  fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_version_history }));
+  for (const version of [3, 2]) {
+    fireEvent.click(screen.getByRole('checkbox', {
+      name: en.com_ui_ontology_version_compare_pick.replace('{{version}}', String(version)),
+    }));
+  }
+  fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_version_compare }));
+  expect(onCompare).toHaveBeenCalledWith(3, 2);
 });

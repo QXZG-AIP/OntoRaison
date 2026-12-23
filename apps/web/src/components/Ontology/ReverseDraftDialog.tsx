@@ -63,6 +63,7 @@ export default function ReverseDraftDialog({ onClose }: { onClose: () => void })
     try {
       await createMutation.mutateAsync({
         content: draft.ontology.content,
+        bindingContent: draft.binding.content,
         displayName: draft.ontology.suggestedName,
         source: 'manual',
       });
@@ -143,6 +144,11 @@ export default function ReverseDraftDialog({ onClose }: { onClose: () => void })
                 <p className="text-xs text-amber-800 dark:text-amber-300">
                   {localize('com_ui_ontology_reverse_ambiguous', { tables: draft.coverage.ambiguousClasses.join(', ') })}
                 </p>
+              )}
+              {draft.warnings.length > 0 && (
+                <ul className="list-disc pl-4 text-xs text-text-secondary">
+                  {draft.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                </ul>
               )}
               <p className="text-xs text-text-secondary">
                 {localize('com_ui_ontology_reverse_material_note')}

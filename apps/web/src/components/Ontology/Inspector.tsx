@@ -85,7 +85,7 @@ import { useLocalize } from '~/hooks';
 
 export type GraphSelection =
   | { kind: 'ontology'; value: OntologyMetadata }
-  | { kind: 'class'; value: OntologyClass }
+  | { kind: 'class'; value: OntologyClass; initialTab?: ClassTab }
   | { kind: 'property'; value: OntologyDataProperty }
   | { kind: 'relationship'; value: OntologyRelationship }
   | { kind: 'function'; value: OntologyFunction }
@@ -941,6 +941,7 @@ export default function OntologyInspector({
   const confirmationJumpContainerRef = useRef<HTMLDivElement>(null);
   const returnClassTabRef = useRef<ClassTab | null>(null);
   const lastClassNameRef = useRef<string | null>(null);
+  const lastTabRequest = useRef<GraphSelection | null>(null);
   const lastMetricNameRef = useRef<string | null>(null);
   const lastStandardNameRef = useRef<string | null>(null);
   /** Keep the owner of a new child fixed while browsing the graph. */
@@ -1075,7 +1076,11 @@ export default function OntologyInspector({
 
     if (selection.kind === 'class') {
       const sameClass = lastClassNameRef.current === selection.value.name;
-      if (returnClassTabRef.current) {
+      if (selection.initialTab && lastTabRequest.current !== selection) {
+        lastTabRequest.current = selection;
+        setClassTab(selection.initialTab);
+        returnClassTabRef.current = null;
+      } else if (returnClassTabRef.current) {
         setClassTab(returnClassTabRef.current);
         returnClassTabRef.current = null;
       } else if (!sameClass) {

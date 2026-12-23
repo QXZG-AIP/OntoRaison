@@ -5,6 +5,6 @@ describe('binding handlers', () => {
   it('does not expose a validate-only handler', () => {
     const handlers = createBindingHandlers();
     expect(handlers).not.toHaveProperty('validate');
-    expect(Object.keys(handlers).sort()).toEqual(['create', 'list', 'remove', 'update']);
+    expect(Object.keys(handlers).sort()).toEqual(['create', 'fromDatasource', 'list', 'remove', 'update']);
   });
 });
