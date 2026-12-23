@@ -17,8 +17,8 @@ import { writeFileAtomic } from './compile/runtime.mjs';
 import { createPlatformClient } from './platform/api.mjs';
 import { publishOntologyPhase1 } from './platform/publish.mjs';
 import { checkDatasourceReadiness } from './bind/readiness.mjs';
-import { compileBindingCandidates, assembleVerifiedBindingYaml } from './bind/sql.mjs';
-import { verifyCandidates } from './bind/verify.mjs';
+import { compileBindingCandidates, compileRelationshipCandidates, assembleVerifiedBindingYaml } from './bind/sql.mjs';
+import { verifyCandidates, verifyRelationships } from './bind/verify.mjs';
 
 function parseArgs(argv) {
   const cmd = argv[0];
@@ -143,16 +143,34 @@ async function main() {
     const { classCandidates } = compileBindingCandidates(bp, readiness.matched, {
       permissionConfirmed: Boolean(flags['confirm-permissions']),
     });
-    const verified = await verifyCandidates((dsId, sql) => client.queryDatasource(dsId, sql), classCandidates);
+    const queryFn = (dsId, sql) => client.queryDatasource(dsId, sql);
+    const classes = await verifyCandidates(queryFn, classCandidates);
+    const relationships = await verifyRelationships(queryFn, compileRelationshipCandidates(bp, classes));
     const assembled = await assembleVerifiedBindingYaml({
       ontologyName: bp.ontology.name,
+      ontologyVersion: bp.ontology.version,
       ontologyYaml: ontoYaml,
-      blueprint: bp,
-      verifiedClasses: verified,
-      matchedDatasources: readiness.matched,
+      verifiedClasses: classes,
+      verifiedRelationships: relationships,
     });
+    const summarize = (list) => list.map(({ name, status, reason, unmapped, evidence, identityUnique }) => ({
+      name, status, ...(identityUnique === false ? { identityUnique } : {}), ...(reason ? { reason } : {}), ...(unmapped?.length ? { unmapped } : {}), ...(evidence ? { evidence } : {}),
+    }));
+    const complete = assembled.pairValidation.valid
+      && [...classes, ...relationships].every((x) => x.status === 'verified' && !x.unmapped?.length);
+    const report = {
+      state: complete ? 'binding_ready' : 'binding_partial',
+      pairValidation: assembled.pairValidation,
+      classes: summarize(classes),
+      relationships: summarize(relationships),
+    };
+    writeFileAtomic(path.join(runDir, 'out', 'binding_report.json'), JSON.stringify(report, null, 2));
+    console.log(JSON.stringify(report, null, 2));
+    if (!assembled.pairValidation.valid) {
+      console.error('Binding was not written: it did not pass validation.');
+      process.exit(10);
+    }
     writeFileAtomic(path.join(runDir, 'out', 'binding.yaml'), assembled.bindingYaml);
-    console.log(JSON.stringify({ verifiedCount: verified.filter((v) => v.status === 'verified').length, total: verified.length, pairValidation: assembled.pairValidation }, null, 2));
     return;
   }
 
@@ -160,8 +178,9 @@ async function main() {
     const pubPath = path.join(runDir, 'publish.json');
     const pub = fs.existsSync(pubPath) ? JSON.parse(fs.readFileSync(pubPath, 'utf8')) : null;
     const hasOut = fs.existsSync(path.join(runDir, 'out', 'ontology.aol.yaml'));
-    const hasBinding = fs.existsSync(path.join(runDir, 'out', 'binding.yaml'));
-    const state = hasBinding ? 'complete' : pub?.receipt ? 'ontology_published' : hasOut ? 'ready_to_publish' : 'design_incomplete';
+    const reportPath = path.join(runDir, 'out', 'binding_report.json');
+    const bindReport = fs.existsSync(reportPath) ? JSON.parse(fs.readFileSync(reportPath, 'utf8')) : null;
+    const state = bindReport ? bindReport.state : pub?.receipt ? 'ontology_published' : hasOut ? 'ready_to_publish' : 'design_incomplete';
     console.log(JSON.stringify({ runDir, state, ontologyId: pub?.receipt?.ontologyId || null }, null, 2));
     return;
   }

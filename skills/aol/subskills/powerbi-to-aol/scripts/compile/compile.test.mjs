@@ -101,7 +101,7 @@ function makeValidDesign() {
     },
     relationships: {
       belongsToProduct: {
-        displayName: '包含商品',
+        displayName: '订单包含该商品',
         from: 'Order',
         to: 'Product',
         cardinality: 'many-to-one',

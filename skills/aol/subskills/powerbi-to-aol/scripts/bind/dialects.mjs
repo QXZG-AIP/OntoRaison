@@ -23,6 +23,9 @@ export function normalizeSqlForDialect(sql, dialect) {
   return { ok: true, sql: out, reason: null };
 }
 
-export function isLegalResourceName(name) {
-  return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(String(name || ''));
+export function quoteIdentifier(name, dialect) {
+  const s = String(name);
+  if (dialect === 'clickhouse' || dialect === 'mysql') return `\`${s.replaceAll('`', '``')}\``;
+  if (dialect === 'sqlserver') return `[${s.replaceAll(']', ']]')}]`;
+  return `"${s.replaceAll('"', '""')}"`;
 }

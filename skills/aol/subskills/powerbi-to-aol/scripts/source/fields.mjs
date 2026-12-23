@@ -9,7 +9,7 @@ function isAutoDateTable(t) {
   return AUTO_DATE_RE.test(t.name) || Boolean(t.showAsVariationsOnly);
 }
 
-function normalizeFieldName(name) {
+export function normalizeFieldName(name) {
   return String(name || '')
     .trim()
     .toLowerCase()

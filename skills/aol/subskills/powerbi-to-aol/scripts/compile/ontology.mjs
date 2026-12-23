@@ -1,4 +1,4 @@
-import { loadYaml, loadValidator } from './runtime.mjs';
+import { loadYaml, loadValidator, collectFindings } from './runtime.mjs';
 
 const AOL_TYPES = new Set(['string', 'integer', 'number', 'boolean', 'date', 'datetime']);
 
@@ -10,7 +10,7 @@ function mapPropType(t) {
   return 'string';
 }
 
-export async function compileOntology(design, facts, { version = '0.1.0', bindingStatus = '未绑定（等待数据源）' } = {}) {
+export async function compileOntology(design, facts, { version = design.version || '0.1.0', bindingStatus = '未绑定（等待数据源）' } = {}) {
   const YAML = loadYaml();
   const validator = await loadValidator();
 
@@ -24,9 +24,13 @@ export async function compileOntology(design, facts, { version = '0.1.0', bindin
         ...(p.description ? { description: p.description } : {}),
       };
     }
+    // Identity made only of properties is already visible as required properties;
+    // spell it out when part of it is reached through a relationship.
+    const identity = Array.isArray(c.identity) ? c.identity : [];
+    const identityText = identity.some((i) => !c.properties?.[i]) ? ` | 唯一标识：${identity.join(' + ')}` : '';
     classes[cName] = {
       ...(c.displayName ? { displayName: c.displayName } : {}),
-      description: `${c.grain || ''}${c.instantiate?.why ? ` | 实例化决策(${c.instantiate.value}): ${c.instantiate.why}` : ''}`.trim(),
+      description: `${c.grain || ''}${identityText}${c.instantiate?.why ? ` | 实例化决策(${c.instantiate.value}): ${c.instantiate.why}` : ''}`.trim(),
       instantiable: Boolean(c.instantiate?.value),
       properties,
     };
@@ -70,13 +74,14 @@ export async function compileOntology(design, facts, { version = '0.1.0', bindin
 
   const yaml = YAML.stringify(doc, { lineWidth: 120 });
   const rawVal = validator.validateContent(yaml, 'ontology.aol.yaml');
-  const errors = (rawVal.issues || rawVal.errors || []).filter((i) => i.severity === 'error' || !i.severity);
+  const { errors, warnings } = collectFindings(rawVal);
   return {
     doc,
     yaml,
     validation: {
-      valid: rawVal.valid !== undefined ? rawVal.valid : errors.length === 0,
+      valid: errors.length === 0,
       errors,
+      warnings,
     },
   };
 }

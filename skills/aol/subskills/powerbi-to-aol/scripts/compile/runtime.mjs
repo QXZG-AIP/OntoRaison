@@ -48,6 +48,16 @@ export async function loadValidator() {
   return cachedValidator;
 }
 
+// Split a ValidationReport into errors and warnings. An unexpected shape throws,
+// so a validator API change can never turn the gate into a silent pass.
+export function collectFindings(report) {
+  if (!Array.isArray(report?.fileReports)) throw new Error('Unexpected aol-validator report shape: missing fileReports');
+  const all = report.fileReports.flatMap((fr) => fr.findings);
+  const pick = (severity) =>
+    all.filter((f) => f.severity === severity).map((f) => ({ ruleId: f.ruleId, key: f.location?.key || '', message: f.message }));
+  return { errors: pick('error'), warnings: pick('warning') };
+}
+
 export function writeFileAtomic(filePath, content) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.tmp.${process.pid}.${Date.now()}`;

@@ -30,6 +30,7 @@ export async function loadDesign(designDir) {
     const raw = fs.readFileSync(path.join(designDir, file), 'utf8');
     const doc = YAML.parse(raw) || {};
     if (doc.ontology) merged.ontology = doc.ontology;
+    if (doc.version) merged.version = String(doc.version);
     if (doc.displayName) merged.displayName = doc.displayName;
     if (doc.description) merged.description = doc.description;
     if (Array.isArray(doc.questions)) merged.questions.push(...doc.questions);

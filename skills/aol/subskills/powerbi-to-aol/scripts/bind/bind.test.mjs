@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { normalizeSqlForDialect } from './dialects.mjs';
-import { compileBindingCandidates, assembleVerifiedBindingYaml } from './sql.mjs';
-import { verifyCandidates } from './verify.mjs';
+import { normalizeSqlForDialect, quoteIdentifier } from './dialects.mjs';
+import { compileBindingCandidates, compileRelationshipCandidates, assembleVerifiedBindingYaml } from './sql.mjs';
+import { verifyCandidates, verifyRelationships } from './verify.mjs';
 
 test('normalizeSqlForDialect handles ClickHouse replaceAll and blocks SQL Server CTE', () => {
   const ch = normalizeSqlForDialect("SELECT replace(a, 'x', 'y') FROM t;", 'clickhouse');
@@ -14,51 +14,114 @@ test('normalizeSqlForDialect handles ClickHouse replaceAll and blocks SQL Server
   assert.equal(mssql.ok, false);
 });
 
-test('SQLite end-to-end binding compile, live execution verification, and RLS held guard', async () => {
+test('quoteIdentifier escapes the closing quote of each dialect', () => {
+  assert.equal(quoteIdentifier('a`b', 'clickhouse'), '`a``b`');
+  assert.equal(quoteIdentifier('a]b', 'sqlserver'), '[a]]b]');
+  assert.equal(quoteIdentifier('a"b', 'sqlite'), '"a""b"');
+});
+
+// Ad lines are identified by day + shop; shop is reachable only through a relationship.
+const ONTOLOGY = `ontology: SalesDomain
+version: 0.1.0
+classes:
+  Shop:
+    properties:
+      shopName: { type: string, required: true }
+      owner: { type: string }
+  AdDaily:
+    properties:
+      day: { type: string, required: true }
+      clicks: { type: integer }
+relationships:
+  adOfShop: { from: AdDaily, to: Shop, cardinality: many-to-one }
+`;
+
+const col = (source, type = 'string', extra = {}) => ({ field: source, source, type, ...extra });
+
+function setup() {
   const db = new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE products (productId INTEGER PRIMARY KEY, productName TEXT);');
-  db.exec("INSERT INTO products VALUES (1, 'Widget'), (2, 'Gadget');");
-  db.exec('CREATE TABLE orders (orderId INTEGER, productId INTEGER, amount REAL);');
-  db.exec('INSERT INTO orders VALUES (101, 1, 50.0), (102, 2, 75.5);');
-
-  const queryFn = async (_dsId, sql) => ({ rows: db.prepare(sql).all() });
-
+  db.exec('CREATE TABLE shops (shop_name TEXT, owner TEXT);');
+  db.exec("INSERT INTO shops VALUES ('A', 'Li'), ('B', 'Wang');");
+  db.exec('CREATE TABLE ads (day TEXT, shop TEXT, clicks INTEGER);');
+  db.exec("INSERT INTO ads VALUES ('d1', 'A', 5), ('d1', 'B', 7), ('d2', 'Z', 1);");
   const blueprint = {
-    datasources: [{ id: 'ds_1', dialect: 'sqlite', objects: ['products', 'orders'] }],
     relations: {
-      Products: { datasource: 'ds_1', base: { kind: 'table', objects: ['products'] } },
-      Orders: { datasource: 'ds_1', base: { kind: 'nativeSql', sql: 'SELECT orderId, productId, amount FROM orders' } },
+      Shops: { datasource: 'ds_1', base: { kind: 'table', objects: ['shops'] } },
+      Ads: { datasource: 'ds_1', base: { kind: 'nativeSql', sql: 'SELECT day, shop, clicks FROM ads;' } },
     },
     classes: {
-      Product: {
-        sourceTables: ['Products'],
-        identity: ['productId'],
-        properties: { productId: { from: 'productId', type: 'integer' }, productName: { from: 'productName', type: 'string' } },
-      },
-      Order: {
-        sourceTables: ['Orders'],
-        identity: ['orderId'],
-        properties: { orderId: { from: 'orderId', type: 'integer' }, amount: { from: 'amount', type: 'number' } },
+      Shop: { sourceTable: 'Shops', identity: { columns: ['shopName'] }, columns: { shopName: col('shop_name'), owner: col('owner') } },
+      AdDaily: {
+        sourceTable: 'Ads',
+        identity: { columns: ['day', 'fk_f_9'] },
+        columns: { day: col('day'), clicks: col('clicks', 'integer'), fk_f_9: col('shop', 'string', { joinOnly: true }) },
       },
     },
-    constraints: [{ kind: 'rls', role: 'SalesRep', tables: ['Orders'] }],
+    relationships: {
+      adOfShop: { from: 'AdDaily', to: 'Shop', cardinality: 'many-to-one', fk: { class: 'AdDaily', columns: ['fk_f_9'], target: 'Shop', targetColumns: ['shopName'] } },
+    },
+    constraints: [{ kind: 'rls', role: 'Rep', tables: ['Ads'] }],
   };
+  return { db, blueprint, queryFn: async (_id, sql) => ({ rows: db.prepare(sql).all() }) };
+}
 
-  const matched = { ds_1: { platformId: 'pds_sqlite', type: 'sqlite' } };
+const MATCHED = { ds_1: { platformId: 'pds', platformName: 'local', type: 'sqlite' } };
 
-  // Without permission confirmation, Order is held, Product is verified
-  const { classCandidates } = compileBindingCandidates(blueprint, matched, { permissionConfirmed: false });
-  const verified = await verifyCandidates(queryFn, classCandidates);
-  assert.equal(verified.find((c) => c.name === 'Order').status, 'held');
-  assert.equal(verified.find((c) => c.name === 'Product').status, 'verified');
-
+async function bind({ blueprint, queryFn }, opts) {
+  const { classCandidates } = compileBindingCandidates(blueprint, MATCHED, opts);
+  const classes = await verifyCandidates(queryFn, classCandidates);
+  const relationships = await verifyRelationships(queryFn, compileRelationshipCandidates(blueprint, classes));
   const assembled = await assembleVerifiedBindingYaml({
-    ontologyName: 'SalesDomain',
-    blueprint,
-    verifiedClasses: verified,
-    matchedDatasources: matched,
+    ontologyName: 'SalesDomain', ontologyVersion: '0.1.0', ontologyYaml: ONTOLOGY, verifiedClasses: classes, verifiedRelationships: relationships,
   });
-  assert.ok(assembled.bindingDoc.classBindings.Product);
-  assert.equal(assembled.bindingDoc.classBindings.Order, undefined);
-  db.close();
+  return { classes, relationships, ...assembled };
+}
+
+test('binding passes the real validator and carries join-only keys without mapping them', async () => {
+  const ctx = setup();
+  const res = await bind(ctx, { permissionConfirmed: true });
+  assert.deepEqual(res.pairValidation.errors, []);
+  const ad = res.bindingDoc.classBindings.AdDaily;
+  assert.deepEqual(ad.mappings, { day: 'day', clicks: 'clicks' });
+  assert.deepEqual(ad.keys.primary, ['day', 'fk_f_9']);
+  assert.ok(res.bindingDoc.datasources.local.queries.q_AdDaily.columns.fk_f_9);
+  assert.deepEqual(res.bindingDoc.relationshipBindings.adOfShop.source.joinOn, ['fk_f_9']);
+  assert.deepEqual(res.relationships[0].evidence.orphanRows, 1);
+  ctx.db.close();
+});
+
+test('an RLS-restricted concept stays held and blocks its relationships', async () => {
+  const ctx = setup();
+  const res = await bind(ctx, {});
+  assert.equal(res.classes.find((c) => c.name === 'AdDaily').status, 'held');
+  assert.equal(res.relationships[0].status, 'blocked');
+  assert.equal(res.bindingDoc.classBindings.AdDaily, undefined);
+  assert.equal(res.pairValidation.valid, true);
+  ctx.db.close();
+});
+
+test('uniqueness is checked on the whole composite identity', async () => {
+  const ctx = setup();
+  ctx.db.exec("INSERT INTO ads VALUES ('d1', 'A', 9);");
+  const res = await bind(ctx, { permissionConfirmed: true });
+  const ad = res.classes.find((c) => c.name === 'AdDaily');
+  assert.equal(ad.status, 'unsupported');
+  assert.equal(ad.evidence.duplicateKeys, 1);
+  ctx.db.close();
+});
+
+test('an aggregate-only event may repeat keys, but a repeated key cannot be a relationship target', async () => {
+  const ctx = setup();
+  ctx.db.exec("INSERT INTO ads VALUES ('d1', 'A', 9);");
+  ctx.blueprint.classes.AdDaily.instantiate = { value: false };
+  let res = await bind(ctx, { permissionConfirmed: true });
+  const ad = res.classes.find((c) => c.name === 'AdDaily');
+  assert.deepEqual([ad.status, ad.identityUnique], ['verified', false]);
+  assert.equal(res.relationships[0].status, 'verified');
+
+  ctx.db.exec("INSERT INTO shops VALUES ('A', 'Zhao');");
+  ctx.blueprint.classes.Shop.instantiate = { value: false };
+  res = await bind(ctx, { permissionConfirmed: true });
+  assert.equal(res.relationships[0].status, 'unsupported');
+  ctx.db.close();
 });
