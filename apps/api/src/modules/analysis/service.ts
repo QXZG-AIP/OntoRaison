@@ -250,9 +250,12 @@ export async function createAnalysis(input: CreateAnalysisInput): Promise<TAnaly
   // A provided summary is clamped to the same shape the service computes (the
   // conversation already ran it); an omitted one is computed now so the archive
   // always has a comparable baseline.
-  const result = input.result
-    ? normalizeAnalysisResult(input.result, statements.length)
-    : await summarizeExecution(input.datasourceName, statements);
+  const result = input.result === undefined
+    ? await summarizeExecution(input.datasourceName, statements)
+    : normalizeAnalysisResult(input.result, statements.length);
+  if (result.statements.length !== statements.length) {
+    throw new AnalysisError('The result must include a summary for every SQL statement.', 400, 'INVALID_INPUT');
+  }
 
   const record: AnalysisInsert = {
     id: `an_${randomBytes(8).toString('hex')}`,
@@ -314,8 +317,8 @@ function deltaFor(current: AnalysisResultSummary, previous: AnalysisResultSummar
         }
       }
     }
-    const rowCountDelta = [before, now].some((s) => s && (s.truncated || s.rowCount > s.sample.length))
-      ? 0 : (now?.rowCount ?? 0) - (before?.rowCount ?? 0);
+    const rowCountDelta = !before || !now || [before, now].some((s) => s.truncated || s.rowCount > s.sample.length)
+      ? 0 : now.rowCount - before.rowCount;
     if (rowCountDelta !== 0 || changedCells.length > 0 || columnChanges.length > 0 || !now || !before) {
       deltas.push({
         index,
@@ -342,8 +345,8 @@ export async function rerunAnalysis(
   const currentOntologyVersionNumber = head?.versionNumber ?? null;
   const ontologyVersionChanged = currentOntologyVersionNumber !== null &&
     currentOntologyVersionNumber !== record.ontologyVersionNumber;
-  const comparisonComplete = [...current.statements, ...record.result.statements]
-    .every((statement) => statement.truncated !== true && statement.rowCount <= statement.sample.length);
+  const comparisonComplete = current.statements.length === record.result.statements.length &&
+    [...current.statements, ...record.result.statements].every((statement) => statement.truncated !== true && statement.rowCount <= statement.sample.length);
   return {
     current,
     previous: record.result,

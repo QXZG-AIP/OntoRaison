@@ -45,7 +45,7 @@ const AOL_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** Database type names that carry no usable type family. */
 const UNKNOWN_TYPE = 'string';
 
-function normalizeIdentifier(value: string): string {
+export function normalizeIdentifier(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
@@ -63,7 +63,7 @@ function safeClassName(tableName: string): string {
   return /^[A-Za-z_]/.test(pascal) ? pascal : `T_${pascal}`;
 }
 
-function columnTypeName(raw: string): string {
+export function columnTypeName(raw: string): string {
   const family = bindingTypeFamily(raw);
   switch (family) {
     case 'text':
@@ -121,9 +121,9 @@ function describeProperties(table: SchemaTable): { properties: Record<string, { 
   return { properties, primaryKeys };
 }
 
-function bindingAlias(name: string): string {
-  const alias = name.trim().replace(/[^A-Za-z0-9_]/g, '_').replace(/^_+/, '');
-  return alias || 'datasource';
+export function bindingAlias(name: string): string {
+  const alias = name.trim().replace(/[^A-Za-z0-9_]/g, '_');
+  return /^[A-Za-z_]/.test(alias) ? alias : `source_${alias}`;
 }
 
 export type BuildReverseDraftInput = {
@@ -153,6 +153,7 @@ export function buildReverseDraft(input: BuildReverseDraftInput): ReverseDraft {
   for (const table of all) {
     const tableKey = normalizeIdentifier(table.name);
     if (!tableKey) {
+      unmatchedTables.push(table.name);
       continue;
     }
     const chosen = byIdentifier.get(tableKey);
@@ -162,6 +163,10 @@ export function buildReverseDraft(input: BuildReverseDraftInput): ReverseDraft {
     }
     const className = safeClassName(table.name);
     const { properties, primaryKeys } = describeProperties(table);
+    // A partial composite key would identify the wrong rows.
+    if (primaryKeys.length !== table.columns.filter((column) => column.primary).length) {
+      primaryKeys.length = 0;
+    }
     if (Object.keys(properties).length === 0) {
       unmatchedTables.push(table.name);
       continue;
@@ -235,6 +240,21 @@ export function buildReverseDraft(input: BuildReverseDraftInput): ReverseDraft {
     // No metrics yet: a metric needs business judgement that a schema cannot supply.
     description: `Draft generated from ${datasource}; review before publishing.`,
   };
+  const classBindings = Object.fromEntries(
+    classSources.filter((entry) => entry.primaryKeys.length > 0).map((entry) => {
+      return [
+        entry.className,
+        {
+          source: `${bindingAlias(datasource)}.tables.${entry.tableName}`,
+          keys: { primary: entry.primaryKeys },
+          mappings: Object.fromEntries(
+            Object.keys((classes[entry.className] as { properties: Record<string, unknown> }).properties)
+              .map((property) => [property, property]),
+          ),
+        },
+      ];
+    }),
+  );
   const bindingDoc = {
     binding: ontologyKey,
     boundOntology: ontologyKey,
@@ -247,13 +267,10 @@ export function buildReverseDraft(input: BuildReverseDraftInput): ReverseDraft {
         tables: Object.fromEntries(
           classSources.map((entry) => {
             const table = all.find((item) => item.name === entry.tableName);
-            const primary = entry.primaryKeys.length > 0
-              ? entry.primaryKeys
-              : table?.columns.slice(0, 1).map((column) => column.name) ?? [];
             return [
               table?.name ?? entry.tableName,
               {
-                keys: { primary },
+                ...(entry.primaryKeys.length ? { keys: { primary: entry.primaryKeys } } : {}),
                 columns: Object.fromEntries(
                   (table?.columns ?? []).map((column) => [column.name, { type: columnTypeName(column.type) }]),
                 ),
@@ -263,28 +280,15 @@ export function buildReverseDraft(input: BuildReverseDraftInput): ReverseDraft {
         ),
       },
     },
-    classBindings: Object.fromEntries(
-      classSources.map((entry) => {
-        const primary = entry.primaryKeys.length > 0
-          ? entry.primaryKeys
-          : (all.find((item) => item.name === entry.tableName)?.columns.slice(0, 1).map((column) => column.name) ?? []);
-        return [
-          entry.className,
-          {
-            source: `${bindingAlias(datasource)}.tables.${entry.tableName}`,
-            keys: { primary },
-            mappings: Object.fromEntries(
-              Object.keys((classes[entry.className] as { properties: Record<string, unknown> }).properties)
-                .map((property) => [property, property]),
-            ),
-          },
-        ];
-      }),
-    ),
+    ...(Object.keys(classBindings).length ? { classBindings } : {}),
     relationshipBindings: {},
   };
 
   const warnings: string[] = [];
+  const missingKeys = classSources.filter((entry) => entry.primaryKeys.length === 0);
+  if (missingKeys.length > 0) {
+    warnings.push(`Tables need confirmed primary keys before class bindings can be added: ${missingKeys.map((entry) => entry.tableName).join(', ')}.`);
+  }
   if (ambiguous.length > 0) {
     warnings.push(`Several tables normalize to the same name: ${ambiguous.join(', ')}. Pick one explicitly.`);
   }

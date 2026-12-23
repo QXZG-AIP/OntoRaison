@@ -1,13 +1,13 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import express, { type Express } from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getStore, initStorage } from '../../storage/index.js';
 import { executeDatasourceQuery } from './service.js';
-import { createCsvImportHandler } from './ingest.js';
+import { createApiRouter } from '../../routes.js';
 
 /**
  * Integration test for POST /datasources/import through a real express app.
@@ -38,7 +38,8 @@ describe('POST /datasources/import (real express body parsing)', () => {
     app.use(express.json({ limit: '4mb' }));
     app.use(express.text({ type: 'text/csv', limit: '24mb' }));
     app.use(express.raw({ type: 'application/octet-stream', limit: '24mb' }));
-    app.post('/datasources/import', createCsvImportHandler());
+    vi.stubEnv('AUTH_MODE', 'none');
+    app.use(createApiRouter());
     server = app.listen(0);
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
@@ -46,6 +47,7 @@ describe('POST /datasources/import (real express body parsing)', () => {
   afterEach(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await getStore().close();
+    vi.unstubAllEnvs();
     delete process.env.SQLITE_DATASOURCE_ROOT;
     delete process.env.STORAGE_URL;
     rmSync(dir, { recursive: true, force: true });
@@ -111,4 +113,52 @@ describe('POST /datasources/import (real express body parsing)', () => {
     const payload = (await response.json()) as { code: string };
     expect(payload.code).toBe('CSV_EMPTY');
   });
+  it.each([
+    ['code,amount\n', 'CSV_NO_DATA'],
+    ['code,amount\na,1\nb,unknown\n', 'CSV_MIXED_TYPE'],
+  ])('rejects invalid CSV before writing a file or datasource', async (body, code) => {
+    const response = await fetch(`${baseUrl}/datasources/import`, {
+      method: 'POST', headers: { 'content-type': 'text/csv' }, body,
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code });
+    expect(existsSync(sourceDir)).toBe(false);
+    expect(await (await fetch(`${baseUrl}/datasources`)).json()).toEqual({ datasources: [] });
+  });
+
+  it('generates a binding candidate from an imported source without inventing a key or persisting it', async () => {
+    const imported = await fetch(`${baseUrl}/datasources/import`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/csv', 'x-file-name': 'events.csv' },
+      body: 'channel,amount\nweb,25\nweb,50\n',
+    });
+    expect(imported.status).toBe(201);
+    const post = (route: string, body: unknown) => fetch(baseUrl + route, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const reverse = await post('/ontologies/generate/draft', { datasource: 'events' });
+    expect(reverse.status).toBe(200);
+    const { draft } = await reverse.json();
+    expect(draft.warnings.join(' ')).toMatch(/primary keys.*events/);
+    expect(draft.binding.content).not.toMatch(/primary:/);
+    const created = await post('/ontologies', {
+      content: draft.ontology.content, bindingContent: draft.binding.content,
+    });
+    expect(created.status, await created.clone().text()).toBe(201);
+    const { ontology } = await created.json();
+    const bindingsPath = '/ontologies/' + ontology.id + '/bindings';
+    const before = await (await fetch(baseUrl + bindingsPath)).json();
+    expect(before.bindings).toHaveLength(1);
+    expect(before.bindings[0].content).toBe(draft.binding.content);
+    expect(await getStore().versions.listMeta(ontology.id)).toEqual([]);
+
+    const candidate = await post(bindingsPath + '/from-datasource', { datasource: 'events' });
+    expect(candidate.status, await candidate.clone().text()).toBe(200);
+    const { binding, validation } = await candidate.json();
+    expect(binding.content).toContain('channel: channel');
+    expect(binding.content).not.toMatch(/primary:/);
+    expect(validation.errors.some((issue: { code: string }) => issue.code === 'B10')).toBe(true);
+    expect(await (await fetch(baseUrl + bindingsPath)).json()).toEqual(before);
+  });
+
 });

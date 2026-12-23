@@ -78,6 +78,7 @@ export type OntologyDetail = OntologyListItem & {
 
 export type CreateOntologyInput = {
   content?: string;
+  bindingContent?: string;
   slug?: string;
   displayName?: string;
   source?: OntologySource;
@@ -330,8 +331,31 @@ export async function createOntologyDocument(
       : withOntologyKey(initialContent, ontologyKey);
   const parsed = requireValidContent(content);
 
+  let preparedBinding: { content: string; metadata: Awaited<ReturnType<typeof validateBindingForOntology>> } | undefined;
+  if (input.bindingContent !== undefined) {
+    let binding: Record<string, unknown> | null;
+    try {
+      binding = yaml.load(input.bindingContent) as Record<string, unknown> | null;
+    } catch {
+      throw new OntologyDocumentError('Binding content must be valid YAML.', 400, 'INVALID_CONTENT');
+    }
+    if (!binding || binding.boundOntology !== initialParsed.metadata.ontologyKey) {
+      throw new OntologyDocumentError('Binding must refer to the ontology being created.', 400, 'INVALID_CONTENT');
+    }
+    const bindingContent = expandEmptyRelationshipJoinColumns(
+      ontologyKey === initialParsed.metadata.ontologyKey
+        ? input.bindingContent
+        : yaml.dump({ ...binding, boundOntology: ontologyKey }),
+    );
+    preparedBinding = {
+      content: bindingContent,
+      metadata: await validateBindingForOntology(bindingContent, ontologyKey, content),
+    };
+  }
+
+  const store = requireStore();
   const now = new Date();
-  const doc = await requireStore().ontologies.insert({
+  const doc = await store.ontologies.insert({
     id: createOntologyId(),
     slug,
     displayName: parsed.metadata.displayName,
@@ -352,6 +376,25 @@ export async function createOntologyDocument(
     updatedAt: now,
   });
 
+  if (preparedBinding) {
+    const { hasBindings: _hasBindings, ...metadata } = preparedBinding.metadata;
+    try {
+      await store.bindings.insert({
+        id: `bind_${randomBytes(8).toString('hex')}`,
+        ontologyId: doc.id,
+        ...metadata,
+        content: preparedBinding.content,
+        revision: 1,
+        deletedAt: null,
+        createdBy: input.actorId,
+        updatedBy: input.actorId,
+      });
+    } catch (error) {
+      // The store has no cross-repository transaction. Release the name so the request can be retried.
+      await store.ontologies.softDelete(doc.id, new Date(), `${doc.slug}-deleted-${doc.id}`);
+      throw error;
+    }
+  }
   return toDetail(doc);
 }
 

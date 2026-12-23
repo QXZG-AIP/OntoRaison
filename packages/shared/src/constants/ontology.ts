@@ -67,6 +67,7 @@ export interface TOntologyResponse {
 
 export interface TCreateOntologyVariables {
   content?: string;
+  bindingContent?: string;
   slug?: string;
   displayName?: string;
   source?: TOntologySource;

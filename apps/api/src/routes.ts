@@ -95,6 +95,7 @@ export function createApiRouter(): Router {
   ontologyRouter.delete('/:id', ontology.remove);
   ontologyRouter.get('/:id/bindings', bindings.list);
   ontologyRouter.post('/:id/bindings', bindings.create);
+  ontologyRouter.post('/:id/bindings/from-datasource', bindings.fromDatasource);
   ontologyRouter.put('/:id/bindings/:bindingId', bindings.update);
   ontologyRouter.delete('/:id/bindings/:bindingId', bindings.remove);
   ontologyRouter.get('/:id/confirmations', confirmations.list);

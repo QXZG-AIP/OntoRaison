@@ -333,12 +333,12 @@ function toAnchor(value: unknown): TCaliberAnchor {
   }
   const item = optionalString(raw, 'item');
   const itemKind = optionalEnum<TCaliberItemKind>(raw.itemKind, CALIBER_ITEM_KINDS);
+  const field = optionalEnum<TCaliberAnchorField>(raw.field, CALIBER_ANCHOR_FIELDS);
   return {
     kind: requireEnum<TCaliberAnchorKind>(raw.kind ?? 'class', CALIBER_ANCHOR_KINDS, 'anchor.kind'),
     ref: optionalString(raw, 'ref') ?? '',
-    item: item ?? null,
-    itemKind: item ? (itemKind ?? null) : null,
-    field: optionalEnum<TCaliberAnchorField>(raw.field, CALIBER_ANCHOR_FIELDS) ?? null,
+    ...(item ? { item, ...(itemKind ? { itemKind } : {}) } : {}),
+    ...(field ? { field } : {}),
   };
 }
 

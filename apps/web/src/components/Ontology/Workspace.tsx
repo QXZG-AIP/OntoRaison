@@ -109,7 +109,7 @@ import VersionDiffDialog from './VersionDiffDialog';
 import HealthDialog from './diagnostics/HealthDialog';
 import AnalysisList from './AnalysisList';
 import ReverseDraftDialog from './ReverseDraftDialog';
-import { runOntologyHealthCheck } from './diagnostics/health';
+import { runOntologyHealthCheck, type HealthItem } from './diagnostics/health';
 import { useGetOntologyVersionDiffQuery } from '~/data-provider';
 import { useGetDatasourcesQuery } from '~/data-provider';
 import { useVersionSaveDialog } from './VersionSaveDialog';
@@ -580,6 +580,7 @@ export default function OntologyWorkspace({
   const [caseGuideOpen, setCaseGuideOpen] = useState(false);
   const [diffPair, setDiffPair] = useState<{ version: number; against: number } | null>(null);
   const [healthOpen, setHealthOpen] = useState(false);
+  const versionHistoryTrigger = useRef<HTMLButtonElement>(null);
   const [reverseOpen, setReverseOpen] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [pendingImportSource, setPendingImportSource] = useState<string | null>(null);
@@ -3730,6 +3731,76 @@ export default function OntologyWorkspace({
     [activeEntity, clearSelection, mode, model, viewContainsTarget],
   );
 
+  const revealTarget = (target: OntologyEntityTarget, bindingTab = false) => {
+    const selection = selectionForTarget(target, model);
+    if (!selection) return false;
+    setMode('graph');
+    setGraphLayer('full');
+    setActiveProductId(null);
+    if (target.kind === 'metric' || target.kind === 'standard') {
+      setMetricLayer((current) => current || 'related');
+    }
+    setActiveEntity(target);
+    setInspectorSelection(selection.kind === 'class' && bindingTab
+      ? { ...selection, initialTab: 'binding' } : selection);
+    return true;
+  };
+
+  const ontologyTarget = (kind: string, name: string): OntologyEntityTarget | null => {
+    if (kind === 'relationship') {
+      const relationship = model.relationships.find((entry) => entry.definitionName === name || entry.id === name);
+      return relationship ? { kind, id: relationship.id } : null;
+    }
+    return kind === 'class' || kind === 'metric' || kind === 'standard' ? { kind, name } : null;
+  };
+
+  const navigateDiagnostic = (issue: LocatedIssue) => {
+    setMode('text');
+    setTextTab('ontology');
+    if (issue.diagnostic?.line && issue.diagnostic.column) {
+      setYamlFocus({ line: issue.diagnostic.line, column: issue.diagnostic.column });
+      return;
+    }
+    if ((issue.targetKind === 'property' || issue.targetKind === 'function') && issue.ownerClass) {
+      const target = { kind: issue.targetKind, owner: issue.ownerClass, name: issue.targetName } as const;
+      if (!revealTarget(target)) revealTarget({ kind: 'class', name: issue.ownerClass });
+      return;
+    }
+    const target = ontologyTarget(issue.targetKind, issue.targetName);
+    if (target) revealTarget(target);
+  };
+
+  const navigateHealth = (item: HealthItem) => {
+    setHealthOpen(false);
+    if (item.domain === 'bindingCoverage') {
+      const kind = item.id.startsWith('binding:class:') ? 'class'
+        : item.id.startsWith('binding:relationship:') ? 'relationship' : '';
+      const target = ontologyTarget(kind, item.target);
+      if (!target || !revealTarget(target, true)) {
+        setMode('text');
+        setTextTab('binding');
+      }
+    } else if (item.domain === 'metricCompleteness') {
+      revealTarget({ kind: 'metric', name: item.target });
+    } else if (item.domain === 'caliberConfirmation') {
+      setShowConfirmations(true);
+      const pending = confirmationsQuery.data?.confirmations.find((unit) => unit.status !== 'confirmed' && unit.worth.tier !== 'low' && !unit.orphanedAt);
+      if (pending) {
+        const { kind, ref, item: name, itemKind } = pending.anchor;
+        if (kind === 'class' && name && (itemKind === 'function' || itemKind === 'property')) {
+          if (revealTarget({ kind: itemKind, owner: ref, name })) return;
+        }
+        const target = ontologyTarget(kind, ref);
+        if (target && revealTarget(target)) return;
+      }
+      revealTarget({ kind: 'ontology' });
+    } else if (item.domain === 'versionState') {
+      versionHistoryTrigger.current?.click();
+    } else if (item.issue) {
+      navigateDiagnostic(item.issue);
+    }
+  };
+
   const handleGraphSelectionChange = useCallback((selection: GraphSelection | null) => {
     if (
       suppressNewRelationshipInspectorRef.current ||
@@ -4861,6 +4932,7 @@ export default function OntologyWorkspace({
                 按真实剩余宽度决定展示几个——有空位就显示，真的放不下才收起。 */}
             <div ref={toolbarActionsRef} className="ml-auto flex min-w-0 items-center gap-2">
               <VersionHistory
+                triggerRef={versionHistoryTrigger}
                 key={selectedId}
                 versions={versionsQuery.data?.versions ?? []}
                 activeVersion={versionHead?.versionNumber ?? null}
@@ -5038,38 +5110,7 @@ export default function OntologyWorkspace({
                   (issue.diagnostic?.line && issue.diagnostic.column) || issue.ownerClass ||
                   (issue.targetName && ['class', 'relationship', 'metric', 'standard'].includes(issue.targetKind)),
                 )}
-                onNavigate={(issue) => {
-                  if (issue.diagnostic?.line && issue.diagnostic.column) {
-                    setMode('text');
-                    setTextTab('ontology');
-                    setYamlFocus({ line: issue.diagnostic.line, column: issue.diagnostic.column });
-                    return;
-                  }
-                  const name = issue.targetName;
-                  let target: OntologyEntityTarget | null = null;
-                  if ((issue.targetKind === 'property' || issue.targetKind === 'function') && issue.ownerClass) {
-                    // 显式写出 kind 字面量：issue.targetKind 是 'property' | 'function' 联合，
-                    // 联合判别式无法赋给 OntologyEntityTarget 这个可辨识联合，会让 target 收窄失败。
-                    const ownerTarget: OntologyEntityTarget =
-                      issue.targetKind === 'property'
-                        ? { kind: 'property', owner: issue.ownerClass, name }
-                        : { kind: 'function', owner: issue.ownerClass, name };
-                    target = selectionForTarget(ownerTarget, model)
-                      ? ownerTarget
-                      : { kind: 'class', name: issue.ownerClass };
-                  } else if (issue.targetKind === 'relationship') {
-                    const relationship = model.relationships.find((entry) => entry.definitionName === name || entry.id === name);
-                    if (relationship) target = { kind: 'relationship', id: relationship.id };
-                  } else if (issue.targetKind === 'class' || issue.targetKind === 'metric' || issue.targetKind === 'standard') {
-                    target = { kind: issue.targetKind, name };
-                  }
-                  if (!target) return;
-                  const selection = selectionForTarget(target, model);
-                  if (!selection) return;
-                  setMode('graph');
-                  setActiveEntity(target);
-                  setInspectorSelection(selection);
-                }}
+                onNavigate={navigateDiagnostic}
               />
             </div>
             <button
@@ -5574,6 +5615,7 @@ export default function OntologyWorkspace({
                 issues: diagnosticsSession.issues,
               })}
               onClose={() => setHealthOpen(false)}
+              onNavigate={navigateHealth}
             />
           </div>
         </div>

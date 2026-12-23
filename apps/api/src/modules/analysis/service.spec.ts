@@ -217,6 +217,18 @@ describe('analysis archive service', () => {
     expect(rerun.delta).toEqual([]);
   });
 
+  it('rejects empty client baselines and marks legacy partial baselines incomplete', async () => {
+    const sql = ['SELECT 1 AS one'];
+    await expect(createAnalysis({
+      ontologyId, title: 'Empty baseline', datasourceName: 'plant', sql, result: { statements: [] },
+    })).rejects.toMatchObject({ status: 400, code: 'INVALID_INPUT' });
+    const { analysis } = await createAnalysis({ ontologyId, title: 'Legacy', datasourceName: 'plant', sql });
+    await getStore().analyses.update(ontologyId, analysis.id, { result: { statements: [] } });
+    const rerun = await rerunAnalysis(ontologyId, analysis.id);
+    expect(rerun.comparisonComplete).toBe(false);
+    expect(rerun.delta).toEqual([{ index: 0, rowCountDelta: 0, changedCells: [] }]);
+  });
+
   it('rerun reports exactly the cells that moved after the data changes', async () => {
     const created = await createAnalysis({
       ontologyId,

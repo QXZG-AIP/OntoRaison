@@ -4,7 +4,7 @@
   "title": "AOL Data Binding (P4 Toolchain)",
   "description": "AOL 数据绑定结构校验 schema——描述如何将 AOL 类从外部 RDBMS 数据源实例化",
   "type": "object",
-  "required": ["binding", "boundOntology", "boundOntologyVersion", "datasources", "classBindings"],
+  "required": ["binding", "boundOntology", "boundOntologyVersion", "datasources"],
   "additionalProperties": false,
   "properties": {
     "binding": { "$ref": "#/$defs/bindingName" },
@@ -21,6 +21,7 @@
       "minProperties": 1
     },
     "classBindings": {
+      "description": "类到数据源的映射。仅登记表结构的候选稿可省略，实例化时需要有效的类绑定。",
       "type": "object",
       "additionalProperties": { "$ref": "#/$defs/classBindingDef" },
       "minProperties": 1

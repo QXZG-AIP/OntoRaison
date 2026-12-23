@@ -118,4 +118,3 @@ export function createAnalysisRepo(db: DatabaseSync): AnalysisRepo {
     },
   };
 }
-

@@ -48,6 +48,7 @@ describe('validate HTTP routes', () => {
     expect(routes).toContain('POST /ontologies/:id/publish');
     expect(routes).toContain('PUT /ontologies/:id/draft');
     expect(routes).toContain('POST /ontologies/:id/bindings');
+    expect(routes).toContain('POST /ontologies/:id/bindings/from-datasource');
   });
 
   it('does not expose validate-only handlers', () => {

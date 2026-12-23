@@ -42,7 +42,9 @@ function EditorShell({
 
   const requestedTab = searchParams.get('tab');
   const activeTab: OntologyPageTab = useMemo(
-    () => (showDatasources && requestedTab === 'datasources' ? 'datasources' : 'ontology'),
+    () => showDatasources && (requestedTab === 'datasources' || requestedTab === 'analyses')
+      ? requestedTab
+      : 'ontology',
     [requestedTab, showDatasources],
   );
 
