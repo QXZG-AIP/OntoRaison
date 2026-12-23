@@ -39,7 +39,7 @@ body:
     id: version
     attributes:
       label: Version or commit / 版本或 commit
-      placeholder: e.g. v0.4.0 or git sha / 例如 v0.4.0 或 commit
+      placeholder: e.g. v0.5.0 or git sha / 例如 v0.5.0 或 commit
     validations:
       required: false
 

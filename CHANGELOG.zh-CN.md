@@ -7,6 +7,10 @@ English version: [CHANGELOG.md](CHANGELOG.md)
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+GitHub 上的第五个公开发布版本：v0.5 五项功能同时落地——版本对比、本体体检、反向生成、CSV 入库、分析存档与重跑；容器栈与 nginx 按生产部署补齐加固；首次使用引导、安装与升级流程同步完善。
+
 ### 修复
 
 - **容器栈无法创建任何非 SQLite 数据源。** compose 栈从未拿到 `DATASOURCE_ENCRYPTION_KEY`，所有需要凭据的数据源写入（MySQL、PostgreSQL、ClickHouse、MongoDB 等）一律 `503 MISSING_KEY`——只有 CSV 导入能用。现在密钥（或 `DATASOURCE_ENCRYPTION_KEY_FILE`）从宿主环境或仓库 `.env` 透传，compose 头部写明生成与备份方法。已在运行中的栈里端到端验证：注入密钥后成功创建 PostgreSQL 数据源（凭据密文存储、响应脱敏）；不注入则 API 仍正确拒绝并返回 503。
@@ -225,5 +229,6 @@ GitHub 上的第四个公开发布版本：默认分支补齐开源协作与 CI�
 - 版本快照与本体文档分两次写入、不在同一事务：崩溃可能留下"快照已写、文档未更新"的中间态（mongo 形态一致）。
 - 公开 CI 走 GitHub Actions；mongo 驱动等价性验证依赖本地测试库（`MONGO_TEST_URI`）。
 
-[Unreleased]: https://github.com/QXZG-AIP/OntoRaison/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/QXZG-AIP/OntoRaison/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/QXZG-AIP/OntoRaison/releases/tag/v0.5.0
 [0.4.0]: https://github.com/QXZG-AIP/OntoRaison/releases/tag/v0.4.0
