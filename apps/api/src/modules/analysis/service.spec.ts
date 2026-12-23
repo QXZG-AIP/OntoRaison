@@ -114,6 +114,22 @@ describe('analysis archive service', () => {
     expect((await listAnalyses(ontologyId)).analyses).toHaveLength(0);
   });
 
+  it('treats search literally and does not compare partial client counts', async () => {
+    const created = await createAnalysis({
+      ontologyId,
+      title: 'baseline',
+      datasourceName: 'plant',
+      sql: ['SELECT 1 AS one'],
+      result: { statements: [{ sql: 'SELECT 1 AS one', rowCount: 5000, columns: ['one'], sample: [{ one: 1 }] }] },
+    });
+    for (const search of ['%', '_', '(']) {
+      expect((await listAnalyses(ontologyId, { search })).analyses).toHaveLength(0);
+    }
+    const rerun = await rerunAnalysis(ontologyId, created.analysis.id);
+    expect(rerun.comparisonComplete).toBe(false);
+    expect(rerun.delta).toEqual([]);
+  });
+
   it('rerun reports an all-zero delta when the data did not move', async () => {
     const created = await createAnalysis({
       ontologyId,
@@ -182,6 +198,22 @@ describe('analysis archive service', () => {
     expect(rerun.currentOntologyVersionNumber).toBe(2);
     expect(rerun.ontologyVersionChanged).toBe(true);
     // The archived SQL still runs read-only; the delta itself stays empty.
+    expect(rerun.delta).toEqual([]);
+  });
+
+  it('treats search literally and does not compare partial client counts', async () => {
+    const created = await createAnalysis({
+      ontologyId,
+      title: 'baseline',
+      datasourceName: 'plant',
+      sql: ['SELECT 1 AS one'],
+      result: { statements: [{ sql: 'SELECT 1 AS one', rowCount: 5000, columns: ['one'], sample: [{ one: 1 }] }] },
+    });
+    for (const search of ['%', '_', '(']) {
+      expect((await listAnalyses(ontologyId, { search })).analyses).toHaveLength(0);
+    }
+    const rerun = await rerunAnalysis(ontologyId, created.analysis.id);
+    expect(rerun.comparisonComplete).toBe(false);
     expect(rerun.delta).toEqual([]);
   });
 

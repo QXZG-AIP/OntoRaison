@@ -22,7 +22,6 @@ export type SchemaTable = {
 export type ReverseDraftRequest = {
   /** Registered datasource name — never a connection string. */
   datasource: string;
-  schema?: string;
   /** Only draft these tables when given. */
   includeTables?: string[];
   ontologyName?: string;
@@ -82,7 +81,7 @@ function columnTypeName(raw: string): string {
   }
 }
 
-/** Only two tables may take the same class name; an ambiguous pair is reported. */
+/** Exclude every table in a collision until the caller narrows the selection. */
 function indexTables(tables: SchemaTable[]): {
   byIdentifier: Map<string, SchemaTable>;
   ambiguous: string[];
@@ -93,7 +92,10 @@ function indexTables(tables: SchemaTable[]): {
   for (const table of tables) {
     const key = normalizeIdentifier(table.name);
     if (!key) continue;
-    if (byIdentifier.has(key) && !seen.has(key)) {
+    if (seen.has(key) || byIdentifier.has(key)) {
+      const previous = byIdentifier.get(key);
+      if (previous) ambiguous.push(previous.name);
+      byIdentifier.delete(key);
       ambiguous.push(table.name);
       seen.add(key);
       continue;
@@ -196,6 +198,7 @@ export function buildReverseDraft(input: BuildReverseDraftInput): ReverseDraft {
         continue;
       }
       const targetKeys = [...keyColumns(target.tableName)];
+      if (targetKeys.length !== 1) continue;
       for (const targetKey of targetKeys) {
         const candidates = [`${entry.tableName}_${targetKey}`, `${target.tableName}_${targetKey}`, targetKey];
         const hit = table.columns.find((column) =>
@@ -213,7 +216,7 @@ export function buildReverseDraft(input: BuildReverseDraftInput): ReverseDraft {
             description: `Inferred from ${table.name}.${hit.name}; pending confirmation.`,
             from: entry.className,
             to: target.className,
-            cardinality: targetKey.includes('id') ? 'many-to-one' : 'many-to-many',
+            cardinality: 'many-to-one',
           };
           break;
         }
@@ -236,7 +239,7 @@ export function buildReverseDraft(input: BuildReverseDraftInput): ReverseDraft {
     binding: ontologyKey,
     boundOntology: ontologyKey,
     boundOntologyVersion: String(skeleton.version ?? '1.0.0'),
-    description: `Generado desde ${datasource}; pending confirmation.`,
+    description: `Generated from ${datasource}; pending confirmation.`,
     datasources: {
       [bindingAlias(datasource)]: {
         type: 'rdbms',

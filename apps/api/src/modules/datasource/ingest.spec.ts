@@ -73,6 +73,25 @@ describe('POST /datasources/import (real express body parsing)', () => {
     expect(result.rows[0]).toEqual({ n: 2 });
   });
 
+  it('preserves CSV values and creates a distinct datasource on reimport', async () => {
+    for (const attempt of [1, 2]) {
+      const response = await fetch(`${baseUrl}/datasources/import`, {
+        method: 'POST',
+        headers: { 'content-type': 'text/csv', 'x-file-name': encodeURIComponent('销售 明细.csv') },
+        body: 'code,amount,note\r\n00123,,"a\nb"\r\n02134,3,ok',
+      });
+      expect(response.status).toBe(201);
+      const { datasource, table } = await response.json() as { datasource: { id: string; name: string }; table: string };
+      expect(table).toBe('销售_明细');
+      if (attempt === 1) expect(datasource.name).toBe(table);
+      else expect(datasource.name).not.toBe(table);
+      const result = await executeDatasourceQuery(datasource.id, {
+        sql: 'SELECT * FROM "销售_明细" ORDER BY code',
+      });
+      expect(result.rows).toEqual([{ code: '00123', amount: null, note: 'a\nb' }, { code: '02134', amount: 3, note: 'ok' }]);
+    }
+  });
+
   it('still accepts a raw Buffer (octet-stream) body', async () => {
     const response = await fetch(`${baseUrl}/datasources/import`, {
       method: 'POST',

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import yaml from 'js-yaml';
 import type { OntologyProductGroup, OntologyVersionSource } from '@ontology/shared';
+import { OntologyDocumentError } from './documentService.js';
 import { StorageNotInitializedError, isUniqueViolation } from '../../storage/errors.js';
 import { getStore } from '../../storage/index.js';
 import type { Storage, VersionMetaRecord, VersionRecord } from '../../storage/ports.js';
@@ -137,11 +138,11 @@ export async function getOntologyVersionAgainst(
   const store = requireStore();
   const version = await store.versions.get(ontologyId, versionNumber);
   if (!version) {
-    throw new Error(`Ontology version ${versionNumber} not found.`);
+    throw new OntologyDocumentError(`Ontology version ${versionNumber} not found.`, 404, 'NOT_FOUND');
   }
   const against = await store.versions.get(ontologyId, againstNumber);
   if (!against) {
-    throw new Error(`Ontology version ${againstNumber} not found.`);
+    throw new OntologyDocumentError(`Ontology version ${againstNumber} not found.`, 404, 'NOT_FOUND');
   }
   return {
     version: toDiffSide(version),

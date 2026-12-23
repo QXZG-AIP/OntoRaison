@@ -111,7 +111,7 @@ function normalizeAnalysisResult(
           typeof row === 'object' && row !== null ? summarizeRow(row as Record<string, unknown>) : {},
         )
       : [];
-    const truncated = item.truncated === true;
+    const truncated = item.truncated === true || rowCount > sample.length;
     return { sql, rowCount, columns, sample, ...(truncated ? { truncated: true } : {}) };
   });
   return { statements };
@@ -152,7 +152,7 @@ async function summarizeExecution(
       rowCount: resultSet.rowCount,
       columns: resultSet.columns.map((column) => column.name),
       sample: resultSet.rows.slice(0, ANALYSIS_SAMPLE_ROWS).map(summarizeRow),
-      ...(resultSet.truncated ? { truncated: true } : {}),
+      ...(resultSet.truncated || resultSet.rowCount > ANALYSIS_SAMPLE_ROWS ? { truncated: true } : {}),
     });
   }
 
@@ -314,7 +314,8 @@ function deltaFor(current: AnalysisResultSummary, previous: AnalysisResultSummar
         }
       }
     }
-    const rowCountDelta = (now?.rowCount ?? 0) - (before?.rowCount ?? 0);
+    const rowCountDelta = [before, now].some((s) => s && (s.truncated || s.rowCount > s.sample.length))
+      ? 0 : (now?.rowCount ?? 0) - (before?.rowCount ?? 0);
     if (rowCountDelta !== 0 || changedCells.length > 0 || columnChanges.length > 0 || !now || !before) {
       deltas.push({
         index,
@@ -342,7 +343,7 @@ export async function rerunAnalysis(
   const ontologyVersionChanged = currentOntologyVersionNumber !== null &&
     currentOntologyVersionNumber !== record.ontologyVersionNumber;
   const comparisonComplete = [...current.statements, ...record.result.statements]
-    .every((statement) => statement.truncated !== true);
+    .every((statement) => statement.truncated !== true && statement.rowCount <= statement.sample.length);
   return {
     current,
     previous: record.result,

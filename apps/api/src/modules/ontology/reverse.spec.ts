@@ -82,7 +82,8 @@ describe('buildReverseDraft', () => {
       datasource: 'erp',
       datasourceType: 'mysql',
     });
-    expect(draft.coverage.ambiguousClasses).toEqual(['orders']);
+    expect(draft.coverage.ambiguousClasses).toEqual(['Orders', 'orders']);
+    expect(draft.coverage.matched).toBe(0);
     expect(draft.warnings.join('; ')).toContain('normalize to the same name');
   });
 
