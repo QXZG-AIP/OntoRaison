@@ -78,6 +78,7 @@ import {
   parseOntology,
 } from './model';
 import { countViewsByClass } from './product';
+import { buildDomains, domainGroupId } from './domain';
 import { classNameFromNodeId, relationsAmongClasses } from './reuse';
 import { bindCanvasGestures } from './wheelGesture';
 import { useLocalize } from '~/hooks';
@@ -113,8 +114,12 @@ interface OntologyGraphProps {
   graphLayer?: OntologyGraphLayer;
   products?: TOntologyProduct[];
   activeProductId?: string | null;
+  /** Single domain to show on the `domain` layer; null hides no domain. */
+  activeDomain?: string | null;
   /** Collapse every view box into one entity, keeping only links between views. */
   blackBox?: boolean;
+  /** Collapse every domain box into one entity on the `domainOverview` layer. */
+  domainBlackBox?: boolean;
   /** When set, draw top-level metric capsules and their fact/dimension edges. */
   metricLayer?: false | 'related' | 'all';
   /** Structured validation markers (halo / badges); null when inactive. */
@@ -245,11 +250,24 @@ export function entityCellId(target: OntologyEntityTarget): string {
   return owner ? classNodeId(owner) : '';
 }
 
+/** How many domains each class belongs to (shared classes get a ring). */
+function domainCountsByClass(model: OntologyModel): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const item of model.classes) {
+    const labels = new Set(item.labels ?? []);
+    if (labels.size > 0) {
+      counts.set(item.name, labels.size);
+    }
+  }
+  return counts;
+}
+
 function buildVisualGraph(
   model: OntologyModel,
   graphLayer: OntologyGraphLayer = 'full',
   products: TOntologyProduct[] = [],
   activeProductId: string | null = null,
+  activeDomain: string | null = null,
 ): VisualGraph {
   const classes = new Map(model.classes.map((item) => [classNodeId(item.name), item]));
   const relationships = new Map<string, OntologyRelationship>();
@@ -259,18 +277,33 @@ function buildVisualGraph(
       ? new Set(
           products.find((product) => product.id === activeProductId)?.entityNames ?? [],
         )
-      : null;
+      : graphLayer === 'domain' && activeDomain
+        ? new Set(
+            model.classes
+              .filter((item) => (item.labels ?? []).includes(activeDomain))
+              .map((item) => item.name),
+          )
+        : null;
 
-  const visibleClasses = allowedNames
-    ? model.classes.filter((item) => allowedNames.has(item.name))
-    : model.classes;
+  const visibleClasses =
+    graphLayer === 'domainOverview'
+      ? model.classes.filter((item) => (item.labels ?? []).length > 0)
+      : allowedNames
+        ? model.classes.filter((item) => allowedNames.has(item.name))
+        : model.classes;
 
   /**
    * The overview layer keeps every master entity as a node; entities an
    * existing view already covers are marked with a ring instead of being
-   * collapsed into view cards.
+   * collapsed into view cards. The domain overview marks shared entities the
+   * same way, counting how many domains a class belongs to.
    */
-  const viewCountByClass = graphLayer === 'overview' ? countViewsByClass(products) : null;
+  const viewCountByClass =
+    graphLayer === 'overview'
+      ? countViewsByClass(products)
+      : graphLayer === 'domainOverview'
+        ? domainCountsByClass(model)
+        : null;
 
   const nodes: OntologyVisualNode[] = visibleClasses.map((item) => ({
     id: classNodeId(item.name),
@@ -1174,7 +1207,9 @@ export default function OntologyGraph({
   graphLayer = 'full',
   products = [],
   activeProductId = null,
+  activeDomain = null,
   blackBox = false,
+  domainBlackBox = false,
   metricLayer = false,
   diagnostics: diagnosticsIndex = null,
   confirmations = null,
@@ -1192,6 +1227,8 @@ export default function OntologyGraph({
   preserveViewportRef,
 }: OntologyGraphProps) {
   const localize = useLocalize();
+  /** Domain overview keeps its own collapse switch, independent of product views. */
+  const effectiveBlackBox = graphLayer === 'domainOverview' ? domainBlackBox : blackBox;
   const containerRef = useRef<HTMLDivElement>(null);
   const graphRef = useRef<Graph | null>(null);
   const savedViewportRef = useRef<{ zoom: number; tx: number; ty: number } | null>(null);
@@ -1202,8 +1239,11 @@ export default function OntologyGraph({
       ontologyId: ontologyId ?? '',
       graphLayer,
       activeProductId,
+      // The domain segment is only meaningful on the single-domain layer; keeping
+      // it out elsewhere preserves the existing localStorage keys for other layers.
+      activeDomain: graphLayer === 'domain' ? activeDomain : null,
     }),
-    [activeProductId, graphLayer, ontologyId],
+    [activeDomain, activeProductId, graphLayer, ontologyId],
   );
   const positionsRef = useRef(new Map<string, OntologyVisualPosition>());
   const layoutKeyRef = useRef(layoutKey);
@@ -1232,23 +1272,30 @@ export default function OntologyGraph({
   const declaredDimensionsRef = useRef(declaredDimensions);
   declaredDimensionsRef.current = declaredDimensions;
   const visualGraph = useMemo(
-    () => buildVisualGraph(model, graphLayer, products, activeProductId),
-    [activeProductId, graphLayer, model, products],
+    () => buildVisualGraph(model, graphLayer, products, activeProductId, activeDomain),
+    [activeDomain, activeProductId, graphLayer, model, products],
   );
   /**
    * Every view becomes a group box on the overview layer. Members are the class
    * nodes the view covers, so classes used by several views can be detected.
    */
   const viewGroups = useMemo<OntologyViewGroup[]>(() => {
-    if (graphLayer !== 'overview' || products.length === 0) {
-      return [];
+    if (graphLayer === 'overview' && products.length > 0) {
+      return products.map((product) => ({
+        id: product.id,
+        title: product.name,
+        memberIds: [...new Set(product.entityNames)].map(classNodeId),
+      }));
     }
-    return products.map((product) => ({
-      id: product.id,
-      title: product.name,
-      memberIds: [...new Set(product.entityNames)].map(classNodeId),
-    }));
-  }, [graphLayer, products]);
+    if (graphLayer === 'domainOverview') {
+      return buildDomains(model).map((domain) => ({
+        id: domainGroupId(domain.name),
+        title: domain.name,
+        memberIds: domain.classNames.map(classNodeId),
+      }));
+    }
+    return [];
+  }, [graphLayer, model, products]);
   /**
    * A view draws a filtered slice of the master classes, so its metric layer has to
    * be filtered the same way. `null` means "no filter" (overview / full graph).
@@ -1878,7 +1925,7 @@ export default function OntologyGraph({
         node.position(position.x, position.y);
       }
     }
-    applyViewDecorations(graph, grouped, blackBox);
+    applyViewDecorations(graph, grouped, effectiveBlackBox);
     viewSignatureRef.current = viewGroupSignature(viewGroups, visualGraphRef.current.nodes);
     if (!readOnlyRef.current) {
       persistPositions();
@@ -1886,7 +1933,7 @@ export default function OntologyGraph({
     fitGraph();
   }, [
     applyViewDecorations,
-    blackBox,
+    effectiveBlackBox,
     fitGraph,
     metricLayer,
     model,
@@ -2375,8 +2422,8 @@ export default function OntologyGraph({
       });
     }
 
-    applyViewDecorations(graph, grouped, blackBox);
-    if (blackBox && diagnosticsIndex) {
+    applyViewDecorations(graph, grouped, effectiveBlackBox);
+    if (effectiveBlackBox && diagnosticsIndex) {
       for (const box of grouped.boxes) {
         const cell = graph.getCellById(viewBoxId(box.id));
         if (!cell) {
@@ -2642,7 +2689,6 @@ export default function OntologyGraph({
   }, [
     applySelection,
     applyViewDecorations,
-    blackBox,
     classRelationshipRefs,
     confirmationIndex,
     diagnosticsIndex,
@@ -2664,6 +2710,7 @@ export default function OntologyGraph({
     source,
     viewGroups,
     visualGraph,
+    effectiveBlackBox,
   ]);
 
   useEffect(() => {

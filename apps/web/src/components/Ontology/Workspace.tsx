@@ -154,6 +154,7 @@ import {
 } from './instantiateStatus';
 import type { OntologyGraphLayer } from './product';
 import { ProductGroupDialog, removeOntologyProduct } from './product';
+import { buildDomains } from './domain';
 import SelectionInspectorRail from './SelectionInspectorRail';
 import OntologyDeletionDescription from './DeletionDescription';
 import { planOntologyDeletion } from './deletionCascade';
@@ -507,6 +508,8 @@ export default function OntologyWorkspace({
   const [showConfirmations, setShowConfirmations] = useState(true);
   /** Overview only: collapse every view box into a single entity. */
   const [blackBox, setBlackBox] = useState(false);
+  /** Domain overview only: collapse every domain box into a single entity. */
+  const [domainBlackBox, setDomainBlackBox] = useState(false);
   const [addPanelOpen, setAddPanelOpen] = useState(false);
   const addPanelRef = useRef<HTMLDivElement>(null);
   const addToggleRef = useRef<HTMLDivElement>(null);
@@ -533,6 +536,8 @@ export default function OntologyWorkspace({
   const [classDialogOpen, setClassDialogOpen] = useState(false);
   const [classDialogError, setClassDialogError] = useState('');
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
+  /** Selected domain label; null means the all-domains overview. */
+  const [activeDomain, setActiveDomain] = useState<string | null>(null);
   const [reuseMode, setReuseMode] = useState(false);
   const [reuseSnapshot, setReuseSnapshot] = useState<ReuseSelectionSnapshot>({
     entities: [],
@@ -736,10 +741,16 @@ export default function OntologyWorkspace({
         : products.length > 0
           ? 'overview'
           : 'full'
-      : 'full';
+      : mode === 'graph'
+        ? graphLayer
+        : 'full';
 
   const groups = useMemo(() => buildEntityGroups(model), [model]);
   const counts = useMemo(() => countEntityGroups(groups), [groups]);
+  /** Labels aggregated from the ontology file, sorted by domain name. */
+  const domains = useMemo(() => buildDomains(model), [model]);
+  /** Whether the domain overview layer (all domains, no single selection) is active. */
+  const allDomainsActive = mode === 'graph' && graphLayer === 'domainOverview';
 
   const syncGateRef = useRef({ dirty: false, saving: false, history: false });
   syncGateRef.current.dirty = dirty || bindingDirty || hasPendingForm;
@@ -862,6 +873,7 @@ export default function OntologyWorkspace({
     setTextTab(stored?.textTab ?? 'ontology');
     setGraphLayer(stored?.graphLayer ?? 'full');
     setActiveProductId(stored?.activeProductId ?? null);
+    setActiveDomain(stored?.activeDomain ?? null);
     setMetricLayer(stored?.metricLayer ?? 'related');
     setViewHydratedId(selectedId);
   }, [selectedId]);
@@ -875,9 +887,10 @@ export default function OntologyWorkspace({
       textTab,
       graphLayer,
       activeProductId,
+      activeDomain,
       metricLayer,
     });
-  }, [activeProductId, graphLayer, metricLayer, mode, selectedId, textTab, viewHydratedId]);
+  }, [activeDomain, activeProductId, graphLayer, metricLayer, mode, selectedId, textTab, viewHydratedId]);
 
   useEffect(() => {
     saveSidebarCollapsed(sidebarCollapsed);
@@ -4308,6 +4321,7 @@ export default function OntologyWorkspace({
     graphControls.current?.selectEntity(null);
     setMetricLayer(false);
     setGraphLayer(graphLayer);
+    setActiveDomain(null);
   }, []);
 
   const toggleViewCreation = useCallback(() => {
@@ -4369,6 +4383,37 @@ export default function OntologyWorkspace({
   /** Collapse / expand the overview view boxes into single entities. */
   const toggleBlackBox = useCallback(() => {
     setBlackBox((current) => !current);
+  }, []);
+
+  /** Collapse / expand the domain overview boxes into single entities. */
+  const toggleDomainBlackBox = useCallback(() => {
+    setDomainBlackBox((current) => !current);
+  }, []);
+
+  /** Switch the canvas to the all-domains overview layer. */
+  const showAllDomainsFromSidebar = useCallback(() => {
+    setMode('graph');
+    setGraphLayer('domainOverview');
+    setActiveDomain(null);
+    setActiveProductId(null);
+    setMetricLayer(false);
+    setActiveEntity(null);
+    setInspectorSelection(null);
+    graphControls.current?.selectEntity(null);
+    requestAnimationFrame(() => graphControls.current?.fitGraph());
+  }, []);
+
+  /** Switch the canvas to a single-domain (flat) layer. */
+  const openDomainFromSidebar = useCallback((name: string) => {
+    setMode('graph');
+    setGraphLayer('domain');
+    setActiveDomain(name);
+    setActiveProductId(null);
+    setMetricLayer(false);
+    setActiveEntity(null);
+    setInspectorSelection(null);
+    graphControls.current?.selectEntity(null);
+    requestAnimationFrame(() => graphControls.current?.fitGraph());
   }, []);
 
   useEffect(() => {
@@ -4718,6 +4763,13 @@ export default function OntologyWorkspace({
               onDeleteView={dissolveProductGroup}
               blackBoxActive={blackBox}
               onToggleBlackBox={toggleBlackBox}
+              domains={domains}
+              activeDomain={mode === 'graph' ? activeDomain : null}
+              allDomainsActive={allDomainsActive}
+              domainBlackBoxActive={domainBlackBox}
+              onSelectDomain={openDomainFromSidebar}
+              onShowAllDomains={showAllDomainsFromSidebar}
+              onToggleDomainBlackBox={toggleDomainBlackBox}
               diagnostics={diagnosticsSession.index}
             />
             {pageTabButtons}
@@ -5477,8 +5529,10 @@ export default function OntologyWorkspace({
                   graphLayer={graphCanvasLayer}
                   products={products}
                   activeProductId={activeProductId}
+                  activeDomain={activeDomain}
                   metricLayer={canvasToolsEnabled ? metricLayer : false}
                   blackBox={blackBox}
+                  domainBlackBox={domainBlackBox}
                   diagnostics={diagnosticsSession.index}
                   confirmations={confirmationsQuery.data?.confirmations ?? null}
                   confirmationSummary={confirmationsQuery.data?.summary ?? null}

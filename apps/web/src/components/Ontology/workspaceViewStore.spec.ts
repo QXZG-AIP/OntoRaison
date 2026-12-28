@@ -28,6 +28,7 @@ describe('workspace view store', () => {
       textTab: 'binding',
       graphLayer: 'product',
       activeProductId: 'p1',
+      activeDomain: null,
       metricLayer: 'related',
     });
     expect(loadWorkspaceView('o1')).toMatchObject({ mode: 'products', activeProductId: 'p1' });

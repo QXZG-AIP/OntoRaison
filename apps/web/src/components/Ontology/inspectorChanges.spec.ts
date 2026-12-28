@@ -6,6 +6,7 @@ const cleanForm: InspectorFormValues = {
   name: '',
   displayName: '',
   aliases: [],
+  labels: [],
   description: '',
   version: '',
   abstract: false,

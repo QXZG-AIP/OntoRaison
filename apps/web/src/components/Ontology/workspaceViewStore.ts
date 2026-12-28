@@ -3,8 +3,9 @@ import { layoutStorageSuffix, type LayoutStoreKey } from './layoutStore';
 export type WorkspaceViewState = {
   mode: 'text' | 'graph' | 'products';
   textTab: 'ontology' | 'binding';
-  graphLayer: 'full' | 'overview' | 'product';
+  graphLayer: 'full' | 'overview' | 'product' | 'domainOverview' | 'domain';
   activeProductId: string | null;
+  activeDomain: string | null;
   metricLayer: false | 'related' | 'all';
 };
 
@@ -32,7 +33,11 @@ export function loadWorkspaceView(ontologyId: string): WorkspaceViewState | null
     if (
       (value.mode === 'text' || value.mode === 'graph' || value.mode === 'products') &&
       (value.textTab === 'ontology' || value.textTab === 'binding') &&
-      (value.graphLayer === 'full' || value.graphLayer === 'overview' || value.graphLayer === 'product') &&
+      (value.graphLayer === 'full' ||
+        value.graphLayer === 'overview' ||
+        value.graphLayer === 'product' ||
+        value.graphLayer === 'domainOverview' ||
+        value.graphLayer === 'domain') &&
       (value.metricLayer === false || value.metricLayer === 'related' || value.metricLayer === 'all')
     ) {
       return {
@@ -40,6 +45,7 @@ export function loadWorkspaceView(ontologyId: string): WorkspaceViewState | null
         textTab: value.textTab,
         graphLayer: value.graphLayer,
         activeProductId: typeof value.activeProductId === 'string' ? value.activeProductId : null,
+        activeDomain: typeof value.activeDomain === 'string' ? value.activeDomain : null,
         metricLayer: value.metricLayer,
       };
     }

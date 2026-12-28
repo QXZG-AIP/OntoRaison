@@ -14,6 +14,7 @@ export type InspectorFormValues = {
   name: string;
   displayName: string;
   aliases: string[];
+  labels: string[];
   description: string;
   version: string;
   abstract: boolean;
@@ -34,6 +35,7 @@ type InspectorSelectionValue = {
   name?: string;
   displayName?: string;
   aliases?: string[];
+  labels?: string[];
   description?: string;
   abstract?: boolean;
   instantiable?: boolean;
@@ -78,6 +80,7 @@ export function hasUnsavedInspectorChanges(
         form.name !== text(value.name) ||
         text(form.displayName) !== text(value.displayName) ||
         !sameList(form.aliases, value.aliases ?? []) ||
+        !sameList(form.labels, value.labels ?? []) ||
         text(form.description) !== text(value.description) ||
         form.abstract !== Boolean(value.abstract) ||
         form.instantiable !== Boolean(value.instantiable)
@@ -97,7 +100,8 @@ export function hasUnsavedInspectorChanges(
         form.from !== text(value.from) ||
         form.to !== text(value.to) ||
         text(form.description) !== text(value.description) ||
-        form.cardinality !== text(value.cardinality)
+        form.cardinality !== text(value.cardinality) ||
+        !sameList(form.labels, value.labels ?? [])
       );
     case 'function':
       return (
@@ -111,6 +115,7 @@ export function hasUnsavedInspectorChanges(
         form.name !== text(value.name) ||
         text(form.displayName) !== text(value.displayName) ||
         !sameList(form.aliases, value.aliases ?? []) ||
+        !sameList(form.labels, value.labels ?? []) ||
         text(form.description) !== text(value.description) ||
         form.guidance !== text(value.guidance)
       );
@@ -119,7 +124,8 @@ export function hasUnsavedInspectorChanges(
         form.name !== text(value.name) ||
         text(form.displayName) !== text(value.displayName) ||
         text(form.description) !== text(value.description) ||
-        form.definition !== text(value.definition)
+        form.definition !== text(value.definition) ||
+        !sameList(form.labels, value.labels ?? [])
       );
     default:
       return false;

@@ -7,11 +7,15 @@ export type LayoutStoreKey = {
   ontologyId: string;
   graphLayer: string;
   activeProductId?: string | null;
+  activeDomain?: string | null;
 };
 
 export function layoutStorageSuffix(key: LayoutStoreKey): string {
   const product = key.activeProductId?.trim() || '-';
-  return `${key.ontologyId}:${key.graphLayer}:${product}`;
+  const domain = key.activeDomain?.trim() ? encodeURIComponent(key.activeDomain.trim()) : null;
+  return domain
+    ? `${key.ontologyId}:${key.graphLayer}:${product}:${domain}`
+    : `${key.ontologyId}:${key.graphLayer}:${product}`;
 }
 
 function storageKey(key: LayoutStoreKey): string {

@@ -65,6 +65,7 @@ import {
   updateOntologyStandard,
 } from './model';
 import { isSameEntityTarget } from './entities';
+import { buildDomains, type OntologyDomain } from './domain';
 import { ClassBindingPanel } from './binding';
 import { MentionTextarea } from './mention';
 import ClassBindingEditor from './binding/ClassBindingEditor';
@@ -659,7 +660,7 @@ function InlineIssueList({
 }
 
 
-type ClassTab = 'basic' | 'properties' | 'functions' | 'metrics' | 'relationships' | 'binding';
+type ClassTab = 'basic' | 'properties' | 'functions' | 'metrics' | 'relationships' | 'binding' | 'domain';
 
 const CLASS_TAB_KEYS = {
   basic: 'com_ui_ontology_class_entity_tab',
@@ -668,24 +669,27 @@ const CLASS_TAB_KEYS = {
   relationships: 'com_ui_ontology_relationship_section',
   binding: 'com_ui_ontology_binding_tab',
   functions: 'com_ui_ontology_function_section',
+  domain: 'com_ui_ontology_domains_tab',
 } as const;
 
 /** Metric detail tabs: the basic form plus one tab per outbound reference group. */
-type MetricTab = 'metric' | 'facts' | 'dimensions' | 'judgedBy';
+type MetricTab = 'metric' | 'facts' | 'dimensions' | 'judgedBy' | 'domain';
 
 const METRIC_TAB_KEYS = {
   metric: 'com_ui_ontology_metric_section',
   facts: 'com_ui_ontology_metric_facts',
   dimensions: 'com_ui_ontology_metric_dimensions',
   judgedBy: 'com_ui_ontology_standard_section',
+  domain: 'com_ui_ontology_domains_tab',
 } as const;
 
 /** Standard detail tabs: the basic form plus its reverse reference list. */
-type StandardTab = 'standard' | 'references';
+type StandardTab = 'standard' | 'references' | 'domain';
 
 const STANDARD_TAB_KEYS = {
   standard: 'com_ui_ontology_standard_section',
   references: 'com_ui_ontology_standard_metrics',
+  domain: 'com_ui_ontology_domains_tab',
 } as const;
 
 const METRIC_TABS = Object.keys(METRIC_TAB_KEYS) as MetricTab[];
@@ -727,6 +731,148 @@ function DetailTabBar<T extends string>({
   );
 }
 
+/** A jumpable member row inside a domain, resolved against the current model. */
+function domainMemberEntries(
+  domain: OntologyDomain,
+  selection: GraphSelection,
+  model: OntologyModel,
+): Array<{ key: string; label: string; target: OntologyEntityTarget }> {
+  const isSelf = (kind: string, name: string): boolean => {
+    switch (selection.kind) {
+      case 'class':
+        return kind === 'class' && name === selection.value.name;
+      case 'relationship':
+        return kind === 'relationship' && name === selection.value.definitionName;
+      case 'metric':
+        return kind === 'metric' && name === selection.value.name;
+      case 'standard':
+        return kind === 'standard' && name === selection.value.name;
+      default:
+        return false;
+    }
+  };
+  const entries: Array<{ key: string; label: string; target: OntologyEntityTarget }> = [];
+  for (const name of domain.classNames) {
+    if (isSelf('class', name)) {
+      continue;
+    }
+    const item = model.classes.find((candidate) => candidate.name === name);
+    entries.push({ key: `class:${name}`, label: item?.displayName || name, target: { kind: 'class', name } });
+  }
+  for (const name of domain.relationshipNames) {
+    if (isSelf('relationship', name)) {
+      continue;
+    }
+    const item = model.relationships.find((candidate) => candidate.definitionName === name);
+    entries.push({
+      key: `relationship:${name}`,
+      label: item?.displayName || name,
+      target: { kind: 'relationship', id: item?.id ?? `relationship:${name}:0` },
+    });
+  }
+  for (const name of domain.metricNames) {
+    if (isSelf('metric', name)) {
+      continue;
+    }
+    const item = model.metrics.find((candidate) => candidate.name === name);
+    entries.push({ key: `metric:${name}`, label: item?.displayName || name, target: { kind: 'metric', name } });
+  }
+  for (const name of domain.standardNames) {
+    if (isSelf('standard', name)) {
+      continue;
+    }
+    const item = model.standards.find((candidate) => candidate.name === name);
+    entries.push({ key: `standard:${name}`, label: item?.displayName || name, target: { kind: 'standard', name } });
+  }
+  return entries;
+}
+
+/**
+ * 「域视图」页签：所属域可增删，域内成员按域分组列出并可点击跳转，其余域只读展示。
+ */
+function DomainTabContent({
+  selection,
+  model,
+  labels,
+  disabled,
+  onChangeLabels,
+  onSelectTarget,
+}: {
+  selection: GraphSelection;
+  model: OntologyModel;
+  labels: string[];
+  disabled: boolean;
+  onChangeLabels: (value: string[]) => void;
+  onSelectTarget: (target: OntologyEntityTarget) => void;
+}) {
+  const localize = useLocalize();
+  const domains = useMemo(() => buildDomains(model), [model]);
+  const labelSet = new Set(labels);
+  const myDomains = domains.filter((domain) => labelSet.has(domain.name));
+  const otherDomains = domains.filter((domain) => !labelSet.has(domain.name));
+  return (
+    <div className="space-y-3">
+      <AliasInput
+        label={localize('com_ui_ontology_labels')}
+        hint={localize('com_ui_ontology_labels_hint')}
+        placeholder={localize('com_ui_ontology_labels_placeholder')}
+        value={labels}
+        onChange={onChangeLabels}
+        disabled={disabled}
+        testId="labels-input"
+      />
+      {myDomains.length === 0 ? (
+        <p className="text-xs text-text-tertiary">{localize('com_ui_ontology_domain_none')}</p>
+      ) : (
+        myDomains.map((domain) => {
+          const members = domainMemberEntries(domain, selection, model);
+          if (members.length === 0) {
+            return null;
+          }
+          return (
+            <div key={domain.name} className="space-y-1">
+              <p className="text-[11px] font-medium text-text-tertiary">
+                {localize('com_ui_ontology_domain_members')} · {domain.name}
+              </p>
+              <ul className="space-y-0.5">
+                {members.map((member) => (
+                  <li key={member.key}>
+                    <button
+                      type="button"
+                      onClick={() => onSelectTarget(member.target)}
+                      className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs text-text-primary hover:bg-surface-hover"
+                    >
+                      <span className="min-w-0 flex-1 truncate">{member.label}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })
+      )}
+      {otherDomains.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-[11px] font-medium text-text-tertiary">
+            {localize('com_ui_ontology_domain_other')}
+          </p>
+          <div className="flex flex-wrap gap-1">
+            {otherDomains.map((domain) => (
+              <span
+                key={domain.name}
+                className="max-w-full truncate rounded-sm bg-surface-secondary px-1.5 py-0.5 text-xs text-text-secondary"
+              >
+                {domain.name}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      <p className="text-xs text-text-tertiary">{localize('com_ui_ontology_labels_hint')}</p>
+    </div>
+  );
+}
+
 function selectionName(selection: GraphSelection): string {
   return selection.kind === 'ontology' ? selection.value.ontology : selection.value.name;
 }
@@ -741,11 +887,21 @@ function selectionAliases(selection: GraphSelection): string[] {
     : [];
 }
 
+function selectionLabels(selection: GraphSelection): string[] {
+  return selection.kind === 'class' ||
+    selection.kind === 'relationship' ||
+    selection.kind === 'metric' ||
+    selection.kind === 'standard'
+    ? [...(selection.value.labels ?? [])]
+    : [];
+}
+
 function formForSelection(target: GraphSelection): InspectorFormValues {
   return {
     name: selectionName(target),
     displayName: selectionDisplayName(target),
     aliases: selectionAliases(target),
+    labels: selectionLabels(target),
     description: target.value.description,
     version: target.kind === 'ontology' ? target.value.version : '',
     abstract: target.kind === 'class' && target.value.abstract,
@@ -910,7 +1066,7 @@ export default function OntologyInspector({
   const [relationshipDraft, setRelationshipDraft] = useState<RelationshipDraft | null>(null);
   const [newRelationshipError, setNewRelationshipError] = useState('');
   const [form, setForm] = useState(() => formForSelection(selection));
-  const { name, displayName, aliases, description, version, instantiable, cardinality,
+  const { name, displayName, aliases, labels, description, version, instantiable, cardinality,
     from, to, datatype, values, required, definition, guidance } = form;
   const [error, setError] = useState('');
   const [fieldBlocked, setFieldBlocked] = useState(false);
@@ -1803,7 +1959,7 @@ export default function OntologyInspector({
                 }`}
               >
                 {localize(CLASS_TAB_KEYS[tab])}
-                <SeverityDot severity={classTabSeverities[tab]} />
+                <SeverityDot severity={tab === 'domain' ? null : classTabSeverities[tab]} />
               </button>
             ))}
           </div>
@@ -1827,7 +1983,7 @@ export default function OntologyInspector({
           />
         )}
 
-        {!creating && classItem && diagnostics?.severityForClass(classItem.name) ? (
+        {!creating && classItem && classTab !== 'domain' && diagnostics?.severityForClass(classItem.name) ? (
           (() => {
             // The inline relationship form fills the panel, so its summary steps aside.
             if (panelFormOpen) {
@@ -1914,6 +2070,27 @@ export default function OntologyInspector({
                 value={aliases}
                 onChange={(value) => editField('aliases', value)}
                 disabled={!canEdit}
+              />
+            )}
+            {(classItem || metric || standard) && (
+              <AliasInput
+                label={localize('com_ui_ontology_labels')}
+                hint={localize('com_ui_ontology_labels_hint')}
+                placeholder={localize('com_ui_ontology_labels_placeholder')}
+                value={labels}
+                onChange={(value) => editField('labels', value)}
+                disabled={!canEdit}
+                testId="labels-input"
+              />
+            )}
+            {relationship && (
+              <DomainTabContent
+                selection={selection}
+                model={model}
+                labels={labels}
+                disabled={!canEdit}
+                onChangeLabels={(value) => editField('labels', value)}
+                onSelectTarget={onSelectTarget}
               />
             )}
             {property && (
@@ -2104,7 +2281,7 @@ export default function OntologyInspector({
           </>
         )}
 
-        {!creating && metric && metricTab !== 'metric' && (
+        {!creating && metric && metricTab !== 'metric' && metricTab !== 'domain' && (
           <div
             className="space-y-3"
             data-confirmation-highlight={
@@ -2154,6 +2331,24 @@ export default function OntologyInspector({
             onSelectMetric={(metricName) => onSelectTarget({ kind: 'metric', name: metricName })}
           />
         )}
+
+        {!creating &&
+          (classItem
+            ? classTab === 'domain'
+            : metric
+              ? metricTab === 'domain'
+              : standard
+                ? standardTab === 'domain'
+                : false) && (
+            <DomainTabContent
+              selection={selection}
+              model={model}
+              labels={labels}
+              disabled={!canEdit}
+              onChangeLabels={(value) => editField('labels', value)}
+              onSelectTarget={onSelectTarget}
+            />
+          )}
 
         {!creating && classItem && classTab === 'properties' && (
           <div className="space-y-2">

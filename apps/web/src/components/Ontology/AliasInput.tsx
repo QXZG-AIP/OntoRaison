@@ -13,6 +13,8 @@ interface AliasInputProps {
   disabled?: boolean;
   hint?: string;
   placeholder?: string;
+  /** Test id for the tag container; keep aliases and labels distinguishable. */
+  testId?: string;
 }
 
 /** Separators accepted when typing or pasting several aliases at once. */
@@ -30,6 +32,7 @@ export default function AliasInput({
   disabled = false,
   hint,
   placeholder,
+  testId = 'alias-input',
 }: AliasInputProps) {
   const localize = useLocalize();
   const inputId = useId();
@@ -80,7 +83,7 @@ export default function AliasInput({
         {hint && <HintTip text={hint} />}
       </label>
       <div
-        data-testid="alias-input"
+        data-testid={testId}
         className="flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-lg border border-border-light bg-presentation px-2 py-1.5 text-sm text-text-primary focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
       >
         {value.map((alias) => (
