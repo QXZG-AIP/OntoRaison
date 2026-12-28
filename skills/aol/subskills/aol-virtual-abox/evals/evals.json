@@ -16,7 +16,7 @@
     {
       "id": 3,
       "prompt": "算产线冲压一线本月产量（throughput 指标）",
-      "expected_output": "R3a 指标结构化路径。throughput.facts=[Cycle]，dimensions=[Line,Station,Shift,Cycle.starttime]，guidance 指定 PayPoint 汇总口径。生成聚合 SQL：按 Cycle 好品数汇总，Line 按 PayPoint 工位汇总。aol-db 执行，结果含数值+口径注记+judgedBy 分档解读。",
+      "expected_output": "R3a 指标结构化路径。throughput.facts=[Cycle]，dimensions=[Line,Station,Shift]，timeDimensions=[Cycle.starttime]，guidance 指定 PayPoint 汇总口径。生成聚合 SQL：按 Cycle 好品数汇总，Line 按 PayPoint 工位汇总，时间切片取自 timeDimensions。aol-db 执行，结果含数值+口径注记+judgedBy 分档解读。",
       "files": []
     },
     {

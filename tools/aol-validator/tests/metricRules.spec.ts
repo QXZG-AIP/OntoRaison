@@ -1,5 +1,5 @@
 /**
- * Semantic rules for top-level metrics: R10 extension and R53–R58.
+ * Semantic rules for top-level metrics: R10 extension and R53–R58, R61–R62.
  *
  * Port of $PY/tests/test_metric_rules.py.
  *
@@ -20,11 +20,14 @@ classes:
   OrderItem: {}
   Refund: {}
   ProductCost: {}
-  Product: {}
+  Product:
+    properties:
+      name: { type: string }
   Platform: {}
   Order:
     properties:
       orderDate: { type: date }
+      shipDate: { type: datetime }
 relationships:
   placedOn: { from: Order, to: Platform }
 metrics:
@@ -40,7 +43,13 @@ function ids(report: ValidationReport, ruleId: string) {
   return report.allFindings.filter((f) => f.ruleId === ruleId);
 }
 
-function metric(name: string, facts: string[], dims?: string[], derived?: string[]): string {
+function metric(
+  name: string,
+  facts: string[],
+  dims?: string[],
+  derived?: string[],
+  timeDims?: string[],
+): string {
   const lines = [
     `  ${name}:`,
     `    displayName: ${name}`,
@@ -53,6 +62,9 @@ function metric(name: string, facts: string[], dims?: string[], derived?: string
   }
   if (derived !== undefined) {
     lines.push(`    derivedFrom: [${derived.join(', ')}]`);
+  }
+  if (timeDims !== undefined) {
+    lines.push(`    timeDimensions: [${timeDims.join(', ')}]`);
   }
   return lines.join('\n') + '\n';
 }
@@ -114,7 +126,7 @@ describe('R54 — metric dimensions', () => {
   it('accepts classes, Class.prop and qualified refs', () => {
     // test_r54_ok
     const report = run(
-      metric('sales', ['OrderItem'], ['Product', 'Order.orderDate', 'Fin:Region.city']),
+      metric('sales', ['OrderItem'], ['Product', 'Fin:Region.city'], undefined, ['Order.orderDate']),
     );
     expect(ids(report, 'R54')).toEqual([]);
   });
@@ -188,7 +200,7 @@ describe('R56 — derived metric dimensions', () => {
   it('accepts a subset of the base intersection', () => {
     // test_r56_ok_subset_of_intersection
     const report = run(
-      metric('amount', ['OrderItem'], ['Product', 'Platform', 'Order.orderDate']) +
+      metric('amount', ['OrderItem'], ['Product', 'Platform'], undefined, ['Order.orderDate']) +
         metric('cost', ['ProductCost'], ['Product', 'Platform']) +
         metric('margin', ['OrderItem', 'ProductCost'], ['Product'], ['amount', 'cost']),
     );
@@ -198,13 +210,14 @@ describe('R56 — derived metric dimensions', () => {
   it('flags a dimension outside the intersection', () => {
     // test_r56_dimension_outside_intersection
     const report = run(
-      metric('amount', ['OrderItem'], ['Product', 'Order.orderDate']) +
+      metric('amount', ['OrderItem'], ['Product'], undefined, ['Order.orderDate']) +
         metric('cost', ['ProductCost'], ['Product']) +
         metric(
           'margin',
           ['OrderItem', 'ProductCost'],
-          ['Product', 'Order.orderDate'],
+          ['Product'],
           ['amount', 'cost'],
+          ['Order.orderDate'],
         ),
     );
     const found = ids(report, 'R56');
@@ -220,6 +233,32 @@ describe('R56 — derived metric dimensions', () => {
         metric('margin', ['OrderItem'], ['Platform'], ['amount', 'Fin:cost']),
     );
     expect(ids(report, 'R56')).toEqual([]);
+  });
+});
+
+describe('R56 — derived timeDimensions intersection', () => {
+  it('flags time dimension not shared by bases', () => {
+    const yaml =
+      metric('base', ['Order'], undefined, undefined, ['Order.orderDate']) +
+      metric('derived', ['Order'], undefined, ['base'], ['Order.shipDate']);
+    const found = ids(run(yaml), 'R56');
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toBe(
+      "Metric 'derived' time dimension 'Order.shipDate' is not supported by all base metrics ['base'].",
+    );
+    expect(found[0].context).toEqual({
+      metric: 'derived',
+      ref: 'Order.shipDate',
+      field: 'timeDimensions',
+      allowed: ['Order.orderDate'],
+    });
+  });
+
+  it('skips when a base is qualified', () => {
+    const yaml =
+      metric('base', ['Order'], undefined, undefined, ['Order.orderDate']) +
+      metric('derived', ['Order'], undefined, ['base', 'Fin:other'], ['Order.shipDate']);
+    expect(ids(run(yaml), 'R56')).toEqual([]);
   });
 });
 
@@ -309,6 +348,87 @@ describe('R58 — metric judgedBy', () => {
     const report = runWithStandards(metric('examScore', ['Exam']));
     expect(ids(report, 'R58')).toEqual([]);
     expect(report.errorCount).toBe(0);
+  });
+});
+
+// ── R61 ─────────────────────────────────────────────────────────────────────
+
+describe('R61 — metric timeDimensions', () => {
+  it('accepts multiple date/datetime axes and qualified refs', () => {
+    const report = run(
+      metric('sales', ['Order'], undefined, undefined, [
+        'Order.orderDate',
+        'Order.shipDate',
+        'Fin:Order.shipDate',
+      ]),
+    );
+    expect(ids(report, 'R61')).toEqual([]);
+  });
+
+  it('flags undeclared class', () => {
+    const report = run(metric('sales', ['Order'], undefined, undefined, ['Missing.orderDate']));
+    const found = ids(report, 'R61');
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toBe(
+      "Metric 'sales' time dimension 'Missing.orderDate' does not reference a declared class.",
+    );
+    expect(found[0].context).toEqual({
+      metric: 'sales',
+      ref: 'Missing.orderDate',
+      field: 'timeDimensions',
+    });
+  });
+
+  it('flags non-data property', () => {
+    const report = run(metric('sales', ['Order'], undefined, undefined, ['Order.placedOn']));
+    expect(ids(report, 'R61')[0].message).toBe(
+      "Metric 'sales' time dimension 'Order.placedOn': 'placedOn' is not a data property of class 'Order'.",
+    );
+  });
+
+  it('flags non-time type', () => {
+    const report = run(metric('sales', ['Order'], undefined, undefined, ['Product.name']));
+    expect(ids(report, 'R61')[0].message).toContain('is not a date/datetime data property');
+  });
+
+  it('does not resolve inherited properties (direct only)', () => {
+    // Order 继承 Base 的 orderDate(date)，但 Order 直接声明里没有 → R61 报 not a data property
+    const header = HEADER.replace(
+      '  Order:\n    properties:\n      orderDate: { type: date }\n      shipDate: { type: datetime }',
+      '  Base:\n    properties:\n      orderDate: { type: date }\n  Order: {}',
+    );
+    const yaml = metric('sales', ['Order'], undefined, undefined, ['Order.orderDate']);
+    const report = validateContent(header + yaml, { filePath: 'm.aol.yaml' });
+    expect(ids(report, 'R61')[0].message).toContain('is not a data property of class');
+  });
+});
+
+// ── R62 ─────────────────────────────────────────────────────────────────────
+
+describe('R62 — dimensions time separation', () => {
+  it('flags date property left in dimensions', () => {
+    const report = run(metric('sales', ['Order'], ['Order.orderDate']));
+    const found = ids(report, 'R62');
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toBe(
+      "Metric 'sales' dimension 'Order.orderDate' is a date/datetime data property; move it to timeDimensions.",
+    );
+    expect(found[0].context).toEqual({
+      metric: 'sales',
+      ref: 'Order.orderDate',
+      field: 'dimensions',
+    });
+  });
+
+  it('skips qualified refs', () => {
+    const report = run(metric('sales', ['Order'], ['Fin:Order.orderDate']));
+    expect(ids(report, 'R62')).toEqual([]);
+  });
+
+  it('leaves existence problems to R54', () => {
+    const report = run(metric('sales', ['Order'], ['Missing.orderDate']));
+    expect(ids(report, 'R62')).toEqual([]);
+    expect(ids(report, 'R54')).toHaveLength(1);
   });
 });
 

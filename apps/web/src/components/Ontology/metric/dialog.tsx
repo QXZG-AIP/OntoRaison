@@ -19,6 +19,7 @@ export type MetricDraft = Pick<
   | 'guidance'
   | 'facts'
   | 'dimensions'
+  | 'timeDimensions'
   | 'derivedFrom'
   | 'judgedBy'
 >;
@@ -37,6 +38,7 @@ function toDraft(metric: OntologyMetric, isNew: boolean): MetricDraft {
     guidance: isNew ? '' : metric.guidance,
     facts: metric.facts,
     dimensions: metric.dimensions,
+    timeDimensions: metric.timeDimensions,
     derivedFrom: metric.derivedFrom,
     judgedBy: metric.judgedBy,
   };

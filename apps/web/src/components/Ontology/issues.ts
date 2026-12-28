@@ -263,9 +263,31 @@ function formatDiagnostic(localize: Localize, issue: LocatedIssue): string {
           detail = text('cycle', { cycle: context.cycle.join(' → ') });
         }
         break;
-      case 'R56':
-        setPath('metrics', context.metric, 'dimensions');
-        detail = text('metric_scope', { ref: value(ref) });
+      case 'R56': {
+        const time = context.field === 'timeDimensions';
+        path = diagnosticPath(
+          ['metrics', context.metric, time ? 'timeDimensions' : 'dimensions'].filter(
+            (part): part is string => typeof part === 'string',
+          ),
+        );
+        detail = text(time ? 'metric_time_scope' : 'metric_scope', { ref: value(ref) });
+        break;
+      }
+      case 'R61':
+        path = diagnosticPath(
+          ['metrics', context.metric, 'timeDimensions'].filter(
+            (part): part is string => typeof part === 'string',
+          ),
+        );
+        detail = text('time_dimension_reference', { ref: value(ref) });
+        break;
+      case 'R62':
+        path = diagnosticPath(
+          ['metrics', context.metric, 'dimensions'].filter(
+            (part): part is string => typeof part === 'string',
+          ),
+        );
+        detail = text('time_dimension_separation', { ref: value(ref) });
         break;
       case 'R57':
         setPath('metrics', context.metric, 'facts');

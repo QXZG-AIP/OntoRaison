@@ -10,9 +10,9 @@
 
 **锚点下沉到「含义说明」**：不要把单元挂在实体（类/指标）整体上。锚点要具体到会变的那个说明——某属性的含义（`item` = 属性名，`itemKind` = `property`）、某函数的含义（`itemKind` = `function`），或对象自身的含义说明（省略 `item`）。`kind` + `ref` 只表示这条说明归属哪个对象；实体行上的进度/角标是它名下所有说明的汇总。
 
-**再下沉到含义说明里的字段**：同一个含义说明里，容易对不齐的往往只是其中一段——方法的定义（`field` = `definition`）、指标的计算方法与约束（`field` = `guidance`）、指标的维度（`field` = `dimensions`）。这类字段口径分歧大、复用广，**优先给它们单独建单元**；省略 `field` 表示核的正是这条说明本身（描述）。注意：指标的「关联实体」（`facts`）与「派生」（`derivedFrom`）不建口径单元。
+**再下沉到含义说明里的字段**：同一个含义说明里，容易对不齐的往往只是其中一段——方法的定义（`field` = `definition`）、指标的计算方法与约束（`field` = `guidance`）、指标的维度（`field` = `dimensions`）、指标的时间维度（`field` = `timeDimensions`）。这类字段口径分歧大、复用广，**优先给它们单独建单元**；省略 `field` 表示核的正是这条说明本身（描述）。注意：指标的「关联实体」（`facts`）与「派生」（`derivedFrom`）不建口径单元。
 
-**颗粒度纪律**：一个单元只放一个判断；不要把「实体叫什么」这类结构问题当口径单元，也不要无意义地切碎（`field` 只用于方法定义 / 指标计算方法与约束 / 指标维度这几个真正容易对不齐的字段）。
+**颗粒度纪律**：一个单元只放一个判断；不要把「实体叫什么」这类结构问题当口径单元，也不要无意义地切碎（`field` 只用于方法定义 / 指标计算方法与约束 / 指标维度 / 指标时间维度这几个真正容易对不齐的字段）。
 
 ## 2. 值得核三档与分流
 
@@ -85,7 +85,7 @@
 | 单条确认 | `POST "$BASE/ontologies/:id/confirmations/:unitId/confirm"`，body `{ userQuote, sourceSession }` |
 | 移入历史 / 孤儿池 | `DELETE "$BASE/ontologies/:id/confirmations/:unitId"` |
 
-每个 unit：`{ unitId?, anchor: { kind, ref, item?, itemKind?, field? }, statement, impact?, worth? }`，其中 `item` + `itemKind` 指明这条口径挂在哪个含义说明上（属性 `property` / 函数 `function`；省略 `item` 即对象自身的含义说明）；`field` 再下沉到这段说明里的具体字段（`definition` 方法定义 / `guidance` 指标计算方法与约束 / `dimensions` 指标维度；省略即这条说明的表述本身）。`sourceSession` 传本次会话标识，供追溯。
+每个 unit：`{ unitId?, anchor: { kind, ref, item?, itemKind?, field? }, statement, impact?, worth? }`，其中 `item` + `itemKind` 指明这条口径挂在哪个含义说明上（属性 `property` / 函数 `function`；省略 `item` 即对象自身的含义说明）；`field` 再下沉到这段说明里的具体字段（`definition` 方法定义 / `guidance` 指标计算方法与约束 / `dimensions` 指标维度 / `timeDimensions` 指标时间维度；省略即这条说明的表述本身）。`sourceSession` 传本次会话标识，供追溯。
 
 **`unitId` 是稳定锚点 id（同一口径内容的稳定标识）**：内容变更时保持同一 `unitId`，服务端据此按内容指纹把「已确认」降级为「需重新确认」；待确认内容变更则保持待确认；`unitId` 消失即进历史 / 孤儿池。因此改口径时**沿用原 `unitId`**，不要另起新 id。
 
@@ -106,7 +106,7 @@
 
 - 类：对象自身含义说明、各属性的含义（`itemKind=property`）、各函数的含义与定义（`itemKind=function`，`field=definition`）。
 - 关系：只核 `description`。
-- 指标：自身含义说明、`guidance`（计算方法与约束）、`dimensions`（维度）。
+- 指标：自身含义说明、`guidance`（计算方法与约束）、`dimensions`（维度）、`timeDimensions`（时间维度）。
 - 标准：自身含义说明（复用无 `field` 的历史锚点）。
 
 不建单元的部分：指标的「关联实体」（`facts`）与「派生」（`derivedFrom`），以及「实体叫什么」这类纯结构问题。

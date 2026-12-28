@@ -1,5 +1,5 @@
 {
-  "$comment": "本体驱动数据分析结构化结果模板（兼容并组合 aol-virtual-abox 的 metric-report / edgeset / instance 形态）。",
+  "$comment": "本体驱动数据分析结构化结果模板（兼容并组合 aol-virtual-abox 的 metric-report / edgeset / instance 形态）。metricReport.dimensions 数组混装类切片与时间切片（结构不变）；时间粒度切片来自指标 timeDimensions（核心规范 §8）。",
   "question": "分析各产线产量达标情况，并对异常工位下钻定位超节拍设备与平均节拍",
   "ontology": "qxzg.production-line@1.0.0",
   "binding": "qxzg.production-line.pg",
@@ -41,7 +41,7 @@
           "reason": "facts 类 Cycle 无 classBindings 条目（V1）",
           "guidance": "产量统计好品数（modeltype 为 GOOD 的 Cycle）；产线按其 PayPoint Station（hasStationPaypoint）汇总",
           "deviations": [
-            "月粒度属业务日历，guidance 要求用 Shift.shiftdate；Shift 类与 producedIn 关系在本绑定不可达 → 降级为自然月 Cycle.starttime（spec §4.3 偏差注记义务）"
+            "月粒度属业务日历，timeDimensions 声明 Shift.shiftdate；Shift 类与 producedIn 关系在本绑定不可达 → 降级为自然月 Cycle.starttime（spec §4.3 偏差注记义务）"
           ],
           "explored": ["cycles(asset_id, starttime, modeltype) 来自 aol-db schema 探查"],
           "fromBinding": ["lines←stations←assets JOIN 键来自 hasStationPaypoint/hasAssetPaypoint"]

@@ -3,8 +3,8 @@
  * validatePair / validatePairContent / listRules / isBindingFileName.
  *
  * Task 5 landed the engine with an empty registry; Tasks 6–9 completed the
- * rule set: 21 core + 14 intra-binding + 12 cross-document binding rules
- * (47 total). Cross-document rules guard on `ontologyResolution` — memory
+ * rule set, now 23 core + 26 binding rules (49 total). Cross-document rules
+ * guard on `ontologyResolution` — memory
  * calls set it to `null` (no ontology, no disk, no cross-doc findings; M8),
  * file-path calls run the resolveOntology disk discovery.
  *
@@ -46,7 +46,7 @@ describe('package surface', () => {
     expect(VERSION).toBe('0.1.0');
   });
 
-  it('listRules reflects the 21 core + 26 binding rules (verbatim descriptions)', () => {
+  it('listRules reflects the 23 core + 26 binding rules (verbatim descriptions)', () => {
     // Tasks 6/7 pin the core rule set; Tasks 8/9 pin the full binding set —
     // descriptions verbatim from the Python `get_all_rules()` dump (see the
     // task-8/task-9 report probes). The binding map now leads with the
@@ -81,6 +81,8 @@ describe('package surface', () => {
         'Derived metric dimensions must be within the intersection of base metric dimensions',
       R57: 'Derived metric facts should cover the facts of its base metrics',
       R58: 'Metric judgedBy must reference declared standards',
+      R61: 'Metric timeDimensions must reference declared date/datetime data properties',
+      R62: 'Metric dimensions must not contain local date/datetime property references',
     });
     const binding = listRules('binding');
     expect(binding).toEqual({
@@ -125,6 +127,7 @@ describe('package surface', () => {
       'B6', 'B8', 'B10', 'B14', 'B15', 'B17', 'B19', 'B20', 'B22',
       'B28', 'B30', 'B32', 'B33', 'B36',
       'R43', 'R9', 'R30', 'R59', 'R60', 'R53', 'R54', 'R55', 'R56', 'R57', 'R58',
+      'R61', 'R62',
       'R6', 'R10', 'R11', 'R12', 'R13', 'R18', 'R19', 'R20', 'R21', 'R22',
     ]);
   });

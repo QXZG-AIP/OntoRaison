@@ -3,7 +3,7 @@
 
 ontology: ecom.channel.review
 version: 1.0.1
-aolVersion: 0.10.0
+aolVersion: 0.11.0
 displayName: 电商渠道复盘订单状态
 description: 最小订单状态本体，用于命名个体与值映射端到端冒烟。
 

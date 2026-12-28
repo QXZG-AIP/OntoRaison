@@ -1136,7 +1136,11 @@ function highlightNeighborhood(graph: Graph, nodeId: string, index: VisualIndex)
 
 function highlightMetricContext(graph: Graph, metric: OntologyMetric, declaredDimensions: ReadonlySet<string>): void {
   const facts = new Set(metric.facts);
-  const dimensions = new Set(metric.dimensions.filter((ref) => declaredDimensions.has(ref)).map(dimensionClassName));
+  const dimensions = new Set(
+    [...metric.dimensions, ...metric.timeDimensions]
+      .filter((ref) => declaredDimensions.has(ref))
+      .map(dimensionClassName),
+  );
   for (const cell of graph.getNodes()) {
     const name = classNameFromNodeId(cell.id);
     if (name) {
@@ -1274,7 +1278,7 @@ function assignMetricPositions(input: {
         metric.derivedFrom.length === 0 ||
         metric.derivedFrom.some((name) => placedNames.has(name)) ||
         metric.facts.some((name) => positions.has(classNodeId(name))) ||
-        metric.dimensions.some((reference) =>
+        [...metric.dimensions, ...metric.timeDimensions].some((reference) =>
           declaredDimensions.has(reference) && positions.has(classNodeId(dimensionClassName(reference)))),
     );
     const metric = pending.splice(readyIndex === -1 ? 0 : readyIndex, 1)[0];
@@ -1284,7 +1288,7 @@ function assignMetricPositions(input: {
     const stored = positions.get(metricNodeId(metric.name));
     const factName =
       metric.facts.find((name) => positions.has(classNodeId(name))) ??
-      metric.dimensions
+      [...metric.dimensions, ...metric.timeDimensions]
         .filter((reference) => declaredDimensions.has(reference))
         .map((reference) => dimensionClassName(reference))
         .find((name) => positions.has(classNodeId(name)));
@@ -2521,7 +2525,7 @@ export default function OntologyGraph({
           },
         });
         const dimGroups = new Map<string, string[]>();
-        for (const reference of metric.dimensions) {
+        for (const reference of [...metric.dimensions, ...metric.timeDimensions]) {
           if (!declaredDimensions.has(reference)) continue;
           const className = dimensionClassName(reference);
           const property = reference.includes('.') ? reference.slice(className.length + 1) : '';

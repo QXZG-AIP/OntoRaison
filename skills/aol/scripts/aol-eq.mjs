@@ -21,6 +21,7 @@ const SET_LIKE_KEYS = new Set([
   'imports',
   'judgedBy',
   'dimensions',
+  'timeDimensions',
   'facts',
   'joinOn',
   'columns',

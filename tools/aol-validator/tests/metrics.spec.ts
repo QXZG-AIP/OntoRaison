@@ -43,6 +43,7 @@ describe('metrics schema — acceptance', () => {
       ...BASE_METRIC,
       facts: ['OrderItem', 'Sales:Refund'],
       dimensions: ['Product', 'Order.orderDate', 'Geo:Region', 'Geo:Region.city'],
+      timeDimensions: ['Order.orderDate', 'Sales:Order.paidAt'],
       derivedFrom: ['salesAmount', 'Fin:cost'],
     };
     expect(validator.validate(docWithMetric(metric), '<inline>')).toEqual([]);
@@ -99,6 +100,10 @@ describe('metrics schema — rejection', () => {
     ['dimensions', 'Order.a.b'], // 只允许一层属性
     ['dimensions', 'Order.'],
     ['dimensions', '.orderDate'],
+    ['timeDimensions', 'Order'], // 裸类必须带 .prop
+    ['timeDimensions', 'Order.a.b'], // 只允许一层属性
+    ['timeDimensions', 'Order.'],
+    ['timeDimensions', '.orderDate'],
   ] as const)('rejects the bad reference %s: %s', (field, value) => {
     // test_schema_rejects_bad_reference
     const metric = { ...BASE_METRIC, [field]: [value] };
@@ -137,7 +142,8 @@ metrics:
     displayName: 销量
     description: 已支付订单明细件数
     facts: [OrderItem]
-    dimensions: [Product, Order.orderDate]
+    dimensions: [Product]
+    timeDimensions: [Order.orderDate]
     guidance: |
       # 销量计算指南
   doubled:
@@ -158,7 +164,8 @@ metrics:
     expect(m.name).toBe('salesQuantity');
     expect(m.displayName).toBe('销量');
     expect(m.facts).toEqual(['OrderItem']);
-    expect(m.dimensions).toEqual(['Product', 'Order.orderDate']);
+    expect(m.dimensions).toEqual(['Product']);
+    expect(m.timeDimensions).toEqual(['Order.orderDate']);
     expect(m.derivedFrom).toEqual([]);
     expect(m.guidance).toContain('# 销量计算指南');
     expect(m.location).toBeDefined();

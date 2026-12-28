@@ -50,7 +50,7 @@ platforms: [linux, macos, windows]
 
 - 按类查实例：过滤、排序、分页（配方 R1）
 - 沿关系展开：某订单的供应商、某供应商的全部订单、多跳（配方 R2）
-- 指标 SQL 化：按 metrics 的 `facts` / `dimensions` / `guidance` 生成聚合查询，按 `judgedBy` 标准解读分档（配方 R3）
+- 指标 SQL 化：按 metrics 的 `facts` / `dimensions` / `timeDimensions` / `guidance` 生成聚合查询，按 `judgedBy` 标准解读分档（配方 R3）
 - 概念类（`instantiable: false`）直查——本技能是该语义的标准操作化
 
 **别用本技能**：

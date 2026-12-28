@@ -77,11 +77,17 @@ export interface OntologyFunction {
   definition: string;
 }
 
-export type OntologyMetricReferenceField = 'facts' | 'dimensions' | 'derivedFrom' | 'judgedBy';
+export type OntologyMetricReferenceField =
+  | 'facts'
+  | 'dimensions'
+  | 'timeDimensions'
+  | 'derivedFrom'
+  | 'judgedBy';
 
 export const ONTOLOGY_METRIC_REFERENCE_FIELDS: readonly OntologyMetricReferenceField[] = [
   'facts',
   'dimensions',
+  'timeDimensions',
   'derivedFrom',
   'judgedBy',
 ];
@@ -99,6 +105,8 @@ export interface OntologyMetric {
   facts: string[];
   /** Class names or `Class.prop` references. */
   dimensions: string[];
+  /** date/datetime data property references (`Class.prop`). */
+  timeDimensions: string[];
   derivedFrom: string[];
   judgedBy: string[];
 }
@@ -362,6 +370,7 @@ function parseMetrics(rawMetrics: StringMap): OntologyMetric[] {
       guidance: readString(definition.guidance),
       facts: readStrings(definition.facts),
       dimensions: readStrings(definition.dimensions),
+      timeDimensions: readStrings(definition.timeDimensions),
       derivedFrom: readStrings(definition.derivedFrom),
       judgedBy: readStrings(definition.judgedBy),
     };
@@ -648,7 +657,7 @@ function renameClassReferences(
     },
   });
   rewriteMetricReferences(document, ['facts'], renameExact(originalName, nextName));
-  rewriteMetricReferences(document, ['dimensions'], (value) => {
+  rewriteMetricReferences(document, ['dimensions', 'timeDimensions'], (value) => {
     if (value === originalName) {
       return nextName;
     }
@@ -1097,7 +1106,7 @@ export function updateOntologyDataProperty(
     propertyPair.key.value = name;
     rewriteMetricReferences(
       document,
-      ['dimensions'],
+      ['dimensions', 'timeDimensions'],
       renameExact(`${owner}.${originalName}`, `${owner}.${name}`),
     );
     const individuals = getMap(document, ['individuals']);
@@ -1188,7 +1197,11 @@ export function deleteOntologyDataProperty(
   if (!properties?.delete(propertyName)) {
     throw new OntologyModelError('The selected property no longer exists.');
   }
-  rewriteMetricReferences(document, ['dimensions'], dropExact(`${owner}.${propertyName}`));
+  rewriteMetricReferences(
+    document,
+    ['dimensions', 'timeDimensions'],
+    dropExact(`${owner}.${propertyName}`),
+  );
   const individuals = getMap(document, ['individuals']);
   if (individuals) {
     for (const { value } of individuals.items) {
@@ -1332,7 +1345,7 @@ export function deleteOntologyClass(source: string, className: string): string {
     removeRelationshipReferences(relationships, className);
   }
   rewriteMetricReferences(document, ['facts'], dropExact(className));
-  rewriteMetricReferences(document, ['dimensions'], (value) =>
+  rewriteMetricReferences(document, ['dimensions', 'timeDimensions'], (value) =>
     value === className || value.startsWith(`${className}.`) ? null : value,
   );
   const individuals = getMap(document, ['individuals']);
@@ -1536,7 +1549,7 @@ function renameTermEntry(
   return renameMapEntry(document, [section], originalName, name, titled);
 }
 
-function setMetricReferences(
+export function setMetricReferences(
   document: Document.Parsed<ParsedNode, true>,
   metric: string,
   field: OntologyMetricReferenceField,
@@ -1553,7 +1566,7 @@ function setMetricReferences(
 }
 
 /** Reads a metric's reference list from its YAML entry, accepting a scalar or a seq. */
-function readMetricReferences(
+export function readMetricReferences(
   entry: YAMLMap,
   field: OntologyMetricReferenceField,
 ): string[] {

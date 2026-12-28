@@ -86,6 +86,7 @@ export interface MetricDef {
   guidance: string;
   facts: string[];
   dimensions: string[];
+  timeDimensions: string[];
   derivedFrom: string[];
   judgedBy: string[];
   aliases: string[];

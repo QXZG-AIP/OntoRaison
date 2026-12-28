@@ -66,6 +66,11 @@
       "type": "string",
       "pattern": "^[A-Za-z_][A-Za-z0-9_-]*(\\.[A-Za-z_][A-Za-z0-9_-]*)?$|^[A-Za-z_][A-Za-z0-9_.-]*:[A-Za-z_][A-Za-z0-9_-]*(\\.[A-Za-z_][A-Za-z0-9_-]*)?$"
     },
+    "timeDimensionRef": {
+      "description": "时间维度引用：数据属性引用 `Term.prop` / `Prefix:Term.prop`，必须指向 date/datetime 数据属性（见核心规范 §8）",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_-]*$|^[A-Za-z_][A-Za-z0-9_.-]*:[A-Za-z_][A-Za-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_-]*$"
+    },
     "termName": {
       "description": "术语名：字母/下划线开头，由字母、数字、下划线、连字符组成；不得使用数据类型关键字（见 §2.2、§3）",
       "type": "string",
@@ -142,7 +147,7 @@
       }
     },
     "metricDef": {
-      "description": "指标定义：displayName + description + guidance（Markdown 计算指南）+ facts（事实类），可选 dimensions（封闭维度）/ derivedFrom（基础指标）/ judgedBy（评判标准引用）/ aliases（术语别名，仅检索与呈现）/ labels（分类标签，仅分组与过滤）",
+      "description": "指标定义：displayName + description + guidance（Markdown 计算指南）+ facts（事实类），可选 dimensions（封闭维度）/ timeDimensions（时间维度，date/datetime 数据属性）/ derivedFrom（基础指标）/ judgedBy（评判标准引用）/ aliases（术语别名，仅检索与呈现）/ labels（分类标签，仅分组与过滤）",
       "type": "object",
       "additionalProperties": false,
       "required": ["displayName", "description", "guidance", "facts"],
@@ -160,6 +165,11 @@
           "type": "array",
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/dimensionRef" }
+        },
+        "timeDimensions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/timeDimensionRef" }
         },
         "derivedFrom": {
           "type": "array",

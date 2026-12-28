@@ -72,6 +72,31 @@ test('ontology normalizations treat shorthand, defaults and key order as equal',
   assert.equal(result.status, 0, result.stdout);
 });
 
+test('timeDimensions order is not significant', () => {
+  const withMetric = (timeDimensions) => `ontology: t.a
+version: 1.0.0
+classes:
+  C:
+    properties:
+      startedAt: { type: datetime }
+      closedAt: { type: datetime }
+metrics:
+  M:
+    displayName: 指标
+    description: 描述
+    guidance: 指南
+    facts: [C]
+    dimensions: [C]
+    timeDimensions: [${timeDimensions}]
+`;
+  const files = scratch({
+    'a.aol.yaml': withMetric('C.startedAt, C.closedAt'),
+    'b.aol.yaml': withMetric('C.closedAt, C.startedAt'),
+  });
+  const result = run('ontology', files['a.aol.yaml'], files['b.aol.yaml']);
+  assert.equal(result.status, 0, result.stdout);
+});
+
 test('a changed property type reports the differing path', () => {
   const changed = ONTOLOGY_A.replace('type: string', 'type: integer');
   const files = scratch({ 'a.aol.yaml': ONTOLOGY_A, 'b.aol.yaml': changed });

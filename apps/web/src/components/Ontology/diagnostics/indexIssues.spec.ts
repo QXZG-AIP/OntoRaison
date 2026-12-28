@@ -14,11 +14,20 @@ classes:
     properties:
       region:
         type: string
+  TimeBucket:
+    displayName: Time bucket
+    properties:
+      at:
+        type: date
 metrics:
   Revenue:
     displayName: Revenue
     facts: [Order]
     dimensions: [Customer.region]
+  TimeRevenue:
+    displayName: Time revenue
+    facts: [Order]
+    timeDimensions: [TimeBucket.at]
 `);
 
 describe('buildDiagnosticsIndex', () => {
@@ -38,6 +47,21 @@ describe('buildDiagnosticsIndex', () => {
     expect(index.severityForClass('Customer')).toBe('error');
     expect(index.tabsForClass('Order').metrics).toBe('error');
     expect(index.firstClassTab('Order')).toBe('metrics');
+  });
+
+  it('bubbles metric errors to time dimension classes', () => {
+    const issues: LocatedIssue[] = [
+      {
+        severity: 'error',
+        targetKind: 'metric',
+        targetName: 'TimeRevenue',
+        classTab: 'metrics',
+        message: 'bad',
+      },
+    ];
+    const index = buildDiagnosticsIndex(issues, model);
+    expect(index.severityForClass('TimeBucket')).toBe('error');
+    expect(index.tabsForClass('TimeBucket').metrics).toBe('error');
   });
 
   it('prefers error tabs over warning-only tabs', () => {

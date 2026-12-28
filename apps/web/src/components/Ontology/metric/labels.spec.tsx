@@ -8,7 +8,10 @@ import { metricsWithinClasses } from './refs';
 const model = parseOntology(`ontology: workforce
 version: "1"
 classes:
-  Employee: {}
+  Employee:
+    properties:
+      hiredAt:
+        type: date
 metrics:
   headcount:
     displayName: Headcount
@@ -47,6 +50,8 @@ describe('MetricDialog reference labels', () => {
     expect(body).toHaveTextContent('关联实体');
     expect(body).toHaveTextContent('维度');
     expect(body).toHaveTextContent('实体或其属性');
+    expect(body).toHaveTextContent('时间维度');
+    expect(body).toHaveTextContent('date/datetime 属性引用');
     expect(body).toHaveTextContent('派生自');
     expect(body).toHaveTextContent('评判标准');
 
@@ -61,8 +66,28 @@ describe('MetricDialog reference labels', () => {
 
     expect(body).toHaveTextContent('facts');
     expect(body).toHaveTextContent('dimensions');
+    expect(body).toHaveTextContent('timeDimensions');
     expect(body).toHaveTextContent('derivedFrom');
     expect(body).toHaveTextContent('judgedBy');
+  });
+
+  it('renders the timeDimensions reference list', () => {
+    setLanguage('en-US');
+    const onSelectClass = vi.fn();
+    render(<MetricReferenceEditor
+      metric={{ ...metric, timeDimensions: ['Employee.hiredAt'] }}
+      model={model}
+      disabled={false}
+      onChange={vi.fn()}
+      onSelectClass={onSelectClass}
+      onSelectMetric={vi.fn()}
+      onSelectStandard={vi.fn()}
+    />);
+
+    expect(screen.getByText('timeDimensions')).toBeInTheDocument();
+    expect(screen.getByText('date/datetime property')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Employee.hiredAt' }));
+    expect(onSelectClass).toHaveBeenCalledWith('Employee');
   });
 
   it('labels unresolved references without offering navigation and still allows removal', () => {
