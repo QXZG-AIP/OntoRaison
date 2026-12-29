@@ -1,0 +1,108 @@
+import type { OntologyModel } from '../model';
+
+/**
+ * A domain is one label string aggregated across the four term kinds that may
+ * carry labels (classes, relationships, metrics, standards). It is computed
+ * purely client-side from the parsed ontology; no server round-trip is needed.
+ */
+export interface OntologyDomain {
+  name: string;
+  classNames: string[];
+  relationshipNames: string[];
+  metricNames: string[];
+  standardNames: string[];
+}
+
+/** Dot / box colours, shared by the sidebar rows and the details panel. */
+export const DOMAIN_DOT_COLORS = ['#527FAE', '#6B8C74', '#B0697A', '#C0964E', '#7E8D98', '#8C6BAE'];
+
+/** Prefix that isolates a domain box id from a product view box id. */
+export const DOMAIN_GROUP_PREFIX = 'domain:';
+
+/** The view-box group id for a domain. Distinct from product view ids. */
+export function domainGroupId(name: string): string {
+  return `${DOMAIN_GROUP_PREFIX}${encodeURIComponent(name)}`;
+}
+
+function uniqSorted(values: string[]): string[] {
+  return [...new Set(values)].sort((left, right) => left.localeCompare(right));
+}
+
+/**
+ * Aggregate every label value into a domain. A label is matched verbatim (no
+ * trimming or case folding): the schema allows arbitrary UTF-8, so two labels
+ * that differ only in casing or surrounding whitespace are distinct domains.
+ * Domains are sorted by name for a stable sidebar order.
+ */
+export function buildDomains(model: OntologyModel): OntologyDomain[] {
+  const byName = new Map<string, OntologyDomain>();
+  const ensure = (name: string): OntologyDomain => {
+    const existing = byName.get(name);
+    if (existing) {
+      return existing;
+    }
+    const domain: OntologyDomain = {
+      name,
+      classNames: [],
+      relationshipNames: [],
+      metricNames: [],
+      standardNames: [],
+    };
+    byName.set(name, domain);
+    return domain;
+  };
+
+  for (const item of model.classes) {
+    for (const label of item.labels ?? []) {
+      if (label) {
+        ensure(label).classNames.push(item.name);
+      }
+    }
+  }
+  for (const item of model.relationships) {
+    for (const label of item.labels ?? []) {
+      if (label) {
+        ensure(label).relationshipNames.push(item.definitionName);
+      }
+    }
+  }
+  for (const item of model.metrics) {
+    for (const label of item.labels ?? []) {
+      if (label) {
+        ensure(label).metricNames.push(item.name);
+      }
+    }
+  }
+  for (const item of model.standards) {
+    for (const label of item.labels ?? []) {
+      if (label) {
+        ensure(label).standardNames.push(item.name);
+      }
+    }
+  }
+
+  const domains = [...byName.values()];
+  for (const domain of domains) {
+    domain.classNames = uniqSorted(domain.classNames);
+    domain.relationshipNames = uniqSorted(domain.relationshipNames);
+    domain.metricNames = uniqSorted(domain.metricNames);
+    domain.standardNames = uniqSorted(domain.standardNames);
+  }
+  return domains.sort((left, right) => left.name.localeCompare(right.name));
+}
+
+/** Class names that carry at least one label, sorted. */
+export function labeledClassNames(model: OntologyModel): string[] {
+  return uniqSorted(
+    model.classes.filter((item) => (item.labels ?? []).length > 0).map((item) => item.name),
+  );
+}
+
+/** Relationship definition names that carry at least one label, sorted. */
+export function labeledRelationshipNames(model: OntologyModel): string[] {
+  return uniqSorted(
+    model.relationships
+      .filter((item) => (item.labels ?? []).length > 0)
+      .map((item) => item.definitionName),
+  );
+}

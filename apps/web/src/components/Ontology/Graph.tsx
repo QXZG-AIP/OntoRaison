@@ -42,6 +42,8 @@ import {
 } from './confirmations';
 import { layoutOntologyGraph, placeBeside } from './layout';
 import {
+  BOX_SUMMARY_FONT_SIZE,
+  BOX_TITLE_FONT_SIZE,
   BOX_TITLE_HEIGHT,
   aggregateViewBoxLinks,
   hugViewBoxes,
@@ -49,6 +51,7 @@ import {
   isViewDecorationId,
   layoutGroupedGraph,
   linkedViewBoxes,
+  placeViewBoxTitles,
   viewBoxId,
   viewBoxThumbnail,
   viewGroupIdFromCellId,
@@ -59,6 +62,9 @@ import type {
   OntologyViewBox,
   OntologyViewBoxLink,
   OntologyViewGroup,
+  ViewBoxChipRect,
+  ViewBoxLabel,
+  ViewBoxTitlePlacement,
   ViewBoxThumb,
 } from './viewLayout';
 import { clearGraphLayout, loadGraphLayout, saveGraphLayout } from './layoutStore';
@@ -78,6 +84,7 @@ import {
   parseOntology,
 } from './model';
 import { countViewsByClass } from './product';
+import { buildDomains, domainGroupId } from './domain';
 import { classNameFromNodeId, relationsAmongClasses } from './reuse';
 import { bindCanvasGestures } from './wheelGesture';
 import { useLocalize } from '~/hooks';
@@ -113,8 +120,12 @@ interface OntologyGraphProps {
   graphLayer?: OntologyGraphLayer;
   products?: TOntologyProduct[];
   activeProductId?: string | null;
+  /** Single domain to show on the `domain` layer; null hides no domain. */
+  activeDomain?: string | null;
   /** Collapse every view box into one entity, keeping only links between views. */
   blackBox?: boolean;
+  /** Collapse every domain box into one entity on the `domainOverview` layer. */
+  domainBlackBox?: boolean;
   /** When set, draw top-level metric capsules and their fact/dimension edges. */
   metricLayer?: false | 'related' | 'all';
   /** Structured validation markers (halo / badges); null when inactive. */
@@ -245,11 +256,24 @@ export function entityCellId(target: OntologyEntityTarget): string {
   return owner ? classNodeId(owner) : '';
 }
 
+/** How many domains each class belongs to (shared classes get a ring). */
+function domainCountsByClass(model: OntologyModel): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const item of model.classes) {
+    const labels = new Set(item.labels ?? []);
+    if (labels.size > 0) {
+      counts.set(item.name, labels.size);
+    }
+  }
+  return counts;
+}
+
 function buildVisualGraph(
   model: OntologyModel,
   graphLayer: OntologyGraphLayer = 'full',
   products: TOntologyProduct[] = [],
   activeProductId: string | null = null,
+  activeDomain: string | null = null,
 ): VisualGraph {
   const classes = new Map(model.classes.map((item) => [classNodeId(item.name), item]));
   const relationships = new Map<string, OntologyRelationship>();
@@ -259,8 +283,16 @@ function buildVisualGraph(
       ? new Set(
           products.find((product) => product.id === activeProductId)?.entityNames ?? [],
         )
-      : null;
+      : graphLayer === 'domain' && activeDomain
+        ? new Set(
+            model.classes
+              .filter((item) => (item.labels ?? []).includes(activeDomain))
+              .map((item) => item.name),
+          )
+        : null;
 
+  // The full-domain layer draws every entity, like the full ontology view:
+  // labelled classes are grouped into domain boxes, the rest stay outside.
   const visibleClasses = allowedNames
     ? model.classes.filter((item) => allowedNames.has(item.name))
     : model.classes;
@@ -268,9 +300,15 @@ function buildVisualGraph(
   /**
    * The overview layer keeps every master entity as a node; entities an
    * existing view already covers are marked with a ring instead of being
-   * collapsed into view cards.
+   * collapsed into view cards. The domain overview marks shared entities the
+   * same way, counting how many domains a class belongs to.
    */
-  const viewCountByClass = graphLayer === 'overview' ? countViewsByClass(products) : null;
+  const viewCountByClass =
+    graphLayer === 'overview'
+      ? countViewsByClass(products)
+      : graphLayer === 'domainOverview'
+        ? domainCountsByClass(model)
+        : null;
 
   const nodes: OntologyVisualNode[] = visibleClasses.map((item) => ({
     id: classNodeId(item.name),
@@ -568,10 +606,12 @@ function viewBoxSkin(
   stroke: string,
   thumb: ViewBoxThumb | null,
   summary: string,
+  placement: ViewBoxTitlePlacement,
 ): BoxSkin {
   const markup: BoxSkin['markup'] = [
     { tagName: 'rect', selector: 'body' },
     { tagName: 'rect', selector: 'header' },
+    { tagName: 'rect', selector: 'titleBg' },
     { tagName: 'text', selector: 'title' },
   ];
   const attrs: BoxSkin['attrs'] = {
@@ -602,13 +642,28 @@ function viewBoxSkin(
       stroke: 'none',
       cursor: 'move',
     },
+    // Opaque chip, so a title stays readable over another box's frame.
+    titleBg: {
+      x: placement.x,
+      y: placement.y,
+      width: placement.width,
+      height: placement.height,
+      rx: 8,
+      ry: 8,
+      fill: '#ffffff',
+      fillOpacity: 0.94,
+      stroke,
+      strokeOpacity: 0.35,
+      strokeWidth: 1,
+      pointerEvents: 'none',
+    },
     title: {
       text: box.title,
-      refX: 14,
-      refY: BOX_TITLE_HEIGHT / 2 + 1,
-      textAnchor: 'start',
+      refX: placement.textX,
+      refY: placement.titleY,
+      textAnchor: placement.textAnchor,
       textVerticalAnchor: 'middle',
-      fontSize: 13,
+      fontSize: BOX_TITLE_FONT_SIZE,
       fontWeight: 700,
       fill: stroke,
       pointerEvents: 'none',
@@ -630,11 +685,11 @@ function viewBoxSkin(
   markup.push({ tagName: 'text', selector: 'summary' }, { tagName: 'rect', selector: 'thumb' });
   attrs.summary = {
     text: summary,
-    refX: 14,
-    refY: BOX_TITLE_HEIGHT + 17,
-    textAnchor: 'start',
+    refX: placement.textX,
+    refY: placement.summaryY ?? BOX_TITLE_HEIGHT + 17,
+    textAnchor: placement.textAnchor,
     textVerticalAnchor: 'middle',
-    fontSize: 11,
+    fontSize: BOX_SUMMARY_FONT_SIZE,
     fill: stroke,
     fillOpacity: 0.9,
     pointerEvents: 'none',
@@ -692,9 +747,49 @@ function viewBoxSkin(
   return { markup, attrs };
 }
 
+/** Class-node rectangles a title chip must not cover. */
+function titleObstacles(
+  positions: ReadonlyMap<string, OntologyVisualPosition>,
+): ViewBoxChipRect[] {
+  return [...positions.values()].map((position) => ({
+    x: position.x,
+    y: position.y,
+    width: NODE_SIZE,
+    height: NODE_SIZE,
+  }));
+}
+
+/** Move an already drawn box title, its chip and summary line to a new placement. */
+function applyTitlePlacement(cell: GraphNode, placement: ViewBoxTitlePlacement): void {
+  cell.setAttrs({
+    titleBg: {
+      x: placement.x,
+      y: placement.y,
+      width: placement.width,
+      height: placement.height,
+    },
+    title: {
+      refX: placement.textX,
+      refY: placement.titleY,
+      textAnchor: placement.textAnchor,
+    },
+  });
+  if (placement.summaryY != null) {
+    cell.setAttrs({
+      summary: {
+        refX: placement.textX,
+        refY: placement.summaryY,
+        textAnchor: placement.textAnchor,
+      },
+    });
+  }
+}
+
 /**
  * Draw the view group boxes. Boxes of views that share classes overlap, so the
- * shared classes fall inside the intersection of their frames.
+ * shared classes fall inside the intersection of their frames. Titles are placed
+ * together first, so overlapping frames never stack their titles on each other.
+ * Returns the labels drawn, for the re-hug pass to reuse.
  */
 function addViewDecorations(
   graph: Graph,
@@ -702,9 +797,8 @@ function addViewDecorations(
   links: OntologyVisualLink[],
   collapsed: boolean,
   localize: Translate,
-): void {
-  for (const box of layout.boxes) {
-    const stroke = VIEW_BOX_STROKES[box.colorIndex % VIEW_BOX_STROKES.length];
+): ViewBoxLabel[] {
+  const drawn = layout.boxes.map((box) => {
     const thumb = collapsed
       ? viewBoxThumbnail(box.memberIds, box.sharedIds, links, layout.positions, NODE_SIZE)
       : null;
@@ -714,7 +808,26 @@ function addViewDecorations(
           relations: thumb.lines.length,
         })
       : '';
-    const skin = viewBoxSkin(box, stroke, thumb, summary);
+    return { box, thumb, summary };
+  });
+  const labels: ViewBoxLabel[] = drawn.map(({ box, summary }) => ({
+    id: box.id,
+    x: box.x,
+    y: box.y,
+    width: box.width,
+    height: box.height,
+    title: box.title,
+    summary,
+  }));
+  // Collapsed boxes hide their class nodes, so only expanded frames have obstacles.
+  const placements = placeViewBoxTitles(labels, collapsed ? [] : titleObstacles(layout.positions));
+  for (const { box, thumb, summary } of drawn) {
+    const placement = placements.get(box.id);
+    if (!placement) {
+      continue;
+    }
+    const stroke = VIEW_BOX_STROKES[box.colorIndex % VIEW_BOX_STROKES.length];
+    const skin = viewBoxSkin(box, stroke, thumb, summary, placement);
     graph.addNode({
       id: box.id,
       zIndex: 0,
@@ -727,6 +840,7 @@ function addViewDecorations(
       attrs: skin.attrs,
     });
   }
+  return labels;
 }
 
 /**
@@ -1174,7 +1288,9 @@ export default function OntologyGraph({
   graphLayer = 'full',
   products = [],
   activeProductId = null,
+  activeDomain = null,
   blackBox = false,
+  domainBlackBox = false,
   metricLayer = false,
   diagnostics: diagnosticsIndex = null,
   confirmations = null,
@@ -1192,6 +1308,8 @@ export default function OntologyGraph({
   preserveViewportRef,
 }: OntologyGraphProps) {
   const localize = useLocalize();
+  /** Domain overview keeps its own collapse switch, independent of product views. */
+  const effectiveBlackBox = graphLayer === 'domainOverview' ? domainBlackBox : blackBox;
   const containerRef = useRef<HTMLDivElement>(null);
   const graphRef = useRef<Graph | null>(null);
   const savedViewportRef = useRef<{ zoom: number; tx: number; ty: number } | null>(null);
@@ -1202,8 +1320,11 @@ export default function OntologyGraph({
       ontologyId: ontologyId ?? '',
       graphLayer,
       activeProductId,
+      // The domain segment is only meaningful on the single-domain layer; keeping
+      // it out elsewhere preserves the existing localStorage keys for other layers.
+      activeDomain: graphLayer === 'domain' ? activeDomain : null,
     }),
-    [activeProductId, graphLayer, ontologyId],
+    [activeDomain, activeProductId, graphLayer, ontologyId],
   );
   const positionsRef = useRef(new Map<string, OntologyVisualPosition>());
   const layoutKeyRef = useRef(layoutKey);
@@ -1213,6 +1334,10 @@ export default function OntologyGraph({
   const viewBoxesRef = useRef<OntologyViewBox[]>([]);
   /** Last known position of every box, used to turn a drag into a delta. */
   const viewBoxOriginRef = useRef(new Map<string, OntologyVisualPosition>());
+  /** Title / summary text of every drawn box, reused when the boxes are re-hugged. */
+  const viewBoxLabelsRef = useRef<ViewBoxLabel[]>([]);
+  /** Whether the drawn boxes are collapsed, so their class nodes are hidden. */
+  const viewBoxCollapsedRef = useRef(false);
   /** Set while the boxes are repositioned programmatically, to mute their events. */
   const viewBoxSuppressRef = useRef(false);
   /** Set while a box drag moves its classes, so the node moves cannot re-hug the box. */
@@ -1232,23 +1357,30 @@ export default function OntologyGraph({
   const declaredDimensionsRef = useRef(declaredDimensions);
   declaredDimensionsRef.current = declaredDimensions;
   const visualGraph = useMemo(
-    () => buildVisualGraph(model, graphLayer, products, activeProductId),
-    [activeProductId, graphLayer, model, products],
+    () => buildVisualGraph(model, graphLayer, products, activeProductId, activeDomain),
+    [activeDomain, activeProductId, graphLayer, model, products],
   );
   /**
    * Every view becomes a group box on the overview layer. Members are the class
    * nodes the view covers, so classes used by several views can be detected.
    */
   const viewGroups = useMemo<OntologyViewGroup[]>(() => {
-    if (graphLayer !== 'overview' || products.length === 0) {
-      return [];
+    if (graphLayer === 'overview' && products.length > 0) {
+      return products.map((product) => ({
+        id: product.id,
+        title: product.name,
+        memberIds: [...new Set(product.entityNames)].map(classNodeId),
+      }));
     }
-    return products.map((product) => ({
-      id: product.id,
-      title: product.name,
-      memberIds: [...new Set(product.entityNames)].map(classNodeId),
-    }));
-  }, [graphLayer, products]);
+    if (graphLayer === 'domainOverview') {
+      return buildDomains(model).map((domain) => ({
+        id: domainGroupId(domain.name),
+        title: domain.name,
+        memberIds: domain.classNames.map(classNodeId),
+      }));
+    }
+    return [];
+  }, [graphLayer, model, products]);
   /**
    * A view draws a filtered slice of the master classes, so its metric layer has to
    * be filtered the same way. `null` means "no filter" (overview / full graph).
@@ -1284,7 +1416,8 @@ export default function OntologyGraph({
       // Collapsing only means something where the view boxes are drawn.
       const collapsing = blackBox && layout.boxes.length > 0;
       removeViewDecorations(graph);
-      addViewDecorations(graph, layout, links, collapsing, localize);
+      viewBoxLabelsRef.current = addViewDecorations(graph, layout, links, collapsing, localize);
+      viewBoxCollapsedRef.current = collapsing;
       if (collapsing) {
         addViewBoxLinks(graph, aggregateViewBoxLinks(links, layout.boxes), localize);
         hideCollapsedCells(graph, layout, links);
@@ -1390,6 +1523,27 @@ export default function OntologyGraph({
         cell.resize(box.width, box.height);
       }
       viewBoxesRef.current = boxes;
+      // The frames moved, so their titles may have to move with them.
+      const labels: ViewBoxLabel[] = boxes.map((box) => ({
+        id: box.id,
+        x: box.x,
+        y: box.y,
+        width: box.width,
+        height: box.height,
+        title: box.title,
+        summary: viewBoxLabelsRef.current.find((label) => label.id === box.id)?.summary ?? '',
+      }));
+      const placements = placeViewBoxTitles(
+        labels,
+        viewBoxCollapsedRef.current ? [] : titleObstacles(positionsRef.current),
+      );
+      for (const [id, placement] of placements) {
+        const cell = graph.getCellById(id);
+        if (cell && cell.isNode()) {
+          applyTitlePlacement(cell, placement);
+        }
+      }
+      viewBoxLabelsRef.current = labels;
     } finally {
       viewBoxSuppressRef.current = false;
     }
@@ -1878,7 +2032,7 @@ export default function OntologyGraph({
         node.position(position.x, position.y);
       }
     }
-    applyViewDecorations(graph, grouped, blackBox);
+    applyViewDecorations(graph, grouped, effectiveBlackBox);
     viewSignatureRef.current = viewGroupSignature(viewGroups, visualGraphRef.current.nodes);
     if (!readOnlyRef.current) {
       persistPositions();
@@ -1886,7 +2040,7 @@ export default function OntologyGraph({
     fitGraph();
   }, [
     applyViewDecorations,
-    blackBox,
+    effectiveBlackBox,
     fitGraph,
     metricLayer,
     model,
@@ -2375,8 +2529,8 @@ export default function OntologyGraph({
       });
     }
 
-    applyViewDecorations(graph, grouped, blackBox);
-    if (blackBox && diagnosticsIndex) {
+    applyViewDecorations(graph, grouped, effectiveBlackBox);
+    if (effectiveBlackBox && diagnosticsIndex) {
       for (const box of grouped.boxes) {
         const cell = graph.getCellById(viewBoxId(box.id));
         if (!cell) {
@@ -2642,7 +2796,6 @@ export default function OntologyGraph({
   }, [
     applySelection,
     applyViewDecorations,
-    blackBox,
     classRelationshipRefs,
     confirmationIndex,
     diagnosticsIndex,
@@ -2664,6 +2817,7 @@ export default function OntologyGraph({
     source,
     viewGroups,
     visualGraph,
+    effectiveBlackBox,
   ]);
 
   useEffect(() => {

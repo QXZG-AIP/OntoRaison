@@ -12,6 +12,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Tags,
   Trash2,
   X,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import type {
 import type { OntologyEntityCounts, OntologyEntityEntry, OntologyEntityGroups } from './entities';
 import type { OntologyEntityTarget } from './graphTypes';
 import type { OntologyModel } from './model';
+import { DOMAIN_DOT_COLORS, type OntologyDomain } from './domain';
 import { buildEntityHierarchy, filterEntityGroups, isSameEntityTarget } from './entities';
 import type { DiagnosticsIndex, IssueSeverity } from './diagnostics';
 import { DIAGNOSTIC_ERROR_STROKE, DIAGNOSTIC_WARNING_STROKE } from './diagnostics/style';
@@ -81,6 +83,26 @@ interface EntitySidebarProps {
   blackBoxActive?: boolean;
   /** Toggle the collapsed (black-box) view of the overview. */
   onToggleBlackBox?: () => void;
+  /** Domains aggregated from the ontology file labels. */
+  domains?: OntologyDomain[];
+  /** Currently selected domain; null means the all-domains overview. */
+  activeDomain?: string | null;
+  /** Whether the all-domains overview (no single domain selected) is active. */
+  allDomainsActive?: boolean;
+  /** Whether the domain boxes are currently collapsed into single entities. */
+  domainBlackBoxActive?: boolean;
+  onSelectDomain?: (name: string) => void;
+  onShowAllDomains?: () => void;
+  onToggleDomainBlackBox?: () => void;
+  /** Whether a new domain is being assembled from entities picked on the canvas. */
+  domainCreating?: boolean;
+  /** How many entities are currently picked for the new domain. */
+  domainSelectionCount?: number;
+  /** Whether domain creation is unavailable (read-only, history, invalid YAML). */
+  domainsDisabled?: boolean;
+  onCreateDomain?: () => void;
+  onFinishDomainCreation?: () => void;
+  onCancelDomainCreation?: () => void;
   diagnostics?: DiagnosticsIndex | null;
 }
 
@@ -97,6 +119,7 @@ const DOT_BY_KIND: Record<ChildKind, string> = {
   relationship: DOT_RELATIONSHIP,
   standard: DOT_STANDARD,
 };
+
 
 const NAV_STATE_PREFIX = 'ontology_editor_nav_state:';
 
@@ -183,6 +206,7 @@ type StoredNavState = {
   classesOpen: boolean;
   metricsOpen: boolean;
   viewsOpen: boolean;
+  domainsOpen: boolean;
   unlinkedStandardsOpen: boolean;
   expandedClasses: Record<string, boolean>;
   expandedMetrics: Record<string, boolean>;
@@ -192,6 +216,7 @@ const DEFAULT_NAV_STATE: StoredNavState = {
   classesOpen: true,
   metricsOpen: true,
   viewsOpen: true,
+  domainsOpen: true,
   unlinkedStandardsOpen: true,
   expandedClasses: {},
   expandedMetrics: {},
@@ -211,6 +236,7 @@ function readNavState(ontologyId: string | null): StoredNavState {
       classesOpen: value.classesOpen !== false,
       metricsOpen: value.metricsOpen !== false,
       viewsOpen: value.viewsOpen !== false,
+      domainsOpen: value.domainsOpen !== false,
       unlinkedStandardsOpen: value.unlinkedStandardsOpen !== false,
       expandedClasses: value.expandedClasses ?? {},
       expandedMetrics: value.expandedMetrics ?? {},
@@ -357,6 +383,19 @@ export default function EntitySidebar({
   onDeleteView,
   blackBoxActive = false,
   onToggleBlackBox,
+  domains = [],
+  activeDomain = null,
+  allDomainsActive = false,
+  domainBlackBoxActive = false,
+  onSelectDomain,
+  onShowAllDomains,
+  onToggleDomainBlackBox,
+  domainCreating = false,
+  domainSelectionCount = 0,
+  domainsDisabled = false,
+  onCreateDomain,
+  onFinishDomainCreation,
+  onCancelDomainCreation,
   diagnostics = null,
 }: EntitySidebarProps) {
   const localize = useLocalize();
@@ -376,12 +415,14 @@ export default function EntitySidebar({
     initialNavState.unlinkedStandardsOpen,
   );
   const [viewsOpen, setViewsOpen] = useState(initialNavState.viewsOpen);
+  const [domainsOpen, setDomainsOpen] = useState(initialNavState.domainsOpen);
   const searching = query.trim().length > 0;
   /** 一键收起：实体、指标、视图三个分组连同组内已展开的项全部折叠。 */
   const collapseAll = () => {
     setClassesOpen(false);
     setMetricsOpen(false);
     setViewsOpen(false);
+    setDomainsOpen(false);
     setUnlinkedStandardsOpen(false);
     setExpandedClasses({});
     setExpandedMetrics({});
@@ -392,17 +433,34 @@ export default function EntitySidebar({
     [filtered, groups, model, searching],
   );
 
+  /** Distinct labelled classes / relationships across all domains, for the all-domains row. */
+  const domainCounts = useMemo(() => {
+    const classes = new Set<string>();
+    const relationships = new Set<string>();
+    for (const domain of domains) {
+      for (const name of domain.classNames) {
+        classes.add(name);
+      }
+      for (const name of domain.relationshipNames) {
+        relationships.add(name);
+      }
+    }
+    return { classes: classes.size, relationships: relationships.size };
+  }, [domains]);
+
   useEffect(() => {
     writeNavState(selectedId, {
       classesOpen,
       metricsOpen,
       viewsOpen,
+      domainsOpen,
       unlinkedStandardsOpen,
       expandedClasses,
       expandedMetrics,
     });
   }, [
     classesOpen,
+    domainsOpen,
     expandedClasses,
     expandedMetrics,
     metricsOpen,
@@ -514,6 +572,23 @@ export default function EntitySidebar({
     });
     return () => window.cancelAnimationFrame(frame);
   }, [activeViewId, views.length, viewsOpen]);
+
+  useEffect(() => {
+    if (!activeDomain) {
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      const container = scrollRef.current;
+      if (!container) {
+        return;
+      }
+      const element = Array.from(
+        container.querySelectorAll<HTMLElement>('[data-domain-id]'),
+      ).find((item) => item.dataset.domainId === encodeURIComponent(activeDomain));
+      element?.scrollIntoView({ block: 'center', inline: 'nearest' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeDomain, domains.length, domainsOpen]);
 
   const noResults =
     searching &&
@@ -892,6 +967,173 @@ export default function EntitySidebar({
             </>
           )}
         </section>
+
+        {selectedId != null && (
+          <section className="mt-1 border-t border-border-light pt-1">
+            <div className="flex min-h-9 items-center gap-1 px-1">
+              <button
+                type="button"
+                onClick={() => setDomainsOpen((current) => !current)}
+                aria-expanded={domainsOpen || domainCreating}
+                className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm font-semibold text-text-primary hover:bg-surface-hover"
+              >
+                {domainsOpen || domainCreating ? (
+                  <ChevronDown className="size-4 shrink-0 text-text-secondary" />
+                ) : (
+                  <ChevronRight className="size-4 shrink-0 text-text-secondary" />
+                )}
+                <Tags className="size-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">
+                  {localize('com_ui_ontology_domains_mode')}
+                </span>
+                <span className="font-mono text-[10px] font-normal text-text-tertiary">
+                  {domains.length}
+                </span>
+              </button>
+              <span className="shrink-0 rounded-sm bg-surface-secondary px-1.5 py-0.5 text-[10px] text-text-tertiary">
+                {localize('com_ui_ontology_domains_source')}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setDomainsOpen(true);
+                  if (domainCreating) {
+                    onFinishDomainCreation?.();
+                  } else {
+                    onCreateDomain?.();
+                  }
+                }}
+                disabled={
+                  domainsDisabled ||
+                  (domainCreating ? !onFinishDomainCreation : !onCreateDomain)
+                }
+                className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                aria-label={
+                  domainCreating
+                    ? localize('com_ui_ontology_domain_finish_selection')
+                    : localize('com_ui_ontology_domain_add')
+                }
+                title={
+                  domainCreating
+                    ? localize('com_ui_ontology_domain_finish_selection')
+                    : localize('com_ui_ontology_domain_add')
+                }
+              >
+                {domainCreating ? (
+                  <Check className="size-4" aria-hidden="true" />
+                ) : (
+                  <Plus className="size-4" aria-hidden="true" />
+                )}
+              </button>
+              {domainCreating && (
+                <button
+                  type="button"
+                  onClick={onCancelDomainCreation}
+                  disabled={!onCancelDomainCreation}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label={localize('com_ui_cancel')}
+                  title={localize('com_ui_cancel')}
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            {(domainsOpen || domainCreating) && (
+              <div className="pb-1">
+                {domainCreating && (
+                  <p className="px-8 py-1 text-[11px] text-accent">
+                    {localize('com_ui_ontology_domain_select_hint')} · {domainSelectionCount}
+                  </p>
+                )}
+                <div className="flex items-center gap-1 pr-1">
+                  <button
+                    type="button"
+                    onClick={onShowAllDomains}
+                    disabled={!onShowAllDomains || domainCreating}
+                    aria-current={allDomainsActive ? 'true' : undefined}
+                    className={cn(
+                      'flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md pl-8 pr-2 text-left text-xs hover:bg-surface-hover disabled:opacity-50',
+                      allDomainsActive && 'bg-surface-active-alt',
+                    )}
+                  >
+                    <Tags className="size-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate text-text-primary">
+                      {localize('com_ui_ontology_domains_all')}
+                    </span>
+                    <span className="font-mono text-[10px] text-text-tertiary">
+                      {domainCounts.classes} · {domainCounts.relationships}
+                    </span>
+                  </button>
+                  <FloatingTip
+                    side="right"
+                    label={localize('com_ui_ontology_view_blackbox')}
+                    description={localize('com_ui_ontology_view_blackbox_hint')}
+                  >
+                    <button
+                      type="button"
+                      onClick={onToggleDomainBlackBox}
+                      disabled={!onToggleDomainBlackBox || !allDomainsActive || domainCreating}
+                      aria-pressed={domainBlackBoxActive ? 'true' : undefined}
+                      className={cn(
+                        'flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40',
+                        domainBlackBoxActive && 'text-accent',
+                      )}
+                      aria-label={localize('com_ui_ontology_view_blackbox')}
+                    >
+                      {domainBlackBoxActive ? (
+                        <EyeOff className="size-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="size-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </FloatingTip>
+                </div>
+                {domains.length === 0 ? (
+                  <p className="px-8 py-2 text-xs text-text-tertiary">
+                    {localize('com_ui_ontology_domains_empty')}
+                  </p>
+                ) : (
+                  domains.map((domain, index) => {
+                    const active = activeDomain === domain.name;
+                    const dotColor = DOMAIN_DOT_COLORS[index % DOMAIN_DOT_COLORS.length];
+                    return (
+                      <div
+                        key={domain.name}
+                        className={cn(
+                          'group flex min-h-9 items-center gap-1 rounded-md pr-1 hover:bg-surface-hover',
+                          active && 'bg-surface-active-alt',
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onSelectDomain?.(domain.name)}
+                          disabled={!onSelectDomain}
+                          data-domain-id={encodeURIComponent(domain.name)}
+                          aria-current={active ? 'true' : undefined}
+                          className="flex min-w-0 flex-1 items-center gap-2 py-1 pl-8 pr-1 text-left disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <span
+                            className="size-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: dotColor }}
+                            aria-hidden="true"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <TruncatedText text={domain.name} className="text-xs text-text-primary" />
+                            <TruncatedText
+                              text={`${domain.classNames.length} ${localize('com_ui_ontology_sidebar_class_section')} · ${domain.relationshipNames.length} ${localize('com_ui_ontology_relationship_section')}`}
+                              className="max-w-[85%] font-mono text-[10px] text-text-tertiary"
+                            />
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </section>
+        )}
 
         {selectedId != null && (
           <section className="mt-1 border-t border-border-light pt-1">

@@ -4,6 +4,7 @@ import {
   addOntologyDataProperty,
   addOntologyDataProperties,
   addOntologyFunction,
+  addOntologyLabelToClasses,
   addOntologyMetric,
   addOntologyRelationship,
   addOntologyStandard,
@@ -511,6 +512,80 @@ metrics:
     expect(validateOntology(cleared)).toEqual([]);
   });
 
+  it('reads and writes labels across all four labelable term kinds', () => {
+    const base = `ontology: workforce
+version: 0.9.0
+displayName: Workforce
+classes:
+  Employee:
+    displayName: Employee
+    labels: [Staff]
+relationships:
+  worksAt:
+    displayName: Works at
+    from: Employee
+    to: Store
+    labels: [Staff]
+metrics:
+  headcount:
+    displayName: Headcount
+    description: Headcount
+    guidance: Count employees
+    facts: [Employee]
+    labels: [Reporting]
+standards:
+  accuracy:
+    displayName: Accuracy
+    description: Accurate
+    definition: Accuracy matters
+    labels: [Reporting]
+`;
+
+    const model = parseOntology(base);
+    expect(model.classes[0]?.labels).toEqual(['Staff']);
+    expect(model.relationships[0]?.labels).toEqual(['Staff']);
+    expect(model.metrics[0]?.labels).toEqual(['Reporting']);
+    expect(model.standards[0]?.labels).toEqual(['Reporting']);
+
+    // Blanks and duplicates are dropped; written as a flow sequence.
+    const edited = updateOntologyClass(base, 'Employee', {
+      name: 'Employee',
+      displayName: 'Employee',
+      description: '',
+      abstract: false,
+      instantiable: true,
+      labels: [' Staff ', 'Staff', ''],
+    }).source;
+    expect(parseOntology(edited).classes[0]?.labels).toEqual(['Staff']);
+    expect(edited).toContain('labels: [ Staff ]');
+
+    // An empty list removes the key because AOL rejects `labels: []`.
+    const cleared = updateOntologyClass(edited, 'Employee', {
+      name: 'Employee',
+      displayName: 'Employee',
+      description: '',
+      abstract: false,
+      instantiable: true,
+      labels: [],
+    }).source;
+    expect(cleared).not.toContain('labels: []');
+    expect(parseOntology(cleared).classes[0]?.labels).toEqual([]);
+  });
+
+  it('tolerates a hand-written illegal labels: [] without crashing', () => {
+    const source = `ontology: workforce
+version: 0.9.0
+displayName: Workforce
+classes:
+  Employee:
+    displayName: Employee
+    labels: []
+`;
+    const model = parseOntology(source);
+    expect(model.error).toBeNull();
+    expect(model.classes[0]?.labels).toEqual([]);
+  });
+
   it('creates a named class with aliases, and omits the key when there are none', () => {
     const base = 'ontology: workforce\nversion: 0.9.0\nclasses:\n  Org: {}\n';
     const withAliases = addOntologyClassNamed(base, 'Employee', {
@@ -774,5 +849,34 @@ describe('ontology yaml version', () => {
     expect(nextPublishVersion('0.1.3', '0.1.3', [])).toBe('0.1.4');
     expect(nextPublishVersion('0.1.3', null, [])).toBe('0.1.3');
     expect(maxOntologyVersion(['0.10.0', '0.9.9'])).toBe('0.10.0');
+  });
+});
+
+describe('addOntologyLabelToClasses', () => {
+  const domainSource = `ontology: example
+classes:
+  Order:
+    displayName: 订单
+    labels: [销售]
+  Customer:
+    displayName: 客户
+`;
+
+  it('adds the label to every named class and keeps existing labels', () => {
+    const next = addOntologyLabelToClasses(domainSource, ['Order', 'Customer'], '供应链');
+    const model = parseOntology(next);
+    expect(model.classes.find((item) => item.name === 'Order')?.labels).toEqual(['销售', '供应链']);
+    expect(model.classes.find((item) => item.name === 'Customer')?.labels).toEqual(['供应链']);
+  });
+
+  it('leaves classes that already carry the label untouched and ignores unknown names', () => {
+    const next = addOntologyLabelToClasses(domainSource, ['Order', 'Missing'], '销售');
+    const model = parseOntology(next);
+    expect(model.classes.find((item) => item.name === 'Order')?.labels).toEqual(['销售']);
+    expect(model.classes.find((item) => item.name === 'Customer')?.labels ?? []).toEqual([]);
+  });
+
+  it('rejects a blank domain name', () => {
+    expect(() => addOntologyLabelToClasses(domainSource, ['Order'], '   ')).toThrow();
   });
 });

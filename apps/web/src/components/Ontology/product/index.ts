@@ -4,7 +4,12 @@ export { buildProductYaml, relationsAmong } from './subgraph';
 export type { ReuseRelation } from './subgraph';
 export { countViewsByClass } from './overview';
 
-export type OntologyGraphLayer = 'overview' | 'product' | 'full';
+export type OntologyGraphLayer =
+  | 'overview'
+  | 'product'
+  | 'full'
+  | 'domainOverview'
+  | 'domain';
 
 /** Drop a product group; member classes lose their overview coverage mark. */
 export function removeOntologyProduct<T extends { id: string }>(

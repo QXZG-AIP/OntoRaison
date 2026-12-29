@@ -940,3 +940,161 @@ export function viewBoxThumbnail(
     lines,
   };
 }
+
+/** Font size of a box title; shared with the skin drawn in Graph.tsx. */
+export const BOX_TITLE_FONT_SIZE = 13;
+/** Font size of the summary line under a collapsed box's title. */
+export const BOX_SUMMARY_FONT_SIZE = 11;
+/** Inset of a title chip from the box edge, and the padding around its text. */
+const TITLE_CHIP_INSET = 6;
+const TITLE_CHIP_PAD_X = 8;
+const TITLE_CHIP_PAD_Y = 4;
+const TITLE_LINE_HEIGHT = 18;
+const SUMMARY_LINE_HEIGHT = 15;
+const SUMMARY_LINE_GAP = 2;
+/** Free space kept between two title chips, and between a chip and a node. */
+const TITLE_CHIP_GAP = 6;
+
+export type ViewBoxTitleSlot = 'top-left' | 'top-right' | 'above' | 'below';
+
+/** A rectangle a title chip must not cover. */
+export interface ViewBoxChipRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** What a box title has to say, plus the box it belongs to. */
+export interface ViewBoxLabel {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  title: string;
+  /** Second line of a collapsed box; empty or absent when expanded. */
+  summary?: string;
+}
+
+export interface ViewBoxTitlePlacement {
+  slot: ViewBoxTitleSlot;
+  /** Chip rectangle in box-local coordinates; negative when drawn outside. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Text origin x inside the box, and the anchor the text grows from. */
+  textX: number;
+  textAnchor: 'start' | 'end';
+  /** Vertical middle of the title line, box-local. */
+  titleY: number;
+  /** Vertical middle of the summary line, or null when there is none. */
+  summaryY: number | null;
+}
+
+function chipRectsOverlap(a: ViewBoxChipRect, b: ViewBoxChipRect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+/**
+ * Rough advance width of `text` at `fontSize`: CJK and full-width glyphs count
+ * as one em, Latin letters a little over half. Only used to keep title chips
+ * apart, so a small safety margin is included.
+ */
+export function estimateTextWidth(text: string, fontSize: number): number {
+  let ems = 0;
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code >= 0x2e80) {
+      ems += 1;
+    } else if (char === ' ') {
+      ems += 0.3;
+    } else if (code >= 0x30 && code <= 0x39) {
+      ems += 0.58;
+    } else if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)) {
+      ems += 0.62;
+    } else {
+      ems += 0.4;
+    }
+  }
+  return ems * fontSize * 1.06;
+}
+
+/**
+ * Where each box title goes. Boxes of one cluster overlap on purpose, so titles
+ * drawn at every box's top-left corner can land on top of each other. The first
+ * box keeps the corner; every other box takes the first slot whose chip touches
+ * neither an already placed chip nor one of `obstacles` (the class nodes).
+ * Labels are placed in array order, so the result is stable.
+ */
+export function placeViewBoxTitles(
+  labels: ViewBoxLabel[],
+  obstacles: ViewBoxChipRect[] = [],
+): Map<string, ViewBoxTitlePlacement> {
+  const placed: ViewBoxChipRect[] = [];
+  const placements = new Map<string, ViewBoxTitlePlacement>();
+  for (const label of labels) {
+    const summary = label.summary ?? '';
+    const width =
+      Math.max(
+        estimateTextWidth(label.title, BOX_TITLE_FONT_SIZE),
+        summary ? estimateTextWidth(summary, BOX_SUMMARY_FONT_SIZE) : 0,
+      ) +
+      TITLE_CHIP_PAD_X * 2;
+    const height =
+      TITLE_CHIP_PAD_Y * 2 +
+      TITLE_LINE_HEIGHT +
+      (summary ? SUMMARY_LINE_GAP + SUMMARY_LINE_HEIGHT : 0);
+    const topY = BOX_TITLE_HEIGHT / 2 + 1 - TITLE_CHIP_PAD_Y - TITLE_LINE_HEIGHT / 2;
+    const textX = TITLE_CHIP_INSET + TITLE_CHIP_PAD_X;
+    const slots: Record<
+      ViewBoxTitleSlot,
+      { x: number; y: number; textX: number; textAnchor: 'start' | 'end' }
+    > = {
+      'top-left': { x: TITLE_CHIP_INSET, y: topY, textX, textAnchor: 'start' },
+      'top-right': {
+        x: label.width - TITLE_CHIP_INSET - width,
+        y: topY,
+        textX: label.width - textX,
+        textAnchor: 'end',
+      },
+      above: { x: TITLE_CHIP_INSET, y: -height - TITLE_CHIP_GAP, textX, textAnchor: 'start' },
+      below: { x: TITLE_CHIP_INSET, y: label.height + TITLE_CHIP_GAP, textX, textAnchor: 'start' },
+    };
+    const order: ViewBoxTitleSlot[] = ['top-left', 'top-right', 'above', 'below'];
+    let slot: ViewBoxTitleSlot = order[0];
+    for (const candidate of order) {
+      const at = slots[candidate];
+      const rect: ViewBoxChipRect = {
+        x: label.x + at.x - TITLE_CHIP_GAP,
+        y: label.y + at.y - TITLE_CHIP_GAP,
+        width: width + TITLE_CHIP_GAP * 2,
+        height: height + TITLE_CHIP_GAP * 2,
+      };
+      const free =
+        !placed.some((other) => chipRectsOverlap(other, rect)) &&
+        !obstacles.some((other) => chipRectsOverlap(other, rect));
+      if (free) {
+        slot = candidate;
+        break;
+      }
+    }
+    const at = slots[slot];
+    placed.push({ x: label.x + at.x, y: label.y + at.y, width, height });
+    placements.set(label.id, {
+      slot,
+      x: at.x,
+      y: at.y,
+      width,
+      height,
+      textX: at.textX,
+      textAnchor: at.textAnchor,
+      titleY: at.y + TITLE_CHIP_PAD_Y + TITLE_LINE_HEIGHT / 2,
+      summaryY: summary
+        ? at.y + TITLE_CHIP_PAD_Y + TITLE_LINE_HEIGHT + SUMMARY_LINE_GAP + SUMMARY_LINE_HEIGHT / 2
+        : null,
+    });
+  }
+  return placements;
+}

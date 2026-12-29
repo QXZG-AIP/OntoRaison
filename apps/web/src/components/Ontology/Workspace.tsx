@@ -154,6 +154,8 @@ import {
 } from './instantiateStatus';
 import type { OntologyGraphLayer } from './product';
 import { ProductGroupDialog, removeOntologyProduct } from './product';
+import { buildDomains } from './domain';
+import DomainCreateDialog from './domain/DomainCreateDialog';
 import SelectionInspectorRail from './SelectionInspectorRail';
 import OntologyDeletionDescription from './DeletionDescription';
 import { planOntologyDeletion } from './deletionCascade';
@@ -163,6 +165,7 @@ import {
   addOntologyClassNamed,
   addOntologyDataProperty,
   addOntologyFunction,
+  addOntologyLabelToClasses,
   addOntologyMetric,
   addOntologyRelationship,
   addOntologyStandard,
@@ -507,6 +510,8 @@ export default function OntologyWorkspace({
   const [showConfirmations, setShowConfirmations] = useState(true);
   /** Overview only: collapse every view box into a single entity. */
   const [blackBox, setBlackBox] = useState(false);
+  /** Domain overview only: collapse every domain box into a single entity. */
+  const [domainBlackBox, setDomainBlackBox] = useState(false);
   const [addPanelOpen, setAddPanelOpen] = useState(false);
   const addPanelRef = useRef<HTMLDivElement>(null);
   const addToggleRef = useRef<HTMLDivElement>(null);
@@ -533,6 +538,11 @@ export default function OntologyWorkspace({
   const [classDialogOpen, setClassDialogOpen] = useState(false);
   const [classDialogError, setClassDialogError] = useState('');
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
+  /** Selected domain label; null means the all-domains overview. */
+  const [activeDomain, setActiveDomain] = useState<string | null>(null);
+  /** A new domain is being assembled from entities picked on the canvas. */
+  const [domainCreating, setDomainCreating] = useState(false);
+  const [domainDialogOpen, setDomainDialogOpen] = useState(false);
   const [reuseMode, setReuseMode] = useState(false);
   const [reuseSnapshot, setReuseSnapshot] = useState<ReuseSelectionSnapshot>({
     entities: [],
@@ -736,10 +746,16 @@ export default function OntologyWorkspace({
         : products.length > 0
           ? 'overview'
           : 'full'
-      : 'full';
+      : mode === 'graph'
+        ? graphLayer
+        : 'full';
 
   const groups = useMemo(() => buildEntityGroups(model), [model]);
   const counts = useMemo(() => countEntityGroups(groups), [groups]);
+  /** Labels aggregated from the ontology file, sorted by domain name. */
+  const domains = useMemo(() => buildDomains(model), [model]);
+  /** Whether the domain overview layer (all domains, no single selection) is active. */
+  const allDomainsActive = mode === 'graph' && graphLayer === 'domainOverview';
 
   const syncGateRef = useRef({ dirty: false, saving: false, history: false });
   syncGateRef.current.dirty = dirty || bindingDirty || hasPendingForm;
@@ -862,6 +878,7 @@ export default function OntologyWorkspace({
     setTextTab(stored?.textTab ?? 'ontology');
     setGraphLayer(stored?.graphLayer ?? 'full');
     setActiveProductId(stored?.activeProductId ?? null);
+    setActiveDomain(stored?.activeDomain ?? null);
     setMetricLayer(stored?.metricLayer ?? 'related');
     setViewHydratedId(selectedId);
   }, [selectedId]);
@@ -875,9 +892,10 @@ export default function OntologyWorkspace({
       textTab,
       graphLayer,
       activeProductId,
+      activeDomain,
       metricLayer,
     });
-  }, [activeProductId, graphLayer, metricLayer, mode, selectedId, textTab, viewHydratedId]);
+  }, [activeDomain, activeProductId, graphLayer, metricLayer, mode, selectedId, textTab, viewHydratedId]);
 
   useEffect(() => {
     saveSidebarCollapsed(sidebarCollapsed);
@@ -3668,6 +3686,13 @@ export default function OntologyWorkspace({
     [activeProduct, model],
   );
 
+  /** Leave domain creation and drop whatever was picked on the canvas. */
+  const cancelDomainCreation = useCallback(() => {
+    setDomainCreating(false);
+    setReuseSnapshot({ entities: [], relationCount: 0 });
+    graphControls.current?.clearReuseSelection();
+  }, []);
+
   const selectEntity = useCallback(
     (target: OntologyEntityTarget) => {
       if (mode === 'products') {
@@ -3697,6 +3722,24 @@ export default function OntologyWorkspace({
         pendingGraphTargetRef.current = { target, center: true };
         return;
       }
+      // The domain layers are a browsing mode: picking an entity from the sidebar
+      // leaves them and returns to the full ontology graph, so a domain box never
+      // stays on screen after clicking something else.
+      if (mode === 'graph' && (graphLayer === 'domain' || graphLayer === 'domainOverview')) {
+        if (domainCreating) {
+          cancelDomainCreation();
+        }
+        setActiveEntity(target);
+        setInspectorSelection(selectionForTarget(target, model));
+        setGraphLayer('full');
+        setActiveDomain(null);
+        setActiveProductId(null);
+        if (target.kind === 'metric' || target.kind === 'standard') {
+          setMetricLayer((current) => current || 'related');
+        }
+        pendingGraphTargetRef.current = { target, center: true };
+        return;
+      }
       if (isSameEntityTarget(activeEntity, target)) {
         preserveViewportRef.current = true;
         if (target.kind === 'metric' || target.kind === 'standard') {
@@ -3712,12 +3755,24 @@ export default function OntologyWorkspace({
         setActiveProductId(null);
       }
       if (mode === 'graph') {
+        if (domainCreating) {
+          cancelDomainCreation();
+        }
         graphControls.current?.selectEntity(target);
         return;
       }
       setInspectorSelection(selectionForTarget(target, model));
     },
-    [activeEntity, clearSelection, mode, model, viewContainsTarget],
+    [
+      activeEntity,
+      cancelDomainCreation,
+      clearSelection,
+      domainCreating,
+      graphLayer,
+      mode,
+      model,
+      viewContainsTarget,
+    ],
   );
 
   const revealTarget = (target: OntologyEntityTarget, bindingTab = false) => {
@@ -3963,6 +4018,7 @@ export default function OntologyWorkspace({
       viewingHistory ||
       needsMigration ||
       reuseMode ||
+      domainCreating ||
       yamlError
     ) {
       return;
@@ -4258,6 +4314,7 @@ export default function OntologyWorkspace({
       inspectorSelection &&
       !model.error &&
       !reuseMode &&
+      !domainCreating &&
       standardDialog == null &&
       relationshipDialog == null &&
       !classDialogOpen,
@@ -4308,6 +4365,7 @@ export default function OntologyWorkspace({
     graphControls.current?.selectEntity(null);
     setMetricLayer(false);
     setGraphLayer(graphLayer);
+    setActiveDomain(null);
   }, []);
 
   const toggleViewCreation = useCallback(() => {
@@ -4370,6 +4428,100 @@ export default function OntologyWorkspace({
   const toggleBlackBox = useCallback(() => {
     setBlackBox((current) => !current);
   }, []);
+
+  /** Collapse / expand the domain overview boxes into single entities. */
+  const toggleDomainBlackBox = useCallback(() => {
+    setDomainBlackBox((current) => !current);
+  }, []);
+
+  /** Switch the canvas to the all-domains overview layer. */
+  const showAllDomainsFromSidebar = useCallback(() => {
+    cancelDomainCreation();
+    setMode('graph');
+    setGraphLayer('domainOverview');
+    setActiveDomain(null);
+    setActiveProductId(null);
+    setMetricLayer(false);
+    setActiveEntity(null);
+    setInspectorSelection(null);
+    graphControls.current?.selectEntity(null);
+    requestAnimationFrame(() => graphControls.current?.fitGraph());
+  }, []);
+
+  /** Switch the canvas to a single-domain (flat) layer. */
+  const openDomainFromSidebar = useCallback(
+    (name: string) => {
+      cancelDomainCreation();
+      setMode('graph');
+      setGraphLayer('domain');
+      setActiveDomain(name);
+      setActiveProductId(null);
+      setMetricLayer(false);
+      setActiveEntity(null);
+      setInspectorSelection(null);
+      graphControls.current?.selectEntity(null);
+      requestAnimationFrame(() => graphControls.current?.fitGraph());
+    },
+    [cancelDomainCreation],
+  );
+
+  /**
+   * Start assembling a new domain from entities picked on the canvas, or finish
+   * the current pick. Domains live in the ontology YAML labels, so confirming
+   * only writes `labels` on the picked classes.
+   */
+  const toggleDomainCreation = useCallback(() => {
+    if (!editable || canvasDisabled) {
+      return;
+    }
+    if (domainCreating) {
+      if (reuseSnapshot.entities.length === 0) {
+        cancelDomainCreation();
+        return;
+      }
+      setDomainDialogOpen(true);
+      return;
+    }
+    resetViewState('full');
+    setMode('graph');
+    setReuseSnapshot({ entities: [], relationCount: 0 });
+    graphControls.current?.clearReuseSelection();
+    setDomainCreating(true);
+  }, [
+    cancelDomainCreation,
+    canvasDisabled,
+    domainCreating,
+    editable,
+    resetViewState,
+    reuseSnapshot.entities.length,
+  ]);
+
+  /** Write the new domain into the labels of every picked class. */
+  const handleDomainCreated = useCallback(
+    (name: string) => {
+      try {
+        changeDraft(addOntologyLabelToClasses(draftRef.current, reuseSnapshot.entities, name));
+      } catch (error) {
+        showToast({
+          status: 'error',
+          message: localizeOntologyMutationError(localize, error),
+        });
+        return;
+      }
+      setDomainCreating(false);
+      setReuseSnapshot({ entities: [], relationCount: 0 });
+      graphControls.current?.clearReuseSelection();
+      setGraphLayer('domainOverview');
+      setActiveDomain(null);
+      setActiveProductId(null);
+      setMetricLayer(false);
+      showToast({
+        status: 'success',
+        message: localize('com_ui_ontology_domain_created', { name }),
+      });
+    },
+    [changeDraft, localize, reuseSnapshot.entities, showToast],
+  );
 
   useEffect(() => {
     if (mode !== 'graph' && mode !== 'products') {
@@ -4718,6 +4870,19 @@ export default function OntologyWorkspace({
               onDeleteView={dissolveProductGroup}
               blackBoxActive={blackBox}
               onToggleBlackBox={toggleBlackBox}
+              domains={domains}
+              activeDomain={mode === 'graph' ? activeDomain : null}
+              allDomainsActive={allDomainsActive}
+              domainBlackBoxActive={domainBlackBox}
+              onSelectDomain={openDomainFromSidebar}
+              onShowAllDomains={showAllDomainsFromSidebar}
+              onToggleDomainBlackBox={toggleDomainBlackBox}
+              domainCreating={domainCreating}
+              domainSelectionCount={reuseSnapshot.entities.length}
+              domainsDisabled={canvasDisabled}
+              onCreateDomain={toggleDomainCreation}
+              onFinishDomainCreation={toggleDomainCreation}
+              onCancelDomainCreation={cancelDomainCreation}
               diagnostics={diagnosticsSession.index}
             />
             {pageTabButtons}
@@ -5020,12 +5185,16 @@ export default function OntologyWorkspace({
           </div>
         ) : null}
 
-        {showOntologyWorkspace && mode === 'products' && editable && reuseMode && (
+        {showOntologyWorkspace &&
+          editable &&
+          (domainCreating || (mode === 'products' && reuseMode)) && (
           <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-border-light bg-surface-primary px-3 text-xs text-text-secondary">
             <span className="min-w-0 flex-1 truncate">
-              {products.length > 0
-                ? localize('com_ui_ontology_product_select_on_overview')
-                : localize('com_ui_ontology_product_create_hint')}
+              {domainCreating
+                ? localize('com_ui_ontology_domain_select_hint')
+                : products.length > 0
+                  ? localize('com_ui_ontology_product_select_on_overview')
+                  : localize('com_ui_ontology_product_create_hint')}
             </span>
             {reuseSnapshot.entities.length > 0 && (
               <span className="shrink-0 tabular-nums text-text-primary">
@@ -5472,13 +5641,15 @@ export default function OntologyWorkspace({
                   controlsRef={graphControls}
                   onSelectionChange={handleGraphSelectionChange}
                   onZoomChange={setZoom}
-                  reuseMode={mode === 'products' && reuseMode}
+                  reuseMode={(mode === 'products' && reuseMode) || domainCreating}
                   onReuseSelectionChange={setReuseSnapshot}
                   graphLayer={graphCanvasLayer}
                   products={products}
                   activeProductId={activeProductId}
+                  activeDomain={activeDomain}
                   metricLayer={canvasToolsEnabled ? metricLayer : false}
                   blackBox={blackBox}
+                  domainBlackBox={domainBlackBox}
                   diagnostics={diagnosticsSession.index}
                   confirmations={confirmationsQuery.data?.confirmations ?? null}
                   confirmationSummary={confirmationsQuery.data?.summary ?? null}
@@ -5609,6 +5780,13 @@ export default function OntologyWorkspace({
           </div>
         </div>
       )}
+
+      <DomainCreateDialog
+        open={domainDialogOpen}
+        entityNames={reuseSnapshot.entities}
+        onClose={() => setDomainDialogOpen(false)}
+        onCreated={handleDomainCreated}
+      />
 
       <ProductGroupDialog
         open={productDialogOpen}

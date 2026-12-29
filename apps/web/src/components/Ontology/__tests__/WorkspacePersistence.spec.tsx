@@ -448,6 +448,7 @@ describe('Workspace draft persistence', () => {
       textTab: 'ontology',
       graphLayer: 'product',
       activeProductId: 'p1',
+      activeDomain: null,
       metricLayer: false,
     });
     saveSidebarCollapsed(true);
@@ -815,6 +816,7 @@ describe('Workspace draft persistence', () => {
       textTab: 'binding',
       graphLayer: 'full',
       activeProductId: null,
+      activeDomain: null,
       metricLayer: false,
     });
     let bindingReads = 0;

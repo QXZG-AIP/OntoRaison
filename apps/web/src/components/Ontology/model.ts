@@ -16,6 +16,8 @@ export interface OntologyClass {
   displayName: string;
   /** AOL v0.9.0 term aliases. They are search metadata, not identifiers. */
   aliases?: string[];
+  /** AOL labels (domains): grouping/filter metadata, not identifiers. */
+  labels?: string[];
   description: string;
   abstract: boolean;
   instantiable: boolean;
@@ -54,6 +56,8 @@ export interface OntologyRelationship {
   description: string;
   properties?: OntologyRelationshipProperty[];
   kind: OntologyRelationshipKind;
+  /** AOL labels (domains): grouping/filter metadata, not identifiers. */
+  labels?: string[];
 }
 
 /** A property carried by an instantiated relationship edge (AOL v0.9.0). */
@@ -88,6 +92,8 @@ export interface OntologyMetric {
   name: string;
   displayName: string;
   aliases?: string[];
+  /** AOL labels (domains): grouping/filter metadata, not identifiers. */
+  labels?: string[];
   description: string;
   guidance: string;
   facts: string[];
@@ -104,6 +110,8 @@ export interface OntologyStandard {
   displayName: string;
   description: string;
   definition: string;
+  /** AOL labels (domains): grouping/filter metadata, not identifiers. */
+  labels?: string[];
 }
 
 /** Counts of pre-v0.7.0 layouts (class-level metrics, metric-embedded standards). */
@@ -131,6 +139,8 @@ export interface OntologyClassUpdate {
   displayName: string;
   /** Omit to leave the existing aliases untouched; an empty list removes them. */
   aliases?: readonly string[];
+  /** Omit to leave the existing labels untouched; an empty list removes them. */
+  labels?: readonly string[];
   description: string;
   abstract: boolean;
   instantiable: boolean;
@@ -151,6 +161,8 @@ export interface OntologyRelationshipUpdate {
   to: string;
   description: string;
   cardinality: string;
+  /** Omit to leave the existing labels untouched; an empty list removes them. */
+  labels?: readonly string[];
 }
 
 export interface OntologyDefinitionUpdate {
@@ -160,11 +172,18 @@ export interface OntologyDefinitionUpdate {
   definition: string;
 }
 
+export interface OntologyStandardUpdate extends OntologyDefinitionUpdate {
+  /** Omit to leave the existing labels untouched; an empty list removes them. */
+  labels?: readonly string[];
+}
+
 export interface OntologyMetricUpdate {
   name: string;
   displayName: string;
   /** Omit to leave the existing aliases untouched; an empty list removes them. */
   aliases?: readonly string[];
+  /** Omit to leave the existing labels untouched; an empty list removes them. */
+  labels?: readonly string[];
   description: string;
   guidance: string;
 }
@@ -260,6 +279,7 @@ function parseRelationships(rawRelationships: StringMap): OntologyRelationship[]
           description: readString(pair?.description) || description,
           properties,
           kind: 'relationship',
+          labels: readStrings(definition.labels),
         });
         pairIndex += 1;
       }
@@ -282,6 +302,7 @@ function parseRelationships(rawRelationships: StringMap): OntologyRelationship[]
           description,
           properties,
           kind: 'relationship',
+          labels: readStrings(definition.labels),
         });
         edgeIndex += 1;
       }
@@ -312,6 +333,7 @@ function parseMetrics(rawMetrics: StringMap): OntologyMetric[] {
       name,
       displayName: readString(definition.displayName),
       aliases: readStrings(definition.aliases),
+      labels: readStrings(definition.labels),
       description: readString(definition.description),
       guidance: readString(definition.guidance),
       facts: readStrings(definition.facts),
@@ -331,6 +353,7 @@ function parseStandards(rawStandards: StringMap): OntologyStandard[] {
       displayName: readString(definition.displayName),
       description: readString(definition.description),
       definition: readString(definition.definition),
+      labels: readStrings(definition.labels),
     };
   });
 }
@@ -379,6 +402,7 @@ export function parseOntology(source: string): OntologyModel {
       name,
       displayName: readString(definition.displayName),
       aliases: readStrings(definition.aliases),
+      labels: readStrings(definition.labels),
       description: readString(definition.description),
       abstract: definition.abstract === true,
       instantiable: definition.instantiable !== false,
@@ -438,6 +462,7 @@ export function parseOntology(source: string): OntologyModel {
         name,
         displayName: '',
         aliases: [],
+        labels: [],
         description: '',
         abstract: false,
         instantiable: true,
@@ -785,6 +810,72 @@ function setOptionalAliases(
   document.setIn(path, node);
 }
 
+/**
+ * Trims, drops blanks and duplicates. Same normalization as aliases: the schema
+ * requires unique, non-empty label strings (`minItems: 1`, `uniqueItems: true`).
+ * The parser keeps raw whitespace, but the editor normalizes before writing so a
+ * user cannot accidentally create an invisible label.
+ */
+export function normalizeLabels(values: readonly string[]): string[] {
+  return normalizeAliases(values);
+}
+
+/**
+ * Writes `labels` as a flow sequence. AOL rejects `labels: []`, so an empty list
+ * removes the key instead.
+ */
+function setOptionalLabels(
+  document: Document.Parsed<ParsedNode, true>,
+  path: string[],
+  values: readonly string[] | undefined,
+): void {
+  if (values === undefined) {
+    return;
+  }
+  const labels = normalizeLabels(values);
+  if (labels.length === 0) {
+    document.deleteIn(path);
+    return;
+  }
+  const node = document.createNode(labels) as YAMLSeq;
+  node.flow = true;
+  document.setIn(path, node);
+}
+
+/**
+ * Adds one label (domain) to several classes in a single pass. Existing labels
+ * are kept, classes that already carry the label are left untouched, and only
+ * the `labels` key is written, so nothing else in a class definition changes.
+ */
+export function addOntologyLabelToClasses(
+  source: string,
+  classNames: readonly string[],
+  label: string,
+): string {
+  const [domain] = normalizeLabels([label]);
+  if (!domain) {
+    throw new OntologyModelError('Domain name cannot be blank.');
+  }
+  const document = parseEditableDocument(source);
+  const classes = getMap(document, ['classes']);
+  if (!classes) {
+    throw new OntologyModelError('The ontology has no classes section.');
+  }
+  const data = document.toJS() as { classes?: Record<string, { labels?: unknown }> } | null;
+  for (const name of classNames) {
+    const pair = findPair(classes, name);
+    if (!pair || !isScalar(pair.key)) {
+      continue;
+    }
+    const existing = readStrings(data?.classes?.[name]?.labels);
+    if (existing.includes(domain)) {
+      continue;
+    }
+    setOptionalLabels(document, ['classes', name, 'labels'], [...existing, domain]);
+  }
+  return serialize(document);
+}
+
 export function updateOntologyMetadata(source: string, update: OntologyMetadataUpdate): string {
   const document = parseEditableDocument(source);
   const ontology = update.ontology.trim();
@@ -903,6 +994,7 @@ export function updateOntologyClass(
 
   setOptionalString(document, ['classes', name, 'displayName'], update.displayName);
   setOptionalAliases(document, ['classes', name, 'aliases'], update.aliases);
+  setOptionalLabels(document, ['classes', name, 'labels'], update.labels);
   setOptionalString(document, ['classes', name, 'description'], update.description);
   if (update.abstract) {
     document.setIn(['classes', name, 'abstract'], true);
@@ -1074,7 +1166,7 @@ export function addOntologyClass(source: string): OntologyMutationResult {
 export function addOntologyClassNamed(
   source: string,
   className: string,
-  options?: { displayName?: string; description?: string; aliases?: readonly string[] },
+  options?: { displayName?: string; description?: string; aliases?: readonly string[]; labels?: readonly string[] },
 ): OntologyMutationResult {
   const document = parseEditableDocument(source);
   if (!getMap(document, ['classes'])) {
@@ -1096,6 +1188,7 @@ export function addOntologyClassNamed(
     }),
   );
   setOptionalAliases(document, ['classes', name, 'aliases'], options?.aliases);
+  setOptionalLabels(document, ['classes', name, 'labels'], options?.labels);
   return { source: serialize(document), name };
 }
 
@@ -1229,6 +1322,7 @@ export function updateOntologyRelationship(
   const cardinality = update.cardinality.trim();
   setOptionalString(document, ['relationships', name, 'displayName'], update.displayName);
   setOptionalString(document, ['relationships', name, 'description'], update.description);
+  setOptionalLabels(document, ['relationships', name, 'labels'], update.labels);
   document.setIn(['relationships', name, 'from'], from);
   document.setIn(['relationships', name, 'to'], to);
   if (cardinality) {
@@ -1424,6 +1518,7 @@ export function updateOntologyMetric(
   const path = ['metrics', name];
   setDisplayName(document, [...path, 'displayName'], update.displayName);
   setOptionalAliases(document, [...path, 'aliases'], update.aliases);
+  setOptionalLabels(document, [...path, 'labels'], update.labels);
   setRequiredString(document, [...path, 'description'], update.description);
   setRequiredString(document, [...path, 'guidance'], update.guidance);
   return { source: serialize(document), name };
@@ -1512,7 +1607,7 @@ export function addOntologyStandard(
 export function updateOntologyStandard(
   source: string,
   originalName: string,
-  update: OntologyDefinitionUpdate,
+  update: OntologyStandardUpdate,
 ): OntologyMutationResult {
   const document = parseEditableDocument(source);
   const name = renameTermEntry(document, 'standards', originalName, update.name);
@@ -1521,6 +1616,7 @@ export function updateOntologyStandard(
   }
   const path = ['standards', name];
   setDisplayName(document, [...path, 'displayName'], update.displayName);
+  setOptionalLabels(document, [...path, 'labels'], update.labels);
   setRequiredString(document, [...path, 'description'], update.description);
   setRequiredString(document, [...path, 'definition'], update.definition);
   return { source: serialize(document), name };
