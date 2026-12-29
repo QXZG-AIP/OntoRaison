@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { OntologyVisualLink, OntologyVisualNode } from './layout';
 import {
+  BOX_TITLE_HEIGHT,
   aggregateViewBoxLinks,
+  estimateTextWidth,
   hugViewBoxes,
   isViewBoxLinkId,
   layoutGroupedGraph,
   linkedViewBoxes,
+  placeViewBoxTitles,
   viewBoxId,
   viewBoxThumbnail,
   viewGroupIdFromCellId,
   viewGroupSignature,
 } from './viewLayout';
-import type { OntologyViewBox, OntologyViewGroup } from './viewLayout';
+import type { OntologyViewBox, OntologyViewGroup, ViewBoxLabel } from './viewLayout';
 
 function classNode(id: string): OntologyVisualNode {
   return { id, label: id, width: 88, height: 88 };
@@ -391,5 +394,87 @@ describe('viewBoxThumbnail', () => {
 
   it('returns null while the members have no settled position', () => {
     expect(viewBoxThumbnail(['z'], [], [], positions, 88)).toBeNull();
+  });
+});
+
+describe('estimateTextWidth', () => {
+  it('counts CJK glyphs as one em and Latin letters as a fraction', () => {
+    expect(estimateTextWidth('', 13)).toBe(0);
+    expect(estimateTextWidth('ab', 13)).toBeGreaterThan(0);
+    expect(estimateTextWidth('域', 13)).toBeGreaterThan(estimateTextWidth('a', 13));
+    expect(estimateTextWidth('域域', 13)).toBeCloseTo(estimateTextWidth('域', 13) * 2);
+  });
+});
+
+describe('placeViewBoxTitles', () => {
+  const label = (
+    id: string,
+    x: number,
+    y: number,
+    extra: Partial<ViewBoxLabel> = {},
+  ): ViewBoxLabel => ({
+    id,
+    x,
+    y,
+    width: 200,
+    height: 160,
+    title: id,
+    ...extra,
+  });
+
+  it('keeps a lone title in the top-left corner of its box', () => {
+    const placement = placeViewBoxTitles([label('a', 0, 0)]).get('a')!;
+    expect(placement.slot).toBe('top-left');
+    expect(placement.textAnchor).toBe('start');
+    expect(placement.titleY).toBe(BOX_TITLE_HEIGHT / 2 + 1);
+    expect(placement.summaryY).toBeNull();
+  });
+
+  it('moves a title off a box drawn right on top of the first one', () => {
+    const placements = placeViewBoxTitles([label('a', 0, 0), label('b', 0, 0)]);
+    const a = placements.get('a')!;
+    const b = placements.get('b')!;
+    expect(a.slot).toBe('top-left');
+    expect(b.slot).toBe('top-right');
+    expect(b.textAnchor).toBe('end');
+    expect(b.textX).toBe(200 - 14);
+    expect(overlaps(a, b)).toBe(false);
+  });
+
+  it('keeps every pair of titles apart when boxes pile up', () => {
+    const labels = [label('a', 0, 0), label('b', 4, 6), label('c', -8, 3), label('d', 10, -5)];
+    const placements = placeViewBoxTitles(labels);
+    const chips = labels.map((item) => {
+      const placement = placements.get(item.id)!;
+      return {
+        x: item.x + placement.x,
+        y: item.y + placement.y,
+        width: placement.width,
+        height: placement.height,
+      };
+    });
+    expect(chips).toHaveLength(4);
+    for (let i = 0; i < chips.length; i += 1) {
+      for (let j = i + 1; j < chips.length; j += 1) {
+        expect(overlaps(chips[i], chips[j])).toBe(false);
+      }
+    }
+  });
+
+  it('moves the title off a header band covered by a node', () => {
+    const placement = placeViewBoxTitles(
+      [label('a', 0, 0)],
+      [{ x: 0, y: 0, width: 200, height: 40 }],
+    ).get('a')!;
+    expect(placement.slot).toBe('above');
+  });
+
+  it('grows the chip and adds a summary line for a collapsed box', () => {
+    const placement = placeViewBoxTitles([
+      label('a', 0, 0, { summary: '3 个实体 · 2 条关系' }),
+    ]).get('a')!;
+    expect(placement.summaryY).not.toBeNull();
+    expect(placement.summaryY!).toBeGreaterThan(placement.titleY);
+    expect(placement.height).toBeGreaterThan(26);
   });
 });

@@ -42,6 +42,8 @@ import {
 } from './confirmations';
 import { layoutOntologyGraph, placeBeside } from './layout';
 import {
+  BOX_SUMMARY_FONT_SIZE,
+  BOX_TITLE_FONT_SIZE,
   BOX_TITLE_HEIGHT,
   aggregateViewBoxLinks,
   hugViewBoxes,
@@ -49,6 +51,7 @@ import {
   isViewDecorationId,
   layoutGroupedGraph,
   linkedViewBoxes,
+  placeViewBoxTitles,
   viewBoxId,
   viewBoxThumbnail,
   viewGroupIdFromCellId,
@@ -59,6 +62,9 @@ import type {
   OntologyViewBox,
   OntologyViewBoxLink,
   OntologyViewGroup,
+  ViewBoxChipRect,
+  ViewBoxLabel,
+  ViewBoxTitlePlacement,
   ViewBoxThumb,
 } from './viewLayout';
 import { clearGraphLayout, loadGraphLayout, saveGraphLayout } from './layoutStore';
@@ -285,12 +291,11 @@ function buildVisualGraph(
           )
         : null;
 
-  const visibleClasses =
-    graphLayer === 'domainOverview'
-      ? model.classes.filter((item) => (item.labels ?? []).length > 0)
-      : allowedNames
-        ? model.classes.filter((item) => allowedNames.has(item.name))
-        : model.classes;
+  // The full-domain layer draws every entity, like the full ontology view:
+  // labelled classes are grouped into domain boxes, the rest stay outside.
+  const visibleClasses = allowedNames
+    ? model.classes.filter((item) => allowedNames.has(item.name))
+    : model.classes;
 
   /**
    * The overview layer keeps every master entity as a node; entities an
@@ -601,10 +606,12 @@ function viewBoxSkin(
   stroke: string,
   thumb: ViewBoxThumb | null,
   summary: string,
+  placement: ViewBoxTitlePlacement,
 ): BoxSkin {
   const markup: BoxSkin['markup'] = [
     { tagName: 'rect', selector: 'body' },
     { tagName: 'rect', selector: 'header' },
+    { tagName: 'rect', selector: 'titleBg' },
     { tagName: 'text', selector: 'title' },
   ];
   const attrs: BoxSkin['attrs'] = {
@@ -635,13 +642,28 @@ function viewBoxSkin(
       stroke: 'none',
       cursor: 'move',
     },
+    // Opaque chip, so a title stays readable over another box's frame.
+    titleBg: {
+      x: placement.x,
+      y: placement.y,
+      width: placement.width,
+      height: placement.height,
+      rx: 8,
+      ry: 8,
+      fill: '#ffffff',
+      fillOpacity: 0.94,
+      stroke,
+      strokeOpacity: 0.35,
+      strokeWidth: 1,
+      pointerEvents: 'none',
+    },
     title: {
       text: box.title,
-      refX: 14,
-      refY: BOX_TITLE_HEIGHT / 2 + 1,
-      textAnchor: 'start',
+      refX: placement.textX,
+      refY: placement.titleY,
+      textAnchor: placement.textAnchor,
       textVerticalAnchor: 'middle',
-      fontSize: 13,
+      fontSize: BOX_TITLE_FONT_SIZE,
       fontWeight: 700,
       fill: stroke,
       pointerEvents: 'none',
@@ -663,11 +685,11 @@ function viewBoxSkin(
   markup.push({ tagName: 'text', selector: 'summary' }, { tagName: 'rect', selector: 'thumb' });
   attrs.summary = {
     text: summary,
-    refX: 14,
-    refY: BOX_TITLE_HEIGHT + 17,
-    textAnchor: 'start',
+    refX: placement.textX,
+    refY: placement.summaryY ?? BOX_TITLE_HEIGHT + 17,
+    textAnchor: placement.textAnchor,
     textVerticalAnchor: 'middle',
-    fontSize: 11,
+    fontSize: BOX_SUMMARY_FONT_SIZE,
     fill: stroke,
     fillOpacity: 0.9,
     pointerEvents: 'none',
@@ -725,9 +747,49 @@ function viewBoxSkin(
   return { markup, attrs };
 }
 
+/** Class-node rectangles a title chip must not cover. */
+function titleObstacles(
+  positions: ReadonlyMap<string, OntologyVisualPosition>,
+): ViewBoxChipRect[] {
+  return [...positions.values()].map((position) => ({
+    x: position.x,
+    y: position.y,
+    width: NODE_SIZE,
+    height: NODE_SIZE,
+  }));
+}
+
+/** Move an already drawn box title, its chip and summary line to a new placement. */
+function applyTitlePlacement(cell: GraphNode, placement: ViewBoxTitlePlacement): void {
+  cell.setAttrs({
+    titleBg: {
+      x: placement.x,
+      y: placement.y,
+      width: placement.width,
+      height: placement.height,
+    },
+    title: {
+      refX: placement.textX,
+      refY: placement.titleY,
+      textAnchor: placement.textAnchor,
+    },
+  });
+  if (placement.summaryY != null) {
+    cell.setAttrs({
+      summary: {
+        refX: placement.textX,
+        refY: placement.summaryY,
+        textAnchor: placement.textAnchor,
+      },
+    });
+  }
+}
+
 /**
  * Draw the view group boxes. Boxes of views that share classes overlap, so the
- * shared classes fall inside the intersection of their frames.
+ * shared classes fall inside the intersection of their frames. Titles are placed
+ * together first, so overlapping frames never stack their titles on each other.
+ * Returns the labels drawn, for the re-hug pass to reuse.
  */
 function addViewDecorations(
   graph: Graph,
@@ -735,9 +797,8 @@ function addViewDecorations(
   links: OntologyVisualLink[],
   collapsed: boolean,
   localize: Translate,
-): void {
-  for (const box of layout.boxes) {
-    const stroke = VIEW_BOX_STROKES[box.colorIndex % VIEW_BOX_STROKES.length];
+): ViewBoxLabel[] {
+  const drawn = layout.boxes.map((box) => {
     const thumb = collapsed
       ? viewBoxThumbnail(box.memberIds, box.sharedIds, links, layout.positions, NODE_SIZE)
       : null;
@@ -747,7 +808,26 @@ function addViewDecorations(
           relations: thumb.lines.length,
         })
       : '';
-    const skin = viewBoxSkin(box, stroke, thumb, summary);
+    return { box, thumb, summary };
+  });
+  const labels: ViewBoxLabel[] = drawn.map(({ box, summary }) => ({
+    id: box.id,
+    x: box.x,
+    y: box.y,
+    width: box.width,
+    height: box.height,
+    title: box.title,
+    summary,
+  }));
+  // Collapsed boxes hide their class nodes, so only expanded frames have obstacles.
+  const placements = placeViewBoxTitles(labels, collapsed ? [] : titleObstacles(layout.positions));
+  for (const { box, thumb, summary } of drawn) {
+    const placement = placements.get(box.id);
+    if (!placement) {
+      continue;
+    }
+    const stroke = VIEW_BOX_STROKES[box.colorIndex % VIEW_BOX_STROKES.length];
+    const skin = viewBoxSkin(box, stroke, thumb, summary, placement);
     graph.addNode({
       id: box.id,
       zIndex: 0,
@@ -760,6 +840,7 @@ function addViewDecorations(
       attrs: skin.attrs,
     });
   }
+  return labels;
 }
 
 /**
@@ -1253,6 +1334,10 @@ export default function OntologyGraph({
   const viewBoxesRef = useRef<OntologyViewBox[]>([]);
   /** Last known position of every box, used to turn a drag into a delta. */
   const viewBoxOriginRef = useRef(new Map<string, OntologyVisualPosition>());
+  /** Title / summary text of every drawn box, reused when the boxes are re-hugged. */
+  const viewBoxLabelsRef = useRef<ViewBoxLabel[]>([]);
+  /** Whether the drawn boxes are collapsed, so their class nodes are hidden. */
+  const viewBoxCollapsedRef = useRef(false);
   /** Set while the boxes are repositioned programmatically, to mute their events. */
   const viewBoxSuppressRef = useRef(false);
   /** Set while a box drag moves its classes, so the node moves cannot re-hug the box. */
@@ -1331,7 +1416,8 @@ export default function OntologyGraph({
       // Collapsing only means something where the view boxes are drawn.
       const collapsing = blackBox && layout.boxes.length > 0;
       removeViewDecorations(graph);
-      addViewDecorations(graph, layout, links, collapsing, localize);
+      viewBoxLabelsRef.current = addViewDecorations(graph, layout, links, collapsing, localize);
+      viewBoxCollapsedRef.current = collapsing;
       if (collapsing) {
         addViewBoxLinks(graph, aggregateViewBoxLinks(links, layout.boxes), localize);
         hideCollapsedCells(graph, layout, links);
@@ -1437,6 +1523,27 @@ export default function OntologyGraph({
         cell.resize(box.width, box.height);
       }
       viewBoxesRef.current = boxes;
+      // The frames moved, so their titles may have to move with them.
+      const labels: ViewBoxLabel[] = boxes.map((box) => ({
+        id: box.id,
+        x: box.x,
+        y: box.y,
+        width: box.width,
+        height: box.height,
+        title: box.title,
+        summary: viewBoxLabelsRef.current.find((label) => label.id === box.id)?.summary ?? '',
+      }));
+      const placements = placeViewBoxTitles(
+        labels,
+        viewBoxCollapsedRef.current ? [] : titleObstacles(positionsRef.current),
+      );
+      for (const [id, placement] of placements) {
+        const cell = graph.getCellById(id);
+        if (cell && cell.isNode()) {
+          applyTitlePlacement(cell, placement);
+        }
+      }
+      viewBoxLabelsRef.current = labels;
     } finally {
       viewBoxSuppressRef.current = false;
     }

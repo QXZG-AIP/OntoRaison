@@ -13,6 +13,9 @@ export interface OntologyDomain {
   standardNames: string[];
 }
 
+/** Dot / box colours, shared by the sidebar rows and the details panel. */
+export const DOMAIN_DOT_COLORS = ['#527FAE', '#6B8C74', '#B0697A', '#C0964E', '#7E8D98', '#8C6BAE'];
+
 /** Prefix that isolates a domain box id from a product view box id. */
 export const DOMAIN_GROUP_PREFIX = 'domain:';
 

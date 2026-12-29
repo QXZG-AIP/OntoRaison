@@ -24,7 +24,7 @@ import type {
 import type { OntologyEntityCounts, OntologyEntityEntry, OntologyEntityGroups } from './entities';
 import type { OntologyEntityTarget } from './graphTypes';
 import type { OntologyModel } from './model';
-import type { OntologyDomain } from './domain';
+import { DOMAIN_DOT_COLORS, type OntologyDomain } from './domain';
 import { buildEntityHierarchy, filterEntityGroups, isSameEntityTarget } from './entities';
 import type { DiagnosticsIndex, IssueSeverity } from './diagnostics';
 import { DIAGNOSTIC_ERROR_STROKE, DIAGNOSTIC_WARNING_STROKE } from './diagnostics/style';
@@ -94,6 +94,15 @@ interface EntitySidebarProps {
   onSelectDomain?: (name: string) => void;
   onShowAllDomains?: () => void;
   onToggleDomainBlackBox?: () => void;
+  /** Whether a new domain is being assembled from entities picked on the canvas. */
+  domainCreating?: boolean;
+  /** How many entities are currently picked for the new domain. */
+  domainSelectionCount?: number;
+  /** Whether domain creation is unavailable (read-only, history, invalid YAML). */
+  domainsDisabled?: boolean;
+  onCreateDomain?: () => void;
+  onFinishDomainCreation?: () => void;
+  onCancelDomainCreation?: () => void;
   diagnostics?: DiagnosticsIndex | null;
 }
 
@@ -111,8 +120,6 @@ const DOT_BY_KIND: Record<ChildKind, string> = {
   standard: DOT_STANDARD,
 };
 
-/** Domain dot colours, kept in sync with the box strokes in Graph.tsx. */
-const DOMAIN_DOT_COLORS = ['#527FAE', '#6B8C74', '#B0697A', '#C0964E', '#7E8D98', '#8C6BAE'];
 
 const NAV_STATE_PREFIX = 'ontology_editor_nav_state:';
 
@@ -383,6 +390,12 @@ export default function EntitySidebar({
   onSelectDomain,
   onShowAllDomains,
   onToggleDomainBlackBox,
+  domainCreating = false,
+  domainSelectionCount = 0,
+  domainsDisabled = false,
+  onCreateDomain,
+  onFinishDomainCreation,
+  onCancelDomainCreation,
   diagnostics = null,
 }: EntitySidebarProps) {
   const localize = useLocalize();
@@ -961,10 +974,10 @@ export default function EntitySidebar({
               <button
                 type="button"
                 onClick={() => setDomainsOpen((current) => !current)}
-                aria-expanded={domainsOpen}
+                aria-expanded={domainsOpen || domainCreating}
                 className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm font-semibold text-text-primary hover:bg-surface-hover"
               >
-                {domainsOpen ? (
+                {domainsOpen || domainCreating ? (
                   <ChevronDown className="size-4 shrink-0 text-text-secondary" />
                 ) : (
                   <ChevronRight className="size-4 shrink-0 text-text-secondary" />
@@ -980,38 +993,64 @@ export default function EntitySidebar({
               <span className="shrink-0 rounded-sm bg-surface-secondary px-1.5 py-0.5 text-[10px] text-text-tertiary">
                 {localize('com_ui_ontology_domains_source')}
               </span>
-              <FloatingTip
-                side="right"
-                label={localize('com_ui_ontology_view_blackbox')}
-                description={localize('com_ui_ontology_view_blackbox_hint')}
+              <button
+                type="button"
+                onClick={() => {
+                  setDomainsOpen(true);
+                  if (domainCreating) {
+                    onFinishDomainCreation?.();
+                  } else {
+                    onCreateDomain?.();
+                  }
+                }}
+                disabled={
+                  domainsDisabled ||
+                  (domainCreating ? !onFinishDomainCreation : !onCreateDomain)
+                }
+                className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                aria-label={
+                  domainCreating
+                    ? localize('com_ui_ontology_domain_finish_selection')
+                    : localize('com_ui_ontology_domain_add')
+                }
+                title={
+                  domainCreating
+                    ? localize('com_ui_ontology_domain_finish_selection')
+                    : localize('com_ui_ontology_domain_add')
+                }
               >
+                {domainCreating ? (
+                  <Check className="size-4" aria-hidden="true" />
+                ) : (
+                  <Plus className="size-4" aria-hidden="true" />
+                )}
+              </button>
+              {domainCreating && (
                 <button
                   type="button"
-                  onClick={onToggleDomainBlackBox}
-                  disabled={!onToggleDomainBlackBox || !allDomainsActive}
-                  aria-pressed={domainBlackBoxActive ? 'true' : undefined}
-                  className={cn(
-                    'flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40',
-                    domainBlackBoxActive && 'text-accent',
-                  )}
-                  aria-label={localize('com_ui_ontology_view_blackbox')}
+                  onClick={onCancelDomainCreation}
+                  disabled={!onCancelDomainCreation}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label={localize('com_ui_cancel')}
+                  title={localize('com_ui_cancel')}
                 >
-                  {domainBlackBoxActive ? (
-                    <EyeOff className="size-4" aria-hidden="true" />
-                  ) : (
-                    <Eye className="size-4" aria-hidden="true" />
-                  )}
+                  <X className="size-4" aria-hidden="true" />
                 </button>
-              </FloatingTip>
+              )}
             </div>
 
-            {domainsOpen && (
+            {(domainsOpen || domainCreating) && (
               <div className="pb-1">
+                {domainCreating && (
+                  <p className="px-8 py-1 text-[11px] text-accent">
+                    {localize('com_ui_ontology_domain_select_hint')} · {domainSelectionCount}
+                  </p>
+                )}
                 <div className="flex items-center gap-1 pr-1">
                   <button
                     type="button"
                     onClick={onShowAllDomains}
-                    disabled={!onShowAllDomains}
+                    disabled={!onShowAllDomains || domainCreating}
                     aria-current={allDomainsActive ? 'true' : undefined}
                     className={cn(
                       'flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md pl-8 pr-2 text-left text-xs hover:bg-surface-hover disabled:opacity-50',
@@ -1026,6 +1065,29 @@ export default function EntitySidebar({
                       {domainCounts.classes} · {domainCounts.relationships}
                     </span>
                   </button>
+                  <FloatingTip
+                    side="right"
+                    label={localize('com_ui_ontology_view_blackbox')}
+                    description={localize('com_ui_ontology_view_blackbox_hint')}
+                  >
+                    <button
+                      type="button"
+                      onClick={onToggleDomainBlackBox}
+                      disabled={!onToggleDomainBlackBox || !allDomainsActive || domainCreating}
+                      aria-pressed={domainBlackBoxActive ? 'true' : undefined}
+                      className={cn(
+                        'flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40',
+                        domainBlackBoxActive && 'text-accent',
+                      )}
+                      aria-label={localize('com_ui_ontology_view_blackbox')}
+                    >
+                      {domainBlackBoxActive ? (
+                        <EyeOff className="size-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="size-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </FloatingTip>
                 </div>
                 {domains.length === 0 ? (
                   <p className="px-8 py-2 text-xs text-text-tertiary">

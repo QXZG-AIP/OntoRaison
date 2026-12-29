@@ -842,6 +842,40 @@ function setOptionalLabels(
   document.setIn(path, node);
 }
 
+/**
+ * Adds one label (domain) to several classes in a single pass. Existing labels
+ * are kept, classes that already carry the label are left untouched, and only
+ * the `labels` key is written, so nothing else in a class definition changes.
+ */
+export function addOntologyLabelToClasses(
+  source: string,
+  classNames: readonly string[],
+  label: string,
+): string {
+  const [domain] = normalizeLabels([label]);
+  if (!domain) {
+    throw new OntologyModelError('Domain name cannot be blank.');
+  }
+  const document = parseEditableDocument(source);
+  const classes = getMap(document, ['classes']);
+  if (!classes) {
+    throw new OntologyModelError('The ontology has no classes section.');
+  }
+  const data = document.toJS() as { classes?: Record<string, { labels?: unknown }> } | null;
+  for (const name of classNames) {
+    const pair = findPair(classes, name);
+    if (!pair || !isScalar(pair.key)) {
+      continue;
+    }
+    const existing = readStrings(data?.classes?.[name]?.labels);
+    if (existing.includes(domain)) {
+      continue;
+    }
+    setOptionalLabels(document, ['classes', name, 'labels'], [...existing, domain]);
+  }
+  return serialize(document);
+}
+
 export function updateOntologyMetadata(source: string, update: OntologyMetadataUpdate): string {
   const document = parseEditableDocument(source);
   const ontology = update.ontology.trim();

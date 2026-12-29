@@ -4,6 +4,7 @@ import {
   addOntologyDataProperty,
   addOntologyDataProperties,
   addOntologyFunction,
+  addOntologyLabelToClasses,
   addOntologyMetric,
   addOntologyRelationship,
   addOntologyStandard,
@@ -848,5 +849,34 @@ describe('ontology yaml version', () => {
     expect(nextPublishVersion('0.1.3', '0.1.3', [])).toBe('0.1.4');
     expect(nextPublishVersion('0.1.3', null, [])).toBe('0.1.3');
     expect(maxOntologyVersion(['0.10.0', '0.9.9'])).toBe('0.10.0');
+  });
+});
+
+describe('addOntologyLabelToClasses', () => {
+  const domainSource = `ontology: example
+classes:
+  Order:
+    displayName: 订单
+    labels: [销售]
+  Customer:
+    displayName: 客户
+`;
+
+  it('adds the label to every named class and keeps existing labels', () => {
+    const next = addOntologyLabelToClasses(domainSource, ['Order', 'Customer'], '供应链');
+    const model = parseOntology(next);
+    expect(model.classes.find((item) => item.name === 'Order')?.labels).toEqual(['销售', '供应链']);
+    expect(model.classes.find((item) => item.name === 'Customer')?.labels).toEqual(['供应链']);
+  });
+
+  it('leaves classes that already carry the label untouched and ignores unknown names', () => {
+    const next = addOntologyLabelToClasses(domainSource, ['Order', 'Missing'], '销售');
+    const model = parseOntology(next);
+    expect(model.classes.find((item) => item.name === 'Order')?.labels).toEqual(['销售']);
+    expect(model.classes.find((item) => item.name === 'Customer')?.labels ?? []).toEqual([]);
+  });
+
+  it('rejects a blank domain name', () => {
+    expect(() => addOntologyLabelToClasses(domainSource, ['Order'], '   ')).toThrow();
   });
 });

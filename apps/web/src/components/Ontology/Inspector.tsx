@@ -65,7 +65,7 @@ import {
   updateOntologyStandard,
 } from './model';
 import { isSameEntityTarget } from './entities';
-import { buildDomains, type OntologyDomain } from './domain';
+import { buildDomains, DOMAIN_DOT_COLORS, type OntologyDomain } from './domain';
 import { ClassBindingPanel } from './binding';
 import { MentionTextarea } from './mention';
 import ClassBindingEditor from './binding/ClassBindingEditor';
@@ -731,144 +731,192 @@ function DetailTabBar<T extends string>({
   );
 }
 
-/** A jumpable member row inside a domain, resolved against the current model. */
-function domainMemberEntries(
-  domain: OntologyDomain,
-  selection: GraphSelection,
-  model: OntologyModel,
-): Array<{ key: string; label: string; target: OntologyEntityTarget }> {
-  const isSelf = (kind: string, name: string): boolean => {
-    switch (selection.kind) {
-      case 'class':
-        return kind === 'class' && name === selection.value.name;
-      case 'relationship':
-        return kind === 'relationship' && name === selection.value.definitionName;
-      case 'metric':
-        return kind === 'metric' && name === selection.value.name;
-      case 'standard':
-        return kind === 'standard' && name === selection.value.name;
-      default:
-        return false;
-    }
-  };
-  const entries: Array<{ key: string; label: string; target: OntologyEntityTarget }> = [];
-  for (const name of domain.classNames) {
-    if (isSelf('class', name)) {
-      continue;
-    }
-    const item = model.classes.find((candidate) => candidate.name === name);
-    entries.push({ key: `class:${name}`, label: item?.displayName || name, target: { kind: 'class', name } });
-  }
-  for (const name of domain.relationshipNames) {
-    if (isSelf('relationship', name)) {
-      continue;
-    }
-    const item = model.relationships.find((candidate) => candidate.definitionName === name);
-    entries.push({
-      key: `relationship:${name}`,
-      label: item?.displayName || name,
-      target: { kind: 'relationship', id: item?.id ?? `relationship:${name}:0` },
-    });
-  }
-  for (const name of domain.metricNames) {
-    if (isSelf('metric', name)) {
-      continue;
-    }
-    const item = model.metrics.find((candidate) => candidate.name === name);
-    entries.push({ key: `metric:${name}`, label: item?.displayName || name, target: { kind: 'metric', name } });
-  }
-  for (const name of domain.standardNames) {
-    if (isSelf('standard', name)) {
-      continue;
-    }
-    const item = model.standards.find((candidate) => candidate.name === name);
-    entries.push({ key: `standard:${name}`, label: item?.displayName || name, target: { kind: 'standard', name } });
-  }
-  return entries;
-}
-
 /**
- * 「域视图」页签：所属域可增删，域内成员按域分组列出并可点击跳转，其余域只读展示。
+ * 「域视图」页签：上面两行操作——新建域（输入框 + 新建按钮）和添加已有域（下拉框 + 添加域按钮），
+ * 下方单列表格列出所属域。一个术语可以属于多个域，所以每个域单独一行、可移出；新增只写 YAML 的 labels。
  */
 function DomainTabContent({
-  selection,
   model,
   labels,
   disabled,
   onChangeLabels,
-  onSelectTarget,
 }: {
-  selection: GraphSelection;
   model: OntologyModel;
   labels: string[];
   disabled: boolean;
   onChangeLabels: (value: string[]) => void;
-  onSelectTarget: (target: OntologyEntityTarget) => void;
 }) {
   const localize = useLocalize();
   const domains = useMemo(() => buildDomains(model), [model]);
   const labelSet = new Set(labels);
   const myDomains = domains.filter((domain) => labelSet.has(domain.name));
   const otherDomains = domains.filter((domain) => !labelSet.has(domain.name));
+  const colorByName = useMemo(() => {
+    const map = new Map<string, string>();
+    domains.forEach((domain, index) => {
+      map.set(domain.name, DOMAIN_DOT_COLORS[index % DOMAIN_DOT_COLORS.length]);
+    });
+    return map;
+  }, [domains]);
+  const memberCount = (domain: OntologyDomain): number =>
+    domain.classNames.length +
+    domain.relationshipNames.length +
+    domain.metricNames.length +
+    domain.standardNames.length;
+
+  const [draftName, setDraftName] = useState('');
+  const [picked, setPicked] = useState('');
+  /** A picked domain that has since been joined elsewhere must not stay selected. */
+  const pickedDomain = otherDomains.some((domain) => domain.name === picked) ? picked : '';
+
+  const trimmed = draftName.trim();
+  /** An existing domain is never created twice; it is added from the dropdown instead. */
+  const exists = trimmed.length > 0 && domains.some((domain) => domain.name === trimmed);
+  const canCreate = !disabled && trimmed.length > 0 && !exists;
+
+  const join = (name: string) => {
+    if (disabled || labels.includes(name)) {
+      return;
+    }
+    onChangeLabels([...labels, name]);
+  };
+  const leave = (name: string) => {
+    if (disabled) {
+      return;
+    }
+    onChangeLabels(labels.filter((label) => label !== name));
+  };
+  const create = () => {
+    if (!canCreate) {
+      return;
+    }
+    onChangeLabels([...labels, trimmed]);
+    setDraftName('');
+  };
+  /** Both rows share one button look and width, so the two boxes line up. */
+  const actionButtonClass =
+    'h-8 w-full rounded-md border border-border-light px-2 text-xs text-text-primary hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40';
+
+  const addPicked = () => {
+    if (!pickedDomain) {
+      return;
+    }
+    join(pickedDomain);
+    setPicked('');
+  };
+
   return (
     <div className="space-y-3">
-      <AliasInput
-        label={localize('com_ui_ontology_labels')}
-        hint={localize('com_ui_ontology_labels_hint')}
-        placeholder={localize('com_ui_ontology_labels_placeholder')}
-        value={labels}
-        onChange={onChangeLabels}
-        disabled={disabled}
-        testId="labels-input"
-      />
-      {myDomains.length === 0 ? (
-        <p className="text-xs text-text-tertiary">{localize('com_ui_ontology_domain_none')}</p>
-      ) : (
-        myDomains.map((domain) => {
-          const members = domainMemberEntries(domain, selection, model);
-          if (members.length === 0) {
-            return null;
-          }
-          return (
-            <div key={domain.name} className="space-y-1">
-              <p className="text-[11px] font-medium text-text-tertiary">
-                {localize('com_ui_ontology_domain_members')} · {domain.name}
-              </p>
-              <ul className="space-y-0.5">
-                {members.map((member) => (
-                  <li key={member.key}>
-                    <button
-                      type="button"
-                      onClick={() => onSelectTarget(member.target)}
-                      className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs text-text-primary hover:bg-surface-hover"
-                    >
-                      <span className="min-w-0 flex-1 truncate">{member.label}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+      {!disabled && (
+        <div className="space-y-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_5rem] items-center gap-2">
+            <div className="relative min-w-0">
+              <input
+                value={draftName}
+                placeholder={localize('com_ui_ontology_domain_new_placeholder')}
+                onChange={(event) => setDraftName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    create();
+                  }
+                }}
+                className="h-8 w-full min-w-0 rounded-md border border-border-light bg-presentation px-2 text-xs text-text-primary outline-none focus:border-primary"
+              />
+              {exists && (
+                <p
+                  role="alert"
+                  className="pointer-events-none absolute bottom-full left-0 z-20 mb-1 whitespace-nowrap rounded-md border border-border-light bg-surface-primary px-2 py-1 text-[11px] text-text-secondary shadow-md"
+                >
+                  {localize('com_ui_ontology_domain_exists', { name: trimmed })}
+                </p>
+              )}
             </div>
-          );
-        })
-      )}
-      {otherDomains.length > 0 && (
-        <div className="space-y-1">
-          <p className="text-[11px] font-medium text-text-tertiary">
-            {localize('com_ui_ontology_domain_other')}
-          </p>
-          <div className="flex flex-wrap gap-1">
-            {otherDomains.map((domain) => (
-              <span
-                key={domain.name}
-                className="max-w-full truncate rounded-sm bg-surface-secondary px-1.5 py-0.5 text-xs text-text-secondary"
-              >
-                {domain.name}
-              </span>
-            ))}
+            <button
+              type="button"
+              onClick={create}
+              disabled={!canCreate}
+              className={actionButtonClass}
+            >
+              {localize('com_ui_ontology_domain_create_button')}
+            </button>
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_5rem] items-center gap-2">
+            <select
+              value={pickedDomain}
+              onChange={(event) => setPicked(event.target.value)}
+              disabled={otherDomains.length === 0}
+              aria-label={localize('com_ui_ontology_domain_join')}
+              className="h-8 w-full min-w-0 rounded-md border border-border-light bg-presentation px-2 text-xs text-text-primary outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <option value="">
+                {otherDomains.length === 0
+                  ? localize('com_ui_ontology_domain_no_joinable')
+                  : localize('com_ui_ontology_domain_pick_placeholder')}
+              </option>
+              {otherDomains.map((domain) => (
+                <option key={domain.name} value={domain.name}>
+                  {domain.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={addPicked}
+              disabled={!pickedDomain}
+              className={actionButtonClass}
+            >
+              {localize('com_ui_ontology_domain_add')}
+            </button>
           </div>
         </div>
       )}
-      <p className="text-xs text-text-tertiary">{localize('com_ui_ontology_labels_hint')}</p>
+
+      <div className="space-y-1">
+        <p className="text-xs font-medium text-text-secondary">
+          {localize('com_ui_ontology_domain_mine')}
+        </p>
+        {myDomains.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-border-light px-3 py-3 text-xs text-text-tertiary">
+            {localize('com_ui_ontology_domain_empty')}
+          </p>
+        ) : (
+          <table className="w-full overflow-hidden rounded-lg border border-border-light">
+            <tbody>
+              {myDomains.map((domain) => (
+                <tr key={domain.name} className="border-b border-border-light last:border-b-0">
+                  <td className="px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: colorByName.get(domain.name) }}
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 flex-1 truncate text-xs text-text-primary">
+                        {domain.name}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] text-text-tertiary">
+                        {localize('com_ui_ontology_domain_member_count', {
+                          count: memberCount(domain),
+                        })}
+                      </span>
+                      {!disabled && (
+                        <button
+                          type="button"
+                          onClick={() => leave(domain.name)}
+                          className="shrink-0 rounded-md px-1.5 py-1 text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+                        >
+                          {localize('com_ui_ontology_domain_leave')}
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
     </div>
   );
 }
@@ -2072,25 +2120,12 @@ export default function OntologyInspector({
                 disabled={!canEdit}
               />
             )}
-            {(classItem || metric || standard) && (
-              <AliasInput
-                label={localize('com_ui_ontology_labels')}
-                hint={localize('com_ui_ontology_labels_hint')}
-                placeholder={localize('com_ui_ontology_labels_placeholder')}
-                value={labels}
-                onChange={(value) => editField('labels', value)}
-                disabled={!canEdit}
-                testId="labels-input"
-              />
-            )}
             {relationship && (
               <DomainTabContent
-                selection={selection}
                 model={model}
                 labels={labels}
                 disabled={!canEdit}
                 onChangeLabels={(value) => editField('labels', value)}
-                onSelectTarget={onSelectTarget}
               />
             )}
             {property && (
@@ -2341,12 +2376,10 @@ export default function OntologyInspector({
                 ? standardTab === 'domain'
                 : false) && (
             <DomainTabContent
-              selection={selection}
               model={model}
               labels={labels}
               disabled={!canEdit}
               onChangeLabels={(value) => editField('labels', value)}
-              onSelectTarget={onSelectTarget}
             />
           )}
 
