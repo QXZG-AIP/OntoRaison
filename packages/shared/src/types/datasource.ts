@@ -16,6 +16,16 @@ export const DATASOURCE_STATUSES = ['ok', 'error', 'untested'] as const;
 
 export type DatasourceStatus = (typeof DATASOURCE_STATUSES)[number];
 
+/** Read-only MongoDB document query payload. `pipeline` is exclusive with find fields. */
+export type MongoDocumentQuery = {
+  collection: string;
+  pipeline?: Record<string, unknown>[];
+  filter?: Record<string, unknown>;
+  projection?: Record<string, unknown>;
+  sort?: Record<string, 1 | -1>;
+  limit?: number;
+};
+
 export type DatasourceConnection = {
   host?: string;
   port?: string;
@@ -26,6 +36,8 @@ export type DatasourceConnection = {
   username?: string;
   password?: string;
   authSource?: string;
+  replicaSet?: string;
+  tls?: boolean;
   uri?: string;
 };
 

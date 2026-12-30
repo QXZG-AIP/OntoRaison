@@ -1,3 +1,4 @@
+import type { MongoDocumentQuery } from '@ontology/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { AolDbError, type AolDbClient } from '../src/client.js';
 import { runCli, type CliIo } from '../src/cli.js';
@@ -47,6 +48,7 @@ type Calls = {
   views: Array<{ id: string; schema?: string }>;
   describe: Array<{ id: string; table: string; schema?: string }>;
   query: Array<{ id: string; sql: string; opts: QueryOpts }>;
+  queryDocument: Array<{ id: string; document: MongoDocumentQuery; opts: QueryOpts }>;
   test: string[];
   create: DatasourceCreateInput[];
   delete: string[];
@@ -66,6 +68,7 @@ function harness(options?: {
     views: [],
     describe: [],
     query: [],
+    queryDocument: [],
     test: [],
     create: [],
     delete: [],
@@ -97,6 +100,17 @@ function harness(options?: {
     },
     async query(id, sql, opts) {
       calls.query.push({ id, sql, opts });
+      return (
+        options?.queryResult ?? {
+          columns: [{ name: 'x', type: '' }],
+          rows: [{ x: 1 }],
+          rowCount: 1,
+          truncated: false,
+        }
+      );
+    },
+    async queryDocument(id, document, opts) {
+      calls.queryDocument.push({ id, document, opts });
       return (
         options?.queryResult ?? {
           columns: [{ name: 'x', type: '' }],
@@ -236,6 +250,98 @@ describe('tables, views, and schema', () => {
 });
 
 describe('query', () => {
+  it('sends a MongoDB document query when --language mongodb is set', async () => {
+    const { calls, client, io, out } = harness();
+
+    expect(
+      await runCli(
+        [
+          'query',
+          '--language',
+          'mongodb',
+          '--document',
+          '{"collection":"orders","filter":{"status":"paid"}}',
+          '--connection',
+          'x',
+          '--limit',
+          '5',
+        ],
+        { io, client, config },
+      ),
+    ).toBe(0);
+
+    expect(calls.queryDocument).toEqual([
+      {
+        id: 'data-source-001',
+        document: { collection: 'orders', filter: { status: 'paid' } },
+        opts: { limit: 5, timeoutSeconds: 30 },
+      },
+    ]);
+    expect(JSON.parse(out[0])).toEqual([{ x: 1 }]);
+  });
+
+  it('rejects invalid MongoDB document JSON before any request', async () => {
+    const { calls, client, io, err } = harness();
+
+    const code = await runCli(
+      ['query', '--language', 'mongodb', '--document', '{bad', '--connection', 'x'],
+      { io, client, config },
+    );
+
+    expect(code).toBe(2);
+    expect(err.some((line) => line.includes('--document must be valid JSON'))).toBe(true);
+    expect(calls.queryDocument).toEqual([]);
+  });
+
+  it('rejects a SQL positional with --language mongodb and document without the flag', async () => {
+    const { calls, client, io, err } = harness();
+
+    const positional = await runCli(
+      [
+        'query',
+        'SELECT 1',
+        '--language',
+        'mongodb',
+        '--document',
+        '{"collection":"orders"}',
+        '--connection',
+        'x',
+      ],
+      { io, client, config },
+    );
+    expect(positional).toBe(2);
+    expect(err.some((line) => line.includes('--document, not a SQL positional'))).toBe(true);
+
+    const document = await runCli(
+      ['query', 'SELECT 1', '--document', '{}', '--connection', 'x'],
+      { io, client, config },
+    );
+    expect(document).toBe(2);
+    expect(err.some((line) => line.includes('--document requires --language mongodb'))).toBe(true);
+    expect(calls.queryDocument).toEqual([]);
+  });
+
+  it('reports the server MongoDB query rejection with a non-zero exit', async () => {
+    const { client, io, err } = harness();
+    client.query = async () => {
+      throw new AolDbError(
+        'MongoDB query is not supported yet.',
+        'DATASOURCE_DBTYPE_UNSUPPORTED',
+        1,
+      );
+    };
+
+    const code = await runCli(['query', 'SELECT 1', '--connection', 'x'], {
+      io,
+      client,
+      config,
+    });
+
+    expect(code).toBe(1);
+    expect(err[0]).toContain('error: DATASOURCE_DBTYPE_UNSUPPORTED');
+    expect(err[0]).toContain('MongoDB query is not supported yet.');
+  });
+
   it('prints the row array as JSON', async () => {
     const { calls, client, io, out } = harness();
 
@@ -495,6 +601,31 @@ describe('test and config', () => {
         name: 'mongo',
         dbtype: 'mongodb',
         connection: { uri: 'mongodb://h/db', password: 'pw' },
+      },
+    ]);
+  });
+
+  it('accepts a mongodb uri with credentials without a password flag', async () => {
+    const { calls, client, io } = harness();
+    expect(
+      await runCli(
+        [
+          'config',
+          'set',
+          'mongo',
+          '--dbtype',
+          'mongodb',
+          '--uri',
+          'mongodb://alice:secret@h/db',
+        ],
+        { io, client, config },
+      ),
+    ).toBe(0);
+    expect(calls.create).toEqual([
+      {
+        name: 'mongo',
+        dbtype: 'mongodb',
+        connection: { uri: 'mongodb://alice:secret@h/db' },
       },
     ]);
   });

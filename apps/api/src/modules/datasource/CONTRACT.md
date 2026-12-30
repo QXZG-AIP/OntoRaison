@@ -23,6 +23,44 @@ set by `SQLITE_DATASOURCE_ROOT`. Absolute paths within that directory are also a
 The driver opens the file read-only, uses SQLite's `main` namespace, and does not
 require any network connection or database credentials.
 
+## MongoDB datasources
+
+Use `dbtype: "mongodb"` with either a `connection.uri` or a structured
+`connection` (`host`, `port` optional default 27017, `database`, optional
+`username` / `password`, `authSource`, `replicaSet`, `tls`). A URI is
+authoritative; when it carries userinfo, that credential wins over structured
+username/password. The URI MUST include a database. Credentials are optional for
+unauthenticated deployments.
+
+MongoDB metadata behavior:
+
+- `/tables` returns collections (`type: "collection"`); `/views` returns
+  MongoDB views (`type: "view"`). `namespace` is the connected database.
+- `/columns?table=<collection>` treats `table` as the raw collection name (dots
+  and Unicode are allowed; it is not split as `[namespace.]table`). It samples at
+  most 100 documents with `$sample`, returns top-level fields with best-effort
+  types, marks `_id` as primary, and marks fields missing or null in samples as
+  nullable. Empty collections return `columns: []`. Document values are never
+  returned.
+- `/schema` is lazy for MongoDB: it returns collections with `columns: []` and
+  MUST NOT sample. Call `/columns` for the selected collection.
+- `POST /query` supports `language: "mongodb"` with a `document` payload:
+  `{ collection, pipeline? | filter/projection/sort/limit }`. `pipeline` is
+  exclusive with `filter`, `projection`, `sort`, and `limit` find fields. A
+  MongoDB datasource requires this explicit language; SQL requests receive
+  `400 QUERY_LANGUAGE_MISMATCH`.
+- MongoDB document queries reject `$out`, `$merge`, `$where`, `$function`, and
+  `$accumulator` anywhere in the pipeline or find payload with
+  `400 READ_ONLY_VIOLATION`. Results are capped and BSON values are normalized
+  to JSON-safe values. The real write boundary is the MongoDB account; use a
+  read-only account.
+
+Field types are best-effort: `objectId` / `binary` become `string`,
+`decimal128` / floating point become `number`, `long` / integer become
+`integer`, `bool` becomes `boolean`, `date` becomes `datetime`, and nested
+objects / arrays become `object` / `array`. Sampling is not an authoritative
+schema.
+
 ## Document shape
 
 ```json
@@ -74,7 +112,7 @@ All four are **unauthenticated**, like every other datasource route (see the ris
 | `GET /datasources/:id/tables?schema=` | Base tables of the datasource database | `schema` optional namespace override | `{ tables: [{ namespace, name }] }` |
 | `GET /datasources/:id/views?schema=` | Views of the datasource database | `schema` optional namespace override | `{ views: [{ namespace, name }] }` |
 | `GET /datasources/:id/columns?table=<[ns.]table>&schema=` | One table's columns | `table` required | `{ table: { namespace, name }, columns: [{ name, type, primary, nullable }] }` |
-| `POST /datasources/:id/query` | One read-only statement | `{ sql, limit?, timeoutSeconds?, schema? }` | `{ columns: [{ name, type }], rows: [{}], rowCount, truncated }` |
+| `POST /datasources/:id/query` | One read-only SQL statement or MongoDB document query | `{ language?, sql?, document?, limit?, timeoutSeconds?, schema? }` | `{ columns: [{ name, type }], rows: [{}], rowCount, truncated }` |
 
 Behavior notes:
 
@@ -82,7 +120,8 @@ Behavior notes:
 - `query` rejects any statement containing a write keyword (`INSERT UPDATE DELETE DROP ALTER CREATE TRUNCATE REPLACE MERGE GRANT REVOKE`), any multi-statement input, and leading keywords outside `SELECT / WITH / SHOW / DESCRIBE / DESC / EXPLAIN / PRAGMA`. Rejection is `400 READ_ONLY_VIOLATION` **before** any database connection is opened.
 - `SHOW`, `DESCRIBE`, `DESC`, `EXPLAIN` and `PRAGMA` cannot be nested in a subquery, so they bypass the row-cap wrapper and run as written. Truncation is still reported and the extra row is still trimmed client-side, but those statements are not capped server-side (they are bounded by nature). `SELECT` / `WITH` are wrapped as before; comments are stripped from the wrapped copy so a trailing `--` cannot swallow the closing parenthesis.
 - Every returned column must have a distinct name. Duplicates raise `400 AMBIGUOUS_COLUMNS` with the aliasing hint, because keyed-row drivers would silently keep only the last duplicate while MySQL rejects the query. Add an alias (`SELECT a.id AS a_id, b.id AS b_id`).
-- `oracle` and `mongodb` return `400 DATASOURCE_DBTYPE_UNSUPPORTED` before connecting; `doris` / `hive` use the MySQL code path.
+- `oracle` returns `400 DATASOURCE_DBTYPE_UNSUPPORTED` before connecting; `doris` / `hive` use the MySQL code path. MongoDB supports metadata and document queries; SQL `language` on MongoDB (or MongoDB `language` on a SQL datasource) returns `400 QUERY_LANGUAGE_MISMATCH`.
+- MongoDB `document.pipeline` and find fields are mutually exclusive; invalid payloads return `400 INVALID_INPUT` before connecting. The row limit is the smaller of `limit` and `document.limit`; the server fetches one extra row for truncation.
 - `schema` is ignored by SQL Server (the catalog is fixed per datasource). For PostgreSQL it is validated against `^[A-Za-z_][A-Za-z0-9_$]*$` and then passed as `options=-c search_path=...`; anything else (dots, spaces, quotes, semicolons) is rejected with `400 INVALID_INPUT`, since a space there would append another server setting.
 - An inner `ORDER BY` inside a `query` is preserved on a best-effort basis (the statement is wrapped to apply the row cap).
 - `columns[].type` is best-effort: SQL Server and ClickHouse queries report an empty type because the driver does not expose column types cheaply for that path.
@@ -101,6 +140,12 @@ The syntactic guard blocks writes, **not** privilege escalation or data exfiltra
 - `COPY ... TO PROGRAM` is blocked only because `COPY` is not a whitelisted leading keyword.
 
 Therefore every registered datasource MUST use an account whose grants are read-only and whose file/`PROGRAM` privileges are revoked; the guard is a safety net for accidental writes, not a security boundary.
+
+MongoDB metadata and document-query routes are also unauthenticated. Metadata
+exposes collection names and sampled field names; document queries return the
+selected documents. Deployments MUST use a read-only MongoDB account and keep
+the API behind a network boundary. The document policy blocks write stages and
+server-side JavaScript, but it is not a substitute for database grants.
 
 ## Testing a stored datasource
 

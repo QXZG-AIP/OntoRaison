@@ -33,6 +33,17 @@ import { applyInstallation, installationDirectory, withInstallationLock } from '
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const CHECKOUT_POINTER = '.ontology-checkout';
 export const INSTALLER_MARKER = 'managed-by: ontology-skills-installer';
+
+/**
+ * Always rebuild shared before its consumers. A stale `packages/shared/dist`
+ * from a previous checkout otherwise makes `aol-db`/`aol-validator` compile
+ * against old declarations even though the source has new exports.
+ */
+export const BUILD_STEPS = [
+  { script: 'build:shared', label: '@ontology/shared' },
+  { script: 'build:validator', label: '@ontology/aol-validator' },
+  { script: 'build:aol-db', label: '@ontology/aol-db' },
+];
 const MIN_NODE = [22, 13];
 
 export const MANAGED_SKILLS = ['aol'];
@@ -598,17 +609,11 @@ function prepareRepo(env) {
   } else {
     console.log('• npm 依赖已安装，跳过下载');
   }
-  if (!fs.existsSync(path.join(ROOT, 'packages', 'shared', 'dist', 'index.js'))) {
-    console.log('• 构建 @ontology/shared …');
-    runNpm(['run', 'build:shared']);
-  } else {
-    console.log('• @ontology/shared 已构建，复用现有产物');
+  for (const step of BUILD_STEPS) {
+    console.log(`• 构建 ${step.label} …`);
+    runNpm(['run', step.script]);
   }
-  console.log('• 构建 @ontology/aol-validator …');
-  runNpm(['run', 'build:validator']);
-  console.log('• 构建 @ontology/aol-db …');
-  runNpm(['run', 'build:aol-db']);
-  console.log('✓ 依赖与构建已就绪');
+  console.log("✓ 依赖与构建已就绪");
   if (ensureEnvFile(ROOT)) {
     console.log('• 已根据 .env.example 生成 .env（含随机 DATASOURCE_ENCRYPTION_KEY）');
   } else {
