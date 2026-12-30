@@ -195,22 +195,15 @@ import type { StandardDraft } from './standard/dialog';
 import { StandardDialog } from './standard/dialog';
 import type { RelationshipDraft } from './RelationshipDialog';
 import RelationshipDialog from './RelationshipDialog';
-import type {
-  ConflictResolutionMap,
-  ImportParseResult,
-  ImportStrategy,
-  OntologyNameConflict,
-} from './transfer';
+import type { ImportParseResult } from './transfer';
 import {
   buildOntologyExportFileName,
-  collectOntologyConflicts,
   countOntologyImportStats,
   downloadOntologyZip,
   hasOntologyDraftContent,
-  mergeOntologySources,
   readOntologyImportFile,
 } from './transfer';
-import type { OntologyBindingTransfer } from './transfer';
+import type { OntologyBindingTransfer, OntologyViewTransfer } from './transfer';
 import {
   deletedOntologyBindings,
   editOntologyBindings,
@@ -369,6 +362,22 @@ function productsEqual(left: TOntologyProduct[], right: TOntologyProduct[]): boo
         );
       }))
   );
+}
+
+/** Imported views as products, keeping only the members the target ontology defines. */
+function importedProducts(views: OntologyViewTransfer[], source: string): TOntologyProduct[] {
+  const defined = new Set(
+    parseOntology(source).classes.filter((item) => !item.external).map((item) => item.name),
+  );
+  const now = new Date().toISOString();
+  return views.map((view) => ({
+    id: view.id,
+    name: view.name,
+    code: view.code,
+    entityNames: view.entityNames.filter((name) => defined.has(name)),
+    createdAt: view.createdAt || now,
+    updatedAt: view.updatedAt || now,
+  }));
 }
 
 function deleteConfirmCopy(
@@ -582,6 +591,8 @@ export default function OntologyWorkspace({
   const importTicket = useRef(0);
   const pendingImportTarget = useRef<string | null>(null);
   const pendingImportTicket = useRef(0);
+  /** Custom views the pending import carried; undefined when it carried none. */
+  const pendingImportViews = useRef<OntologyViewTransfer[] | undefined>(undefined);
   const [yamlFocus, setYamlFocus] = useState<{ line: number; column: number } | null>(null);
   const [bindingFeedback, setBindingFeedback] = useState<{
     ontologyId: string; source: string; binding: string; issues: LocatedIssue[];
@@ -595,7 +606,6 @@ export default function OntologyWorkspace({
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [pendingImportSource, setPendingImportSource] = useState<string | null>(null);
   const [pendingImportBindings, setPendingImportBindings] = useState<OntologyBindingTransfer[]>([]);
-  const [importConflicts, setImportConflicts] = useState<OntologyNameConflict[]>([]);
   const [dragActive, setDragActive] = useState(false);
   const [confirmState, setConfirmState] = useState<{
     title: string;
@@ -2879,16 +2889,19 @@ export default function OntologyWorkspace({
   );
 
   const applyImportedSource = useCallback(
-    (source: string) => {
+    (source: string, nextProducts?: TOntologyProduct[]) => {
       const stats = countOntologyImportStats(source);
       changeDraft(source);
+      if (nextProducts) {
+        productsRef.current = nextProducts;
+        setProducts(nextProducts);
+      }
       setEditorEpoch((current) => current + 1);
       setActiveEntity({ kind: 'ontology' });
       setInspectorSelection(selectionForTarget({ kind: 'ontology' }, parseOntology(source)));
       setImportDialogOpen(false);
       setPendingImportSource(null);
       setPendingImportBindings([]);
-      setImportConflicts([]);
       showToast({
         status: 'success',
         message: localize('com_ui_ontology_import_success', {
@@ -2901,23 +2914,26 @@ export default function OntologyWorkspace({
   );
 
   const beginImportWithSource = useCallback(
-    (source: string, bindings: OntologyBindingTransfer[] = []) => {
+    (
+      source: string,
+      bindings: OntologyBindingTransfer[] = [],
+      views?: OntologyViewTransfer[],
+    ) => {
       pendingImportTarget.current = selectedOntologyRef.current;
       pendingImportTicket.current = importTicket.current;
+      pendingImportViews.current = views;
       if (bindings.length > 0) {
         setPendingImportSource(source);
         setPendingImportBindings(bindings);
-        setImportConflicts(collectOntologyConflicts(draft, source));
         setImportDialogOpen(true);
         return;
       }
       if (!hasOntologyDraftContent(draft)) {
-        applyImportedSource(source);
+        applyImportedSource(source, views ? importedProducts(views, source) : undefined);
         return;
       }
       setPendingImportSource(source);
       setPendingImportBindings([]);
-      setImportConflicts(collectOntologyConflicts(draft, source));
       setImportDialogOpen(true);
     },
     [applyImportedSource, draft],
@@ -3131,7 +3147,13 @@ export default function OntologyWorkspace({
   );
 
   const confirmBundledImport = useCallback(
-    async (source: string, bindings: OntologyBindingTransfer[], file: ImportFile, sourceName?: string) => {
+    async (
+      source: string,
+      bindings: OntologyBindingTransfer[],
+      file: ImportFile,
+      sourceName?: string,
+      nextProducts?: TOntologyProduct[],
+    ) => {
       const currentDraft = draftRef.current;
       const currentEditor = bindingEditorRef.current;
       const currentRevision = savedRevisionRef.current;
@@ -3214,7 +3236,6 @@ export default function OntologyWorkspace({
           onCancel: () => {
             setPendingImportSource(null);
             setPendingImportBindings([]);
-            setImportConflicts([]);
           },
           onConfirm: async () => {
             try {
@@ -3231,7 +3252,7 @@ export default function OntologyWorkspace({
                 id: selectedId,
                 content: source,
                 expectedRevision: currentRevision,
-                products,
+                products: nextProducts ?? products,
                 source: 'import',
                 binding: importedBinding ? {
                   content: importedBinding.content,
@@ -3272,7 +3293,6 @@ export default function OntologyWorkspace({
             } finally {
               setPendingImportSource(null);
               setPendingImportBindings([]);
-              setImportConflicts([]);
             }
           },
         };
@@ -3282,7 +3302,6 @@ export default function OntologyWorkspace({
         setImportDialogOpen(false);
         setPendingImportSource(null);
         setPendingImportBindings([]);
-        setImportConflicts([]);
         reportImportFailure(file, {
           reason: localizeOntologyApiError(localize, error, 'com_ui_ontology_binding_load_error'),
           nextStep: localize('com_ui_ontology_import_binding_retry_load'),
@@ -3309,7 +3328,13 @@ export default function OntologyWorkspace({
   );
 
   const createImportedOntology = useCallback(
-    async (source: string, bindings: OntologyBindingTransfer[], keepCurrent: boolean, file: ImportFile) => {
+    async (
+      source: string,
+      bindings: OntologyBindingTransfer[],
+      keepCurrent: boolean,
+      file: ImportFile,
+      views?: OntologyViewTransfer[],
+    ) => {
       const importedOntology = parseOntology(source).metadata;
       const startedOn = selectedOntologyRef.current;
       const initialDraft = draftRef.current;
@@ -3318,16 +3343,28 @@ export default function OntologyWorkspace({
       setImportBusy(true);
       try {
         const { ontology } = await createMutation.mutateAsync({ content: source });
+        // Creating takes no views, so a file that carries them writes them right after.
+        let created = ontology;
+        if (views && views.length > 0) {
+          const updated = await updateMutation.mutateAsync({
+            id: ontology.id,
+            content: source,
+            expectedRevision: ontology.revision,
+            products: importedProducts(views, source),
+            source: 'import',
+          });
+          created = updated.ontology;
+        }
         if (!keepCurrent && startedOn === selectedOntologyRef.current &&
           initialDraft === draftRef.current && initialProducts === productsRef.current &&
           initialBinding === bindingEditorRef.current && historyVersionRef.current == null) {
           loadedVersionRef.current = '';
           setActiveEntity(null);
           setInspectorSelection(null);
-          setSelectedId(ontology.id);
-          rememberSelectedOntologyId(ontology.id);
-          writeOntologyParam(ontology.id);
-          loadContent(ontology);
+          setSelectedId(created.id);
+          rememberSelectedOntologyId(created.id);
+          writeOntologyParam(created.id);
+          loadContent(created);
         }
         const allSaved = bindings.length === 0 || await persistImportedBindings(
           bindings,
@@ -3365,6 +3402,7 @@ export default function OntologyWorkspace({
       rememberSelectedOntologyId,
       reportImportFailure,
       showToast,
+      updateMutation,
       writeOntologyParam,
     ],
   );
@@ -3396,6 +3434,12 @@ export default function OntologyWorkspace({
           showImportError(result, importFile);
           return;
         }
+        if (result.viewsIgnored) {
+          showToast({
+            status: 'error',
+            message: localize('com_ui_ontology_import_views_ignored'),
+          });
+        }
         if (result.kind === 'binding') {
           await confirmStandaloneBindingImport(result.bindings, { ...importFile, kind: 'binding' });
           return;
@@ -3411,7 +3455,7 @@ export default function OntologyWorkspace({
             return;
           }
           if (importAsNew) {
-            await createImportedOntology(result.source, result.bindings, false, importFile);
+            await createImportedOntology(result.source, result.bindings, false, importFile, result.views);
             return;
           }
           if (ontologies.some((item) => item.ontologyKey === imported.ontology)) {
@@ -3439,7 +3483,13 @@ export default function OntologyWorkspace({
                 reportImportFailure(importFile, { nextStep: localize('com_ui_ontology_import_target_changed') });
                 return;
               }
-              await createImportedOntology(result.source, result.bindings, keepCurrent, importFile);
+              await createImportedOntology(
+                result.source,
+                result.bindings,
+                keepCurrent,
+                importFile,
+                result.views,
+              );
             },
           });
           return;
@@ -3452,13 +3502,19 @@ export default function OntologyWorkspace({
         pendingImportFile.current = importFile;
         if (result.kind === 'bundle') {
           if (result.source === draftRef.current && result.source === savedContentRef.current) {
-            await confirmBundledImport(result.source, result.bindings, importFile, pendingImportName.current);
+            await confirmBundledImport(
+              result.source,
+              result.bindings,
+              importFile,
+              pendingImportName.current,
+              result.views ? importedProducts(result.views, result.source) : undefined,
+            );
           } else {
-            beginImportWithSource(result.source, result.bindings);
+            beginImportWithSource(result.source, result.bindings, result.views);
           }
           return;
         }
-        beginImportWithSource(result.source);
+        beginImportWithSource(result.source, [], result.views);
       } catch {
         reportImportFailure(importFile, {
           reason: localize('com_ui_ontology_import_read_file_error'),
@@ -3477,87 +3533,67 @@ export default function OntologyWorkspace({
       listQuery.isSuccess,
       confirmStandaloneBindingImport, localize, model.metadata.ontology,
       ontologies, reportImportFailure, selectedId, selectedMeta?.ontologyKey, showImportError,
+      showToast,
     ],
   );
 
-  const confirmImportStrategy = useCallback(
-    (strategy: ImportStrategy, resolutions: ConflictResolutionMap) => {
-      const file = pendingImportFile.current;
-      const sourceName = pendingImportName.current;
-      if (!pendingImportSource || !file) {
-        return;
-      }
-      const isCurrent = () => pendingImportFile.current === file &&
-        pendingImportTarget.current === selectedOntologyRef.current &&
-        pendingImportTicket.current === importTicket.current && historyVersionRef.current == null;
-      const targetChanged = () => reportImportFailure(file, {
-        nextStep: localize('com_ui_ontology_import_target_changed'),
-      });
+  const confirmImport = useCallback(() => {
+    const file = pendingImportFile.current;
+    const sourceName = pendingImportName.current;
+    const source = pendingImportSource;
+    if (!source || !file) {
+      return;
+    }
+    const isCurrent = () => pendingImportFile.current === file &&
+      pendingImportTarget.current === selectedOntologyRef.current &&
+      pendingImportTicket.current === importTicket.current && historyVersionRef.current == null;
+    const targetChanged = () => reportImportFailure(file, {
+      nextStep: localize('com_ui_ontology_import_target_changed'),
+    });
+    if (!isCurrent()) {
+      setImportDialogOpen(false);
+      targetChanged();
+      return;
+    }
+    const importedViews = pendingImportViews.current;
+    // A file without a view list leaves the current views alone.
+    const nextProducts = importedViews ? importedProducts(importedViews, source) : undefined;
+    const applySource = () => {
       if (!isCurrent()) {
-        setImportDialogOpen(false);
         targetChanged();
         return;
       }
-      const applySource = (source: string) => {
-        if (!isCurrent()) {
-          targetChanged();
-          return;
-        }
-        if (pendingImportBindings.length > 0) {
-          setImportDialogOpen(false);
-          void confirmBundledImport(source, pendingImportBindings, file, sourceName);
-        } else {
-          applyImportedSource(source);
-        }
-      };
-      if (strategy === 'overwrite') {
-        const source = pendingImportSource;
-        if (dirty && pendingImportBindings.length === 0) {
-          setImportDialogOpen(false);
-          setConfirmState({
-            title: localize('com_ui_confirm_change'),
-            description: localize('com_ui_ontology_import_overwrite_confirm'),
-            confirmLabel: localize('com_ui_confirm'),
-            onConfirm: () => applySource(source),
-            onCancel: () => {
-              setPendingImportSource(null);
-              setPendingImportBindings([]);
-              setImportConflicts([]);
-            },
-          });
-          return;
-        }
-        applySource(source);
-        return;
-      }
-      const merged = mergeOntologySources(draft, pendingImportSource, resolutions);
       if (pendingImportBindings.length > 0) {
-        applySource(merged);
-        return;
-      }
-      const gate = evaluateOntologyGate(merged);
-      if (gate.blocked) {
         setImportDialogOpen(false);
-        reportImportFailure(file, {
-          issues: gate.issues,
-          reason: localize('com_ui_ontology_import_merge_result'),
-          nextStep: localize('com_ui_ontology_import_fix_merge'),
-        });
-        return;
+        void confirmBundledImport(source, pendingImportBindings, file, sourceName, nextProducts);
+      } else {
+        applyImportedSource(source, nextProducts);
       }
-      applySource(merged);
-    },
-    [
-      applyImportedSource,
-      confirmBundledImport,
-      dirty,
-      draft,
-      localize,
-      pendingImportBindings,
-      pendingImportSource,
-      reportImportFailure,
-    ],
-  );
+    };
+    if (dirty && pendingImportBindings.length === 0) {
+      setImportDialogOpen(false);
+      setConfirmState({
+        title: localize('com_ui_confirm_change'),
+        description: localize('com_ui_ontology_import_overwrite_confirm'),
+        confirmLabel: localize('com_ui_confirm'),
+        onConfirm: applySource,
+        onCancel: () => {
+          setPendingImportSource(null);
+          setPendingImportBindings([]);
+        },
+      });
+      return;
+    }
+    applySource();
+  }, [
+    applyImportedSource,
+    confirmBundledImport,
+    dirty,
+    localize,
+    pendingImportBindings,
+    pendingImportSource,
+    reportImportFailure,
+  ]);
 
   const exportDraft = useCallback(() => {
     if (!editable || historyVersion != null) {
@@ -3618,8 +3654,16 @@ export default function OntologyWorkspace({
         content: bindingEditor.draft,
       });
     }
+    const views = productsRef.current.map((product) => ({
+      id: product.id,
+      name: product.name,
+      code: product.code,
+      entityNames: [...product.entityNames],
+      createdAt: product.createdAt,
+      updatedAt: product.updatedAt,
+    }));
     try {
-      downloadOntologyZip(fileName, content, bindings);
+      downloadOntologyZip(fileName, content, bindings, views);
     } catch {
       showToast({
         status: 'error',
@@ -5864,14 +5908,12 @@ export default function OntologyWorkspace({
 
       <ImportDialog
         open={importDialogOpen}
-        conflicts={importConflicts}
         onClose={() => {
           setImportDialogOpen(false);
           setPendingImportSource(null);
           setPendingImportBindings([]);
-          setImportConflicts([]);
         }}
-        onConfirm={confirmImportStrategy}
+        onConfirm={confirmImport}
       />
 
       <OntologyConfirm
