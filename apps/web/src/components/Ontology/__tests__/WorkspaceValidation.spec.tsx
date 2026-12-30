@@ -344,7 +344,7 @@ classBindings:
     await waitFor(() => expect(document.querySelector('input[type=file]')).not.toBeNull());
     selectFile(bundleFile({ invalid: true, source: content.replace('displayName: Test', 'displayName: Imported') }));
     if (existing) {
-      fireEvent.click(await screen.findByRole('button', { name: en.com_ui_continue }));
+      fireEvent.click(await screen.findByRole('button', { name: en.com_ui_ontology_import_apply }));
     }
     const dialog = await screen.findByRole('dialog', { name: 'ZIP import failed' });
     expect(dialog).toHaveTextContent('Nothing was written.');
@@ -361,31 +361,11 @@ classBindings:
     renderWorkspace();
     await screen.findByTestId('graph-source');
     selectFile(bundleFile({ source: content.replace('displayName: Test', 'displayName: Imported') }));
-    fireEvent.click(await screen.findByRole('button', { name: en.com_ui_continue }));
+    fireEvent.click(await screen.findByRole('button', { name: en.com_ui_ontology_import_apply }));
     expect(await screen.findByText(/replaces the saved ontology/)).toBeInTheDocument();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: en.com_ui_cancel }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(post).not.toHaveBeenCalled();
-    expect(patch).not.toHaveBeenCalled();
-  });
-
-  it('checks the version of the final merged ontology, not the original imported ontology', async () => {
-    mockApi();
-    const post = vi.spyOn(api, 'post');
-    const patch = vi.spyOn(api, 'patch');
-    renderWorkspace();
-    await screen.findByTestId('graph-source');
-    selectFile(bundleFile({ source: content.replace('version: 1.0.0', 'version: 2.0.0') }));
-    fireEvent.click(await screen.findByRole('radio', { name: /Merge/ }));
-    fireEvent.click(screen.getByRole('button', { name: en.com_ui_continue }));
-    fireEvent.click(await screen.findByRole('button', { name: en.com_ui_ontology_import_apply }));
-    const dialog = await screen.findByRole('dialog', { name: 'ZIP import failed' });
-    expect(dialog).toHaveTextContent('Nothing was written.');
-    const details = within(dialog).getByText('View details').closest('details');
-    expect(details).not.toHaveAttribute('open');
-    expect(details).toHaveTextContent('second.aol.binding.yaml');
-    expect(within(dialog).getAllByText(/boundOntologyVersion:.*2\.0\.0/)).toHaveLength(2);
     expect(post).not.toHaveBeenCalled();
     expect(patch).not.toHaveBeenCalled();
   });

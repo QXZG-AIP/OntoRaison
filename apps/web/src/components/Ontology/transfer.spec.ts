@@ -1,15 +1,12 @@
 import { unzipSync, zipSync } from 'fflate';
 import {
   buildOntologyExportFileName,
-  collectOntologyConflicts,
   countOntologyImportStats,
   createOntologyZip,
   hasOntologyDraftContent,
-  mergeOntologySources,
   parseOntologyImport,
   readOntologyImportFile,
 } from './transfer';
-import { parseOntology, validateOntology } from './model';
 
 const SAMPLE = `ontology: demo.sample
 version: 1.0.0
@@ -31,6 +28,24 @@ relationships:
     cardinality: one-to-many
     displayName: Contains lines
 `;
+
+const VIEWS_YAML = `views:
+  - id: v1
+    name: Line view
+    code: line
+    entityNames:
+      - Plant
+      - Line
+  - id: v1
+    name: Repeated id
+    code: dup
+    entityNames: [Plant]
+  - name: Missing id
+    code: noid
+    entityNames: []
+`;
+
+const VIEWS = [{ id: 'v1', name: 'Line view', code: 'line', entityNames: ['Plant', 'Line'] }];
 
 const BINDING = `binding: demo.sample.pg
 boundOntology: demo.sample
@@ -227,76 +242,89 @@ relationships:
     expect(new TextDecoder().decode(zip['aol.yaml'])).toBe(SAMPLE);
   });
 
-  it('merges ontologies and renames conflicting imported classes by default', () => {
-    const current = SAMPLE;
-    const imported = `ontology: other
-version: 2.0.0
-displayName: Other
-classes:
-  Line:
-    displayName: Imported Line
-    properties:
-      code: { type: string }
-  Station:
-    displayName: Station
-relationships:
-  containsLines:
-    from: Line
-    to: Station
-    cardinality: one-to-many
-    displayName: Line stations
-`;
-    const conflicts = collectOntologyConflicts(current, imported);
-    expect(conflicts).toEqual(
-      expect.arrayContaining([
-        { kind: 'class', name: 'Line' },
-        { kind: 'relationship', name: 'containsLines' },
-      ]),
-    );
+  it('writes the custom-view list into the ZIP only when views are given', () => {
+    const withViews = unzipSync(createOntologyZip(SAMPLE, [], VIEWS));
+    const withoutViews = unzipSync(createOntologyZip(SAMPLE, []));
 
-    const merged = mergeOntologySources(current, imported, {});
-    const model = parseOntology(merged);
-    expect(model.error).toBeNull();
-    expect(model.classes.map((item) => item.name).sort()).toEqual([
-      'Line',
-      'Line_imported',
-      'Plant',
-      'Station',
-    ]);
-    expect(
-      model.relationships
-        .filter((item) => item.kind === 'relationship')
-        .map((item) => item.definitionName)
-        .sort(),
-    ).toEqual(['containsLines', 'containsLines_imported']);
-    expect(validateOntology(merged)).toEqual([]);
+    expect(Object.keys(withViews).sort()).toEqual(['aol.yaml', 'views.yaml']);
+    expect(Object.keys(withoutViews)).toEqual(['aol.yaml']);
   });
 
-  it('replaces conflicting definitions when requested', () => {
-    const imported = `ontology: other
-version: 2.0.0
-displayName: Other
-classes:
-  Line:
-    displayName: Replaced Line
-  Station:
-    displayName: Station
-relationships:
-  containsLines:
-    from: Line
-    to: Station
-    cardinality: one-to-many
-`;
-    const merged = mergeOntologySources(SAMPLE, imported, {
-      'class:Line': 'replace',
-      'relationship:containsLines': 'replace',
-    });
-    const model = parseOntology(merged);
-    expect(model.classes.find((item) => item.name === 'Line')?.displayName).toBe('Replaced Line');
-    expect(
-      model.relationships.find(
-        (item) => item.kind === 'relationship' && item.definitionName === 'containsLines',
-      )?.to,
-    ).toBe('Station');
+  it('reads the view list of a ZIP without treating it as an ontology or a binding', async () => {
+    const result = await readOntologyImportFile(
+      new File(
+        [
+          zipSync({
+            'aol.yaml': new TextEncoder().encode(SAMPLE),
+            'views.yaml': new TextEncoder().encode(VIEWS_YAML),
+          }),
+        ],
+        'views.zip',
+      ),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+    expect(result.kind).toBe('ontology');
+    expect(result.bindings).toEqual([]);
+    // The entry without an id and the repeated id are dropped.
+    expect(result.views).toEqual([
+      { id: 'v1', name: 'Line view', code: 'line', entityNames: ['Plant', 'Line'] },
+    ]);
+    expect(result.viewsIgnored).toBeUndefined();
+  });
+
+  it('keeps importing when the view list cannot be read', async () => {
+    const result = await readOntologyImportFile(
+      new File(
+        [
+          zipSync({
+            'aol.yaml': new TextEncoder().encode(SAMPLE),
+            'views.yaml': new TextEncoder().encode('views: ['),
+          }),
+        ],
+        'broken-views.zip',
+      ),
+    );
+
+    expect(result).toMatchObject({ ok: true, kind: 'ontology', views: [], viewsIgnored: true });
+  });
+
+  it('rejects a standalone view list', async () => {
+    const result = await readOntologyImportFile(new File([VIEWS_YAML], 'views.yaml'));
+    expect(result).toEqual({ ok: false, error: { code: 'invalid_format', fileName: 'views.yaml' } });
+  });
+
+  it('leaves views undefined for a ZIP without a view list', async () => {
+    const result = await readOntologyImportFile(
+      new File([zipSync({ 'aol.yaml': new TextEncoder().encode(SAMPLE) })], 'plain.zip'),
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.views).toBeUndefined();
+      expect(result.viewsIgnored).toBeUndefined();
+    }
+  });
+
+  it('round-trips views with their timestamps through an export', async () => {
+    const views = [
+      {
+        id: 'v1',
+        name: 'Line view',
+        code: 'line',
+        entityNames: ['Plant'],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-02T00:00:00.000Z',
+      },
+    ];
+    const result = await readOntologyImportFile(new File([new Uint8Array(createOntologyZip(SAMPLE, [], views))], 'round.zip'));
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.views).toEqual(views);
+    }
   });
 });

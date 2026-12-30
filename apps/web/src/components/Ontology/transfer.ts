@@ -6,10 +6,6 @@ import type { LocatedIssue } from './diagnostics/types';
 
 export const ONTOLOGY_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 
-export type ImportStrategy = 'overwrite' | 'merge';
-export type ConflictResolution = 'replace' | 'rename';
-export type ConflictKind = 'class' | 'relationship';
-
 export type OntologyBindingTransfer = {
   bindingKey: string;
   boundOntology: string;
@@ -17,10 +13,22 @@ export type OntologyBindingTransfer = {
   fileName?: string;
 };
 
-export type OntologyNameConflict = {
-  kind: ConflictKind;
+/** A custom view as it travels inside an export file. */
+export type OntologyViewTransfer = {
+  id: string;
   name: string;
+  code: string;
+  entityNames: string[];
+  createdAt?: string;
+  updatedAt?: string;
 };
+
+/** File name of the custom-view list written next to the ontology in an export. */
+export const ONTOLOGY_VIEWS_FILE_NAME = 'views.yaml';
+
+export function isViewsFileName(fileName: string): boolean {
+  return /(^|[\\/])views\.ya?ml$/i.test(fileName.trim());
+}
 
 export type ImportError = (
   | { code: 'invalid_format' }
@@ -44,6 +52,10 @@ export type ImportParseSuccess = {
   entityCount: number;
   relationCount: number;
   fileName?: string;
+  /** Custom views the file carried; absent when it carried none. */
+  views?: OntologyViewTransfer[];
+  /** The file carried a view list that could not be read; the import goes on without it. */
+  viewsIgnored?: boolean;
 };
 
 export type ImportParseFailure = {
@@ -53,8 +65,6 @@ export type ImportParseFailure = {
 };
 
 export type ImportParseResult = ImportParseSuccess | ImportParseFailure;
-
-export type ConflictResolutionMap = Record<string, ConflictResolution>;
 
 type StringMap = Record<string, unknown>;
 
@@ -87,10 +97,6 @@ function readStringList(value: unknown): string[] {
 export function isYamlFileName(fileName: string): boolean {
   const normalized = fileName.trim().toLowerCase();
   return normalized.endsWith('.yaml') || normalized.endsWith('.yml');
-}
-
-export function conflictKey(kind: ConflictKind, name: string): string {
-  return `${kind}:${name}`;
 }
 
 export function hasOntologyDraftContent(source: string): boolean {
@@ -242,9 +248,55 @@ function parseBindingImport(source: string, fileName: string): ImportParseResult
   };
 }
 
+/**
+ * Read the custom-view list of an export. Entries without an id, name or code
+ * are dropped, and so are repeated ids; a file that is not a view list at all
+ * fails as a whole so the caller can report it without blocking the ontology.
+ */
+function parseViewsImport(source: string): { ok: true; views: OntologyViewTransfer[] } | { ok: false } {
+  const document = parseDocument(source, { prettyErrors: true });
+  if (document.errors.length > 0) {
+    return { ok: false };
+  }
+  const root = asStringMap(document.toJS());
+  if (!root || !Array.isArray(root.views)) {
+    return { ok: false };
+  }
+  const views: OntologyViewTransfer[] = [];
+  const seen = new Set<string>();
+  for (const raw of root.views) {
+    const item = asStringMap(raw);
+    if (!item) {
+      continue;
+    }
+    const id = readString(item.id);
+    const name = readString(item.name);
+    const code = readString(item.code);
+    if (!id || !name || !code || seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    const createdAt = readString(item.createdAt);
+    const updatedAt = readString(item.updatedAt);
+    views.push({
+      id,
+      name,
+      code,
+      entityNames: readStringList(item.entityNames),
+      ...(createdAt ? { createdAt } : {}),
+      ...(updatedAt ? { updatedAt } : {}),
+    });
+  }
+  return { ok: true, views };
+}
+
 function classifyYamlImport(source: string, fileName: string): ImportParseResult {
   if (!isYamlFileName(fileName)) {
     return { ok: false, error: { code: 'invalid_format' } };
+  }
+  // A view list only means something next to its ontology, which lives in the ZIP.
+  if (isViewsFileName(fileName)) {
+    return { ok: false, error: { code: 'invalid_format', fileName } };
   }
   const document = parseDocument(source, { prettyErrors: true });
   if (document.errors.length > 0) {
@@ -370,7 +422,19 @@ async function readOntologyZip(file: File): Promise<ImportParseResult> {
   let ontology: ImportParseSuccess | null = null;
   const bindings: OntologyBindingTransfer[] = [];
   const fileErrors: ImportError[] = [];
+  let views: OntologyViewTransfer[] | undefined;
+  let viewsIgnored = false;
   for (const item of yamlFiles) {
+    if (isViewsFileName(item.name)) {
+      const parsedViews = parseViewsImport(item.source);
+      if (parsedViews.ok) {
+        views = parsedViews.views;
+      } else {
+        views = [];
+        viewsIgnored = true;
+      }
+      continue;
+    }
     const parsed = classifyYamlImport(item.source, item.name);
     if (!parsed.ok) {
       fileErrors.push({ ...parsed.error, fileName: item.name });
@@ -401,195 +465,9 @@ async function readOntologyZip(file: File): Promise<ImportParseResult> {
     ...ontology,
     kind: bindings.length > 0 ? 'bundle' : 'ontology',
     bindings,
+    ...(views ? { views } : {}),
+    ...(viewsIgnored ? { viewsIgnored: true } : {}),
   };
-}
-
-export function collectOntologyConflicts(
-  currentSource: string,
-  importedSource: string,
-): OntologyNameConflict[] {
-  const current = parseOntology(currentSource);
-  const imported = parseOntology(importedSource);
-  if (current.error || imported.error) {
-    return [];
-  }
-
-  const currentClasses = new Set(
-    current.classes.filter((item) => !item.external).map((item) => item.name),
-  );
-  const currentRelations = new Set(
-    current.relationships
-      .filter((item) => item.kind === 'relationship')
-      .map((item) => item.definitionName || item.name),
-  );
-
-  const conflicts: OntologyNameConflict[] = [];
-  for (const item of imported.classes) {
-    if (!item.external && currentClasses.has(item.name)) {
-      conflicts.push({ kind: 'class', name: item.name });
-    }
-  }
-  for (const item of imported.relationships) {
-    if (item.kind !== 'relationship') {
-      continue;
-    }
-    const name = item.definitionName || item.name;
-    if (currentRelations.has(name)) {
-      conflicts.push({ kind: 'relationship', name });
-    }
-  }
-  return conflicts;
-}
-
-function uniqueImportedName(existing: Set<string>, baseName: string): string {
-  let candidate = `${baseName}_imported`;
-  let index = 2;
-  while (existing.has(candidate)) {
-    candidate = `${baseName}_imported_${index}`;
-    index += 1;
-  }
-  return candidate;
-}
-
-function rewriteNameList(value: unknown, renameMap: Map<string, string>): unknown {
-  if (typeof value === 'string') {
-    return renameMap.get(value) ?? value;
-  }
-  if (Array.isArray(value)) {
-    return value.map((item) => (typeof item === 'string' ? (renameMap.get(item) ?? item) : item));
-  }
-  return value;
-}
-
-function rewriteClassDefinition(definition: unknown, renameMap: Map<string, string>): unknown {
-  const map = asStringMap(definition);
-  if (!map) {
-    return definition;
-  }
-  const next: StringMap = { ...map };
-  if ('subclassOf' in next) {
-    next.subclassOf = rewriteNameList(next.subclassOf, renameMap);
-  }
-  const properties = asStringMap(next.properties);
-  if (properties) {
-    const nextProperties: StringMap = {};
-    for (const [propertyName, rawProperty] of Object.entries(properties)) {
-      const property = asStringMap(rawProperty);
-      if (!property) {
-        nextProperties[propertyName] = rawProperty;
-        continue;
-      }
-      const rewritten: StringMap = { ...property };
-      if (typeof rewritten.type === 'string') {
-        rewritten.type = renameMap.get(rewritten.type) ?? rewritten.type;
-      }
-      const items = asStringMap(rewritten.items);
-      if (items && typeof items.type === 'string') {
-        rewritten.items = { ...items, type: renameMap.get(items.type) ?? items.type };
-      }
-      nextProperties[propertyName] = rewritten;
-    }
-    next.properties = nextProperties;
-  }
-  return next;
-}
-
-function rewriteRelationshipDefinition(
-  definition: unknown,
-  renameMap: Map<string, string>,
-): unknown {
-  const map = asStringMap(definition);
-  if (!map) {
-    return definition;
-  }
-  const next: StringMap = { ...map };
-  if ('from' in next) {
-    next.from = rewriteNameList(next.from, renameMap);
-  }
-  if ('to' in next) {
-    next.to = rewriteNameList(next.to, renameMap);
-  }
-  if (Array.isArray(next.pairs)) {
-    next.pairs = next.pairs.map((pair) => {
-      const entry = asStringMap(pair);
-      if (!entry) {
-        return pair;
-      }
-      return {
-        ...entry,
-        from: typeof entry.from === 'string' ? (renameMap.get(entry.from) ?? entry.from) : entry.from,
-        to: typeof entry.to === 'string' ? (renameMap.get(entry.to) ?? entry.to) : entry.to,
-      };
-    });
-  }
-  return next;
-}
-
-export function mergeOntologySources(
-  currentSource: string,
-  importedSource: string,
-  resolutions: ConflictResolutionMap = {},
-): string {
-  const currentRoot = asStringMap(parseDocument(currentSource).toJS()) ?? {};
-  const importedRoot = asStringMap(parseDocument(importedSource).toJS()) ?? {};
-  const currentClasses = { ...(asStringMap(currentRoot.classes) ?? {}) };
-  const importedClasses = asStringMap(importedRoot.classes) ?? {};
-  const currentRelations = { ...(asStringMap(currentRoot.relationships) ?? {}) };
-  const importedRelations = asStringMap(importedRoot.relationships) ?? {};
-
-  const usedClassNames = new Set(Object.keys(currentClasses));
-  const classRename = new Map<string, string>();
-
-  for (const name of Object.keys(importedClasses)) {
-    if (!usedClassNames.has(name)) {
-      classRename.set(name, name);
-      usedClassNames.add(name);
-      continue;
-    }
-    const resolution = resolutions[conflictKey('class', name)] ?? 'rename';
-    if (resolution === 'replace') {
-      classRename.set(name, name);
-      continue;
-    }
-    const renamed = uniqueImportedName(usedClassNames, name);
-    classRename.set(name, renamed);
-    usedClassNames.add(renamed);
-  }
-
-  for (const [name, definition] of Object.entries(importedClasses)) {
-    const finalName = classRename.get(name) ?? name;
-    currentClasses[finalName] = rewriteClassDefinition(definition, classRename);
-  }
-
-  const usedRelationNames = new Set(Object.keys(currentRelations));
-  for (const [name, definition] of Object.entries(importedRelations)) {
-    const rewritten = rewriteRelationshipDefinition(definition, classRename);
-    if (!usedRelationNames.has(name)) {
-      currentRelations[name] = rewritten;
-      usedRelationNames.add(name);
-      continue;
-    }
-    const resolution = resolutions[conflictKey('relationship', name)] ?? 'rename';
-    if (resolution === 'replace') {
-      currentRelations[name] = rewritten;
-      continue;
-    }
-    const renamed = uniqueImportedName(usedRelationNames, name);
-    currentRelations[renamed] = rewritten;
-    usedRelationNames.add(renamed);
-  }
-
-  const merged: StringMap = {
-    ...currentRoot,
-    ontology: readString(currentRoot.ontology) || readString(importedRoot.ontology),
-    version: readString(currentRoot.version) || readString(importedRoot.version),
-    displayName: readString(currentRoot.displayName) || readString(importedRoot.displayName),
-    description: readString(currentRoot.description) || readString(importedRoot.description),
-    classes: currentClasses,
-    relationships: currentRelations,
-  };
-
-  return stringify(merged, { lineWidth: 0 });
 }
 
 export function buildOntologyExportFileName(
@@ -620,10 +498,28 @@ export function buildOntologyExportFileName(
 export function createOntologyZip(
   ontologyContent: string,
   bindings: OntologyBindingTransfer[],
+  views: OntologyViewTransfer[] = [],
 ): Uint8Array {
   const files: Record<string, Uint8Array> = {
     'aol.yaml': new TextEncoder().encode(ontologyContent),
   };
+  if (views.length > 0) {
+    files[ONTOLOGY_VIEWS_FILE_NAME] = new TextEncoder().encode(
+      stringify(
+        {
+          views: views.map((view) => ({
+            id: view.id,
+            name: view.name,
+            code: view.code,
+            entityNames: [...view.entityNames],
+            ...(view.createdAt ? { createdAt: view.createdAt } : {}),
+            ...(view.updatedAt ? { updatedAt: view.updatedAt } : {}),
+          })),
+        },
+        { lineWidth: 0 },
+      ),
+    );
+  }
   const bindingKeys = new Set<string>();
   for (const binding of bindings) {
     if (!isValidBindingKey(binding.bindingKey) || bindingKeys.has(binding.bindingKey)) {
@@ -639,8 +535,9 @@ export function downloadOntologyZip(
   fileName: string,
   ontologyContent: string,
   bindings: OntologyBindingTransfer[],
+  views: OntologyViewTransfer[] = [],
 ): void {
-  const zip = createOntologyZip(ontologyContent, bindings);
+  const zip = createOntologyZip(ontologyContent, bindings, views);
   // BlobPart rejects ArrayBufferLike-backed views, so rebuild over a plain buffer.
   const blob = new Blob([new Uint8Array(zip)], { type: 'application/zip' });
   const url = URL.createObjectURL(blob);
