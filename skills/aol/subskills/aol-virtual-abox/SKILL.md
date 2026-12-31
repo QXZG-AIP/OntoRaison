@@ -28,7 +28,7 @@ platforms: [linux, macos, windows]
 
 | 用途 | 本仓怎么做 |
 | --- | --- |
-| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，有 `$DATA` 时加 `--data-dir`，交给当前环境的受管后台任务执行），首次启动最多等 45 秒；安装缺项时严格按入口 `aol` §0.2 的安装授权流程处理，不把启动等同于安装授权。沿用入口选定的 API 与编辑器地址；所有 `aol-db` 命令传 `--api-base-url "$BASE"` |
+| 启动平台 | 在 OntoRaison 仓库目录按 `aol` 的 `../../references/runtime.md` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，有 `$DATA` 时加 `--data-dir`，交给当前环境的受管后台任务执行），首次启动最多等 45 秒；安装缺项时严格按入口 `aol` 的 `../../references/runtime.md` §0.1 的安装授权流程处理，不把启动等同于安装授权。沿用入口选定的 API 与编辑器地址；所有 `aol-db` 命令传 `--api-base-url "$BASE"` |
 | 列已登记数据源 | `aol-db connections`（一行一个 `name`，不是主机名，也不是 JDBC URL） |
 | 看连接驱动 | `aol-db config show <name>` 的 **`dbtype`** 字段。该命令会明文打印 `host` / `port` / `database`（账号与口令打码为 `******`）——只取 `dbtype`，其余按 §6 保密门脱敏 |
 | 探查表 / 视图 / 列 | `aol-db tables --connection <name>` / `views --connection <name>` / `schema <[namespace.]table> --connection <name>` / `test --connection <name>` |
@@ -38,7 +38,7 @@ platforms: [linux, macos, windows]
 | 项目数据目录 | `$DATA`（读指针第三行 `project-data:` 得到）；没有 `$DATA` 时用仓库 `data/` |
 | 交付目录 | 有 `$DATA` 时用 `$DATA/ontologies/`，否则 `$ROOT/ontologies/` |
 
-**证据纪律**：任何「已查询 / 已算出 / N 行」的声明都必须基于本次实际执行的命令、退出码与关键输出。没有输出就写「待运行」。这些证据属于**内部核验记录**；面向业务用户的报告按 `aol` §7 与 `references/first-run.md` 的语气要求——先给结论，不主动展示命令、退出码或日志。
+**证据纪律**：任何「已查询 / 已算出 / N 行」的声明都必须基于本次实际执行的命令、退出码与关键输出。没有输出就写「待运行」。这些证据属于**内部核验记录**；面向业务用户的报告按 `aol` §7 与 `../../references/first-run.md` 的语气要求——先给结论，不主动展示命令、退出码或日志。
 
 **方言**：`postgresql`、`mysql`（含 `doris` / `hive`）、`clickhouse`、`sqlserver` 已支持；`sqlite` 支持只读文件、表和视图探查（命名空间 `main`）；`oracle`、`mongodb` 在连库前就 `DATASOURCE_DBTYPE_UNSUPPORTED`。
 
@@ -114,7 +114,7 @@ stdout 是裸行数组（每行一个 dict）。错误分流：
 | `AMBIGUOUS_COLUMNS` | 服务端检出重名输出列：给重名列逐一加别名（步骤 3 规则 3） |
 | `warning: RESULT_TRUNCATED` | 只返回了 `--limit` 行：收紧 `WHERE` 或改键集分页（R1b） |
 | `warning: LIMIT_CLAMPED 5000` | `--limit` 超上限被压到 5000，加 `--limit` 无用，必须在 SQL 内限定范围 |
-| `API_UNREACHABLE` | 按 `aol` §0.2 启动，或用 `--api-base-url` 指定 |
+| `API_UNREACHABLE` | 按 `aol` 的 `../../references/runtime.md` §0.2 启动，或用 `--api-base-url` 指定 |
 | `API_TIMEOUT` | 确认查询本身跑得动，再考虑调大 `--timeout`（服务端夹在 1..120 秒） |
 | `NOT_FOUND` / `CONNECTION_AMBIGUOUS` | `aol-db connections` 核对 `name`；同名多条请用户选 |
 | `DATASOURCE_DBTYPE_UNSUPPORTED` | `oracle` / `mongodb` 不支持，如实报告 |

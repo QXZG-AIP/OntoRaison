@@ -16,7 +16,7 @@
     {
       "id": 3,
       "prompt": "本体加了新字段 Order.shipping_address，要同步到绑定里",
-      "expected_output": "修复模式：对照本体变更与 DB schema 变更，把绑定改回合法。补充 classBindings.Order.mappings.shipping_address: shipping_address。重新校验，通过后展示完整修订稿 + 变更点摘要。用户确认后按 §7.9 连同本体发布。",
+      "expected_output": "修复模式：对照本体变更与 DB schema 变更，把绑定改回合法。补充 classBindings.Order.mappings.shipping_address: shipping_address。重新校验，通过后展示完整修订稿 + 变更点摘要。用户确认后按 `aol-creator` 的 `references/publish.md` §7.9 连同本体发布。",
       "files": []
     },
     {
