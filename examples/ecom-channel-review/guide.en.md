@@ -348,7 +348,8 @@ metrics:
     displayName: Settled sales
     description: Paid amount minus refunds, over effective orders
     facts: [Order]
-    dimensions: [Channel, Product, Order.paidAt]
+    dimensions: [Channel, Product]
+    timeDimensions: [Order.paidAt]
     judgedBy: [targetAttainment]
     guidance: |
       # Settled sales guide
@@ -375,7 +376,8 @@ metrics:
     displayName: Effective order count
     description: The number of orders meeting the effective-order definition
     facts: [Order]
-    dimensions: [Channel, Product, Order.paidAt]
+    dimensions: [Channel, Product]
+    timeDimensions: [Order.paidAt]
     guidance: |
       # Effective order count guide
 
@@ -394,7 +396,8 @@ metrics:
     displayName: Average order value
     description: Settled sales ÷ effective order count
     facts: [Order]
-    dimensions: [Channel, Order.paidAt]
+    dimensions: [Channel]
+    timeDimensions: [Order.paidAt]
     derivedFrom: [settlementSales, effectiveOrderCount]
     guidance: |
       # Average order value guide
@@ -406,14 +409,16 @@ metrics:
     displayName: Category order volume
     description: Orders containing an item in the selected category or product
     facts: [Order, OrderItem]
-    dimensions: [Channel, Product, Order.createdAt]
+    dimensions: [Channel, Product]
+    timeDimensions: [Order.createdAt]
     guidance: |
       Follow order line items to products. Use order placement time for the month and count distinct orders by channel, category, or product.
   refundRate:
     displayName: Refund rate
     description: The share of fully refunded orders among orders that received payment
     facts: [Order]
-    dimensions: [Channel, Order.paidAt]
+    dimensions: [Channel]
+    timeDimensions: [Order.paidAt]
     guidance: |
       # Refund rate guide
 

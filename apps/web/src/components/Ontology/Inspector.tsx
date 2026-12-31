@@ -395,7 +395,7 @@ function selfDescriptionSlot(kind: string): TConfirmationSlot {
  * 选中项某个字段上的口径锚点（槽位 → 锚点）：
  * - `description` 对象/条目自身的含义说明（标准没有描述口径，返回 null）；
  * - `definition` 方法定义（带 field=definition）与标准定义（沿用无 field 的历史锚点）；
- * - `guidance` / `dimensions` 指标的计算方法与约束 / 维度（带对应 field）。
+ * - `guidance` / `dimensions` / `timeDimensions` 指标的计算方法与约束 / 维度 / 时间维度（带对应 field）。
  */
 function confirmationAnchorFor(
   selection: GraphSelection,
@@ -411,6 +411,11 @@ function confirmationAnchorFor(
   if (slot === 'dimensions') {
     return selection.kind === 'metric'
       ? { kind: 'metric', ref: selection.value.name, field: 'dimensions' }
+      : null;
+  }
+  if (slot === 'timeDimensions') {
+    return selection.kind === 'metric'
+      ? { kind: 'metric', ref: selection.value.name, field: 'timeDimensions' }
       : null;
   }
   if (slot === 'definition' && selection.kind === 'function') {
@@ -601,7 +606,12 @@ function isSelectionSelfAnchor(
 
 /** 自身锚点落在面板内的哪个字段：带 field 的按下沉字段，其余按自身含义说明的槽位规则。 */
 function selfAnchorSlot(selection: GraphSelection, anchor: TCaliberAnchor): TConfirmationSlot {
-  if (anchor.field === 'definition' || anchor.field === 'guidance' || anchor.field === 'dimensions') {
+  if (
+    anchor.field === 'definition' ||
+    anchor.field === 'guidance' ||
+    anchor.field === 'dimensions' ||
+    anchor.field === 'timeDimensions'
+  ) {
     return anchor.field;
   }
   return selfDescriptionSlot(selection.kind);
@@ -683,12 +693,13 @@ const CLASS_TAB_KEYS = {
 } as const;
 
 /** Metric detail tabs: the basic form plus one tab per outbound reference group. */
-type MetricTab = 'metric' | 'facts' | 'dimensions' | 'judgedBy' | 'domain';
+type MetricTab = 'metric' | 'facts' | 'dimensions' | 'timeDimensions' | 'judgedBy' | 'domain';
 
 const METRIC_TAB_KEYS = {
   metric: 'com_ui_ontology_metric_section',
   facts: 'com_ui_ontology_metric_facts',
   dimensions: 'com_ui_ontology_metric_dimensions',
+  timeDimensions: 'com_ui_ontology_metric_time_dimensions',
   judgedBy: 'com_ui_ontology_standard_section',
   domain: 'com_ui_ontology_domains_tab',
 } as const;
@@ -1284,8 +1295,10 @@ export default function OntologyInspector({
     if (selection.kind === 'class') {
       setClassTab('basic');
     } else if (selection.kind === 'metric') {
-      // 指标维度在独立页签里，其余下沉字段（计算方法 & 约束）落在基本表单。
-      setMetricTab(jump.field === 'dimensions' ? 'dimensions' : 'metric');
+      // 指标维度 / 时间维度在独立页签里，其余下沉字段（计算方法 & 约束）落在基本表单。
+      setMetricTab(
+        jump.field === 'dimensions' || jump.field === 'timeDimensions' ? jump.field : 'metric',
+      );
     } else if (selection.kind === 'standard') {
       setStandardTab('standard');
     }
@@ -2485,10 +2498,10 @@ export default function OntologyInspector({
           <div
             className="space-y-3"
             data-confirmation-highlight={
-              activeConfirmationJumpField === 'dimensions' ? 'dimensions' : undefined
+              activeConfirmationJumpField === metricTab ? metricTab : undefined
             }
             style={
-              activeConfirmationJumpField === 'dimensions'
+              activeConfirmationJumpField === metricTab
                 ? {
                     outline: `2px solid ${CONFIRMATION_PENDING_COLOR}`,
                     outlineOffset: '2px',
@@ -2502,7 +2515,10 @@ export default function OntologyInspector({
               model={model}
               disabled={!canEdit}
               fields={[metricTab]}
-              fieldSlots={{ dimensions: renderConfirmationSlot('dimensions') }}
+              fieldSlots={{
+                dimensions: renderConfirmationSlot('dimensions'),
+                timeDimensions: renderConfirmationSlot('timeDimensions'),
+              }}
               onChange={applyMetricReferences}
               onSelectClass={(className) => onSelectTarget({ kind: 'class', name: className })}
               onSelectMetric={(metricName) => onSelectTarget({ kind: 'metric', name: metricName })}

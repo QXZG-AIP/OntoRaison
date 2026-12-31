@@ -16,7 +16,7 @@ platforms: [linux, macos, windows]
 > 配套示例：`references/erp.aol.yaml`（本体）+ `references/erp.pg.aol.binding.yaml`（绑定）
 > 服务端文档：用户要求保存、读取或修改 ontology-platform 中的绑定时，加载 `references/binding-storage.md`，使用 `ontology-platform bindings`；仅本地文件交付不默认上传。
 > 执行输入：需要将已保存本体与绑定固定为一次执行输入时，加载 `references/execution-snapshot.md`，准备、确认并复核具体快照；服务端更新不自动替换已确认文件。
-> 错误码速查：`references/binding-validation-rules.md`（47 条规则：21 条本体规则 `R` + 26 条绑定规则 `B`；B3/B5/B24/B25 已删除，B26 随数据绑定 v0.7.0 删除，编号均不复用）
+> 错误码速查：`references/binding-validation-rules.md`（49 条规则：23 条本体规则 `R` + 26 条绑定规则 `B`；B3/B5/B24/B25 已删除，B26 随数据绑定 v0.7.0 删除，编号均不复用）
 > 可填充骨架：`templates/standard.yaml`
 > 图存储规范：spec/binding-meta-ontology.md（9 元类 / 18 元关系）与设计文档 2026-10-19 / 2026-10-20
 

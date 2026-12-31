@@ -19,6 +19,7 @@ export type MetricDraft = Pick<
   | 'guidance'
   | 'facts'
   | 'dimensions'
+  | 'timeDimensions'
   | 'derivedFrom'
   | 'judgedBy'
 >;
@@ -37,6 +38,7 @@ function toDraft(metric: OntologyMetric, isNew: boolean): MetricDraft {
     guidance: isNew ? '' : metric.guidance,
     facts: metric.facts,
     dimensions: metric.dimensions,
+    timeDimensions: metric.timeDimensions,
     derivedFrom: metric.derivedFrom,
     judgedBy: metric.judgedBy,
   };
@@ -240,8 +242,8 @@ export function MetricDialog({
                 </span>
               </p>
               <MetricTrialRun
-                key={JSON.stringify([referenceMetric.facts, referenceMetric.dimensions])}
-                metric={{ name: referenceMetric.name, facts: referenceMetric.facts, dimensions: referenceMetric.dimensions }}
+                key={JSON.stringify([referenceMetric.facts, referenceMetric.dimensions, referenceMetric.timeDimensions])}
+                metric={{ name: referenceMetric.name, facts: referenceMetric.facts, dimensions: referenceMetric.dimensions, timeDimensions: referenceMetric.timeDimensions }}
                 properties={trialProperties ?? []}
                 tables={trialTables ?? {}}
               />

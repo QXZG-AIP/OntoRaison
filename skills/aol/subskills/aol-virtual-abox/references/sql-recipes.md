@@ -196,8 +196,8 @@ WHERE tgt.<keys[0]> IS NULL;
 生成顺序：
 
 1. `FROM` = facts 类绑定的 source（`queries` 资源按 R1c 内联）。
-2. `dimensions` 中的类 → 沿本体 relationships + relationshipBindings 生成 JOIN 链（R2 语义）；不可达的维度类如实报告，不猜路径。
-3. `dimensions` 中的 `Class.prop`（date / datetime）→ 时间粒度截断进 `GROUP BY`。
+2. `dimensions` 中的类，以及 `dimensions` / `timeDimensions` 中 `Class.prop` 引用的属主类 → 沿本体 relationships + relationshipBindings 生成 JOIN 链（R2 语义）；不可达的维度类如实报告，不猜路径。
+3. `timeDimensions` 中的 `Class.prop`（date / datetime）→ 时间粒度截断进 `GROUP BY`。
 4. 聚合表达式与口径过滤（`WHERE`）从 `guidance` 提取——**guidance 是最终权威**（spec §4.3）。
 5. `derivedFrom` → 基础指标先算成 CTE，派生表达式在其结果上组合。
 6. `judgedBy` → 不进 SQL；对聚合结果按标准 `definition` 文本解读分档。

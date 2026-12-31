@@ -84,6 +84,36 @@ const TEMPLATES = {
     key: 'com_ui_ontology_issue_metric_dimensions_subset',
     text: 'Composite metric “{name}” dimension “{ref}” is not shared by all base metrics.',
   },
+  timeDimensionClass: {
+    rule: 'R61',
+    level: 'error',
+    key: 'com_ui_ontology_issue_metric_time_dimension_class',
+    text: 'Metric “{name}” time dimension “{ref}” is not a defined class.',
+  },
+  timeDimensionProperty: {
+    rule: 'R61',
+    level: 'error',
+    key: 'com_ui_ontology_issue_metric_time_dimension_property',
+    text: 'Metric “{name}” time dimension “{ref}” is not a data property of its class.',
+  },
+  timeDimensionType: {
+    rule: 'R61',
+    level: 'error',
+    key: 'com_ui_ontology_issue_metric_time_dimension_type',
+    text: 'Metric “{name}” time dimension “{ref}” is not a date/datetime property.',
+  },
+  dimensionTimeSeparation: {
+    rule: 'R62',
+    level: 'error',
+    key: 'com_ui_ontology_issue_metric_dimension_time_separation',
+    text: 'Metric “{name}” dimension “{ref}” is a date/datetime property; move it to timeDimensions.',
+  },
+  timeDimensionsSubset: {
+    rule: 'R56',
+    level: 'error',
+    key: 'com_ui_ontology_issue_metric_time_dimensions_subset',
+    text: 'Composite metric “{name}” time dimension “{ref}” is not shared by all base metrics.',
+  },
   factsSuperset: {
     rule: 'R57',
     level: 'warning',
@@ -228,6 +258,7 @@ function nameConflictIssues(model: OntologyModel): MetricIssue[] {
 interface MetricContext {
   definedClasses: Set<string>;
   classProperties: Map<string, Set<string>>;
+  propertyTypes: Map<string, Map<string, string>>;
   metrics: Map<string, OntologyMetric>;
   standards: Set<string>;
   cyclic: Set<string>;
@@ -245,6 +276,30 @@ function dimensionIssues(metric: OntologyMetric, context: MetricContext): Metric
     if (propertyName && !context.classProperties.get(className)?.has(propertyName)) {
       return [createIssue('dimensionProperty', { name: metric.name, ref })];
     }
+    const datatype = context.propertyTypes.get(className)?.get(propertyName);
+    if (propertyName && (datatype === 'date' || datatype === 'datetime')) {
+      return [createIssue('dimensionTimeSeparation', { name: metric.name, ref })];
+    }
+    return [];
+  });
+}
+
+function timeDimensionIssues(metric: OntologyMetric, context: MetricContext): MetricIssue[] {
+  return metric.timeDimensions.flatMap((ref) => {
+    if (isExternalReference(ref)) {
+      return [];
+    }
+    const [className, propertyName] = ref.split('.', 2);
+    if (!context.definedClasses.has(className)) {
+      return [createIssue('timeDimensionClass', { name: metric.name, ref })];
+    }
+    if (!propertyName || !context.classProperties.get(className)?.has(propertyName)) {
+      return [createIssue('timeDimensionProperty', { name: metric.name, ref })];
+    }
+    const datatype = context.propertyTypes.get(className)?.get(propertyName);
+    if (datatype !== 'date' && datatype !== 'datetime') {
+      return [createIssue('timeDimensionType', { name: metric.name, ref })];
+    }
     return [];
   });
 }
@@ -258,12 +313,16 @@ function compositeIssues(metric: OntologyMetric, context: MetricContext): Metric
     return [];
   }
   const sharedDimensions = intersect(bases.map((base) => new Set(base.dimensions)));
+  const sharedTimeDimensions = intersect(bases.map((base) => new Set(base.timeDimensions)));
   const facts = new Set(metric.facts);
   const baseFacts = new Set(bases.flatMap((base) => base.facts));
   return [
     ...metric.dimensions
       .filter((ref) => !isExternalReference(ref) && !sharedDimensions.has(ref))
       .map((ref) => createIssue('dimensionsSubset', { name: metric.name, ref })),
+    ...metric.timeDimensions
+      .filter((ref) => !isExternalReference(ref) && !sharedTimeDimensions.has(ref))
+      .map((ref) => createIssue('timeDimensionsSubset', { name: metric.name, ref })),
     ...[...baseFacts]
       .filter((ref) => !facts.has(ref))
       .map((ref) => createIssue('factsSuperset', { name: metric.name, ref })),
@@ -287,6 +346,7 @@ function issuesForMetric(metric: OntologyMetric, context: MetricContext): Metric
     }
   }
   issues.push(...dimensionIssues(metric, context));
+  issues.push(...timeDimensionIssues(metric, context));
   for (const ref of metric.derivedFrom) {
     if (ref === name) {
       issues.push(createIssue('derivedSelf', { name }));
@@ -315,6 +375,15 @@ export function metricIssues(model: OntologyModel): MetricIssue[] {
       model.classes.filter((item) => !item.external).map((item) => item.name),
     ),
     classProperties: buildClassProperties(model),
+    propertyTypes: (() => {
+      const map = new Map<string, Map<string, string>>();
+      for (const property of model.properties) {
+        const own = map.get(property.owner) ?? new Map<string, string>();
+        own.set(property.name, property.datatype);
+        map.set(property.owner, own);
+      }
+      return map;
+    })(),
     metrics,
     standards: new Set(model.standards.map((standard) => standard.name)),
     cyclic: findCyclicMetrics(metrics),

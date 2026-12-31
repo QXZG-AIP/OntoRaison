@@ -165,14 +165,14 @@ describe('buildLineMap — production-line.aol.yaml (b)', () => {
   it.each([
     // generated from Python original
     [['metrics', 'throughput'], 203, 2, 'throughput'],
-    [['standards', 'attainmentGrade'], 351, 2, 'attainmentGrade'],
+    [['standards', 'attainmentGrade'], 355, 2, 'attainmentGrade'],
     [['classes', 'Line', 'functions', 'get_top_takt_problems'], 52, 6, 'get_top_takt_problems'],
     [['classes', 'Line', 'properties', 'lineid'], 49, 6, 'lineid'],
     // flow mapping `{ type: string, required: true }` records at the `{`
     [['classes', 'Line', 'properties', 'lineid', 'type'], 49, 14, 'type'],
     // flow sequence `[Cycle]` records at the `[`
     [['metrics', 'throughput', 'facts', '0'], 207, 11, '0'],
-    [['metrics', 'throughput', 'dimensions', '6'], 208, 16, '6'],
+    [['metrics', 'throughput', 'timeDimensions', '1'], 209, 20, '1'],
   ] as const)('locate(%j) → line %i column %i key %s', (p, line, column, key) => {
     const loc = lineMap.locate(...p);
     expect(loc?.line).toBe(line);
@@ -191,7 +191,8 @@ describe('parseAolContent — production-line metrics/standards/functions', () =
     expect(throughput.facts).toEqual(['Cycle']);
     expect(throughput.judgedBy).toEqual(['attainmentGrade']);
     expect(throughput.aliases).toEqual(['产出量', '好品数']);
-    expect(throughput.dimensions).toContain('Cycle.starttime');
+    expect(throughput.dimensions).toEqual(['Line', 'Station', 'Asset', 'Shift', 'ProductModel']);
+    expect(throughput.timeDimensions).toEqual(['Shift.shiftdate', 'Cycle.starttime']);
     expect(throughput.derivedFrom).toEqual([]);
     expect(throughput.guidance).toContain('产量计算指南');
     // generated from Python original
@@ -206,7 +207,7 @@ describe('parseAolContent — production-line metrics/standards/functions', () =
     expect(std.description).toBeTruthy();
     expect(std.definition).toBeTruthy();
     // generated from Python original
-    expect(std.location?.line).toBe(351);
+    expect(std.location?.line).toBe(355);
   });
 
   it('parses class-level functions', () => {
@@ -650,5 +651,23 @@ describe('parseAolContent — aolVersion (advisory spec version)', () => {
   it('leaves aolVersion undefined when the file does not declare it', () => {
     const doc = parseAolContent('ontology: test.aolversion\n');
     expect(doc.aolVersion).toBeUndefined();
+  });
+});
+
+describe('parseAolContent — metric timeDimensions', () => {
+  it('parses metric timeDimensions', () => {
+    const doc = parseAolContent(
+      'ontology: t\nversion: 1.0.0\nclasses:\n  Order:\n    properties:\n      orderDate: { type: date }\nmetrics:\n  sales:\n    displayName: s\n    description: d\n    guidance: g\n    facts: [Order]\n    timeDimensions: [Order.orderDate]\n',
+      't.aol.yaml',
+    );
+    expect(doc.metrics['sales'].timeDimensions).toEqual(['Order.orderDate']);
+  });
+
+  it('defaults timeDimensions to empty list', () => {
+    const doc = parseAolContent(
+      'ontology: t\nversion: 1.0.0\nclasses:\n  Order: {}\nmetrics:\n  sales:\n    displayName: s\n    description: d\n    guidance: g\n    facts: [Order]\n',
+      't.aol.yaml',
+    );
+    expect(doc.metrics['sales'].timeDimensions).toEqual([]);
   });
 });

@@ -10,6 +10,10 @@ import {
 const localize = (key: string, options?: Record<string, string | number>): string =>
   options ? `${key}:${JSON.stringify(options)}` : key;
 
+const translateWith = (dict: Record<string, string>) =>
+  (key: string, params?: Record<string, string | number>) =>
+    (dict[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params?.[name] ?? ''));
+
 describe('localizeOntologyApiError', () => {
   it('reports a duplicate ontology name as a name conflict', () => {
     expect(
@@ -232,6 +236,60 @@ describe('formatLocatedIssue', () => {
     );
   });
 
+  it('renders R62 with separation guidance instead of the spelling hint', () => {
+    const message = formatLocatedIssue(translateWith(en), {
+      severity: 'error',
+      targetKind: 'metric',
+      targetName: 'sales',
+      message: '',
+      ruleId: 'R62',
+      context: { metric: 'sales', ref: 'Order.orderDate', field: 'dimensions' },
+    });
+    expect(message).toBe(
+      'metrics.sales.dimensions: Dimension “Order.orderDate” is a date/datetime property; move it to timeDimensions.',
+    );
+    expect(message).not.toContain('Check its spelling');
+  });
+
+  it('renders R61 with time-dimension reference wording', () => {
+    const message = formatLocatedIssue(translateWith(en), {
+      severity: 'error',
+      targetKind: 'metric',
+      targetName: 'sales',
+      message: '',
+      ruleId: 'R61',
+      context: { metric: 'sales', ref: 'Order.createdAt', field: 'timeDimensions' },
+    });
+    expect(message).toBe(
+      'metrics.sales.timeDimensions: Time dimension “Order.createdAt” must reference a declared date/datetime data property. Check the class, property name and its type.',
+    );
+  });
+
+  it('renders R56 with the time-dimension scope wording when field is timeDimensions', () => {
+    const issue = {
+      severity: 'error' as const,
+      targetKind: 'metric' as const,
+      targetName: 'derived',
+      message: '',
+      ruleId: 'R56',
+      context: {
+        metric: 'derived',
+        ref: 'Order.orderDate',
+        field: 'timeDimensions',
+        allowed: ['Order.startDate'],
+      },
+    };
+    expect(formatLocatedIssue(translateWith(en), issue)).toBe(
+      'metrics.derived.timeDimensions: Time dimension “Order.orderDate” is outside the facts or declared dependencies. Use a time dimension available to this metric.',
+    );
+    expect(
+      formatLocatedIssue(localize, {
+        ...issue,
+        context: { metric: 'derived', ref: 'Order', allowed: ['Line'] },
+      }),
+    ).toBe('metrics.derived.dimensions: com_ui_ontology_diagnostic_metric_scope:{"ref":"Order"}');
+  });
+
   it('keeps the R60 violation reason instead of the generic fallback', () => {
     expect(
       formatLocatedIssue(localize, {
@@ -250,6 +308,19 @@ describe('formatLocatedIssue', () => {
       `individuals.Pending.properties.code: com_ui_ontology_diagnostic_individual_value:{"reason":"value 'x' not in enum values ['a', 'b']"}`,
     );
   });
+
+  it.each([['en', en], ['zh', zh]] as const)(
+    'defines the time-dimension diagnostics in %s',
+    (_language, dict) => {
+      for (const key of [
+        'com_ui_ontology_diagnostic_time_dimension_reference',
+        'com_ui_ontology_diagnostic_time_dimension_separation',
+        'com_ui_ontology_diagnostic_metric_time_scope',
+      ]) {
+        expect((dict as Record<string, string>)[key]).toBeTruthy();
+      }
+    },
+  );
 
   it.each([['en', en], ['zh', zh]] as const)(
     'defines the individual and value-map diagnostics in %s',

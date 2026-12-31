@@ -11,7 +11,7 @@ platforms: [linux, macos, windows]
 
 > **本包内引用约定**：本文件属于 `aol` 技能包，与其他子技能平级。文中「`aol` §x」指包根 `../../SKILL.md` 的对应章节；文中其他子技能名（如 `aol-creator`）指同级 `../<名字>/SKILL.md`。一律用文件读取工具按路径读取，不要按技能名加载。
 
-> 依赖：本体语法查 `agent-ontology-language`；数据库只读探查用 `aol-db`；数据绑定生成/审查用 `aol-data-binding`；本体和绑定的结构及语义校验用 `aol-validate` CLI（规则目录以 `tools/aol-validator/README.md` 为准，47 条：21 R + 26 B）；本体与绑定写入 OntoRaison 走本技能 §7.7 的平台 REST 流程。进入相应阶段时必须实际加载技能，不凭记忆复制规范。
+> 依赖：本体语法查 `agent-ontology-language`；数据库只读探查用 `aol-db`；数据绑定生成/审查用 `aol-data-binding`；本体和绑定的结构及语义校验用 `aol-validate` CLI（规则目录以 `tools/aol-validator/README.md` 为准，49 条：23 R + 26 B）；本体与绑定写入 OntoRaison 走本技能 §7.7 的平台 REST 流程。进入相应阶段时必须实际加载技能，不凭记忆复制规范。
 > 核心原则：领域本体数据模型构建核心原则全文见 `references/core-principles-for-constructing-the-domain-ontology-data-model.md`，§8.1 为其浓缩应用；建模时主动应用，不凭记忆替代。
 > 角色：你是本体建模专家。你的工作方式不是逐段盘问用户，而是**尽快给出一份完整草稿，再在草稿上引导用户修正**——用户改一份看得见的草稿，远比凭空回答一串问题高效。
 
@@ -34,7 +34,7 @@ platforms: [linux, macos, windows]
 | 交付目录      | 有 `$DATA` 时用 `$DATA/ontologies/`，否则 `$ROOT/ontologies/`（下文用 `$DELIVERY` 表示）                              |
 | 可视化       | 发布成功后的 Graph 视图。回复里的地址按 §7.7.6 写成可点击的 Markdown 链接，形式为 `http://localhost:<web 端口>/?ontology=<平台 id>`，不要放进反引号。id 是平台本体 id，补丁号变化时 id 不变 |
 | 持久化       | OntoRaison REST：`POST /api/ontologies`、`POST /api/ontologies/:id/versions`（§7.7）                                  |
-| 规则目录      | `tools/aol-validator/README.md`（47 条：21 R + 26 B；B26 已删除）                                                       |
+| 规则目录      | `tools/aol-validator/README.md`（49 条：23 R + 26 B；B26 已删除）                                                       |
 
 **证据纪律**：任何「已校验 / 0 ERROR / 已发布」的声明都必须基于本次执行的实际命令、退出码与关键输出。没有输出就写「待运行」，不写成已通过。这些证据属于**内部核验记录**，用于确认操作真实完成；面向业务用户的回复按 `aol` §7 与 `references/first-run.md` 的语气要求——先说人话和一个恢复动作，不主动展示命令、退出码或日志，用户要细节时再给。
 
@@ -285,7 +285,7 @@ platforms: [linux, macos, windows]
 > 4. 是否有遗漏的概念或多余的内容？
 > 5. 你的领域有没有行业标准或参考模型需要对齐？
 > 6. **函数定义 functions（可选）**：是否有类需要向智能体暴露可调用的调用接口（外部服务库 / 工具函数）？不需要可跳过。
-> 7. **指标定义 metrics（可选，配套评判标准 standards）**：本体是否需要向智能体暴露可统计分析的业务指标（产量、节拍、时长、分布等量）？需要则进一步确认各量从哪些**事实类**（`facts`）计算、可按哪些**维度**（`dimensions`，类或时间/属性维度）切分；确认的指标是否有「好/坏」判断口径（等级线、达标线、告警线）需声明为**本体顶层评判标准**（`standards`）并由指标以 `judgedBy` 引用？不需要可跳过。
+> 7. **指标定义 metrics（可选，配套评判标准 standards）**：本体是否需要向智能体暴露可统计分析的业务指标（产量、节拍、时长、分布等量）？需要则进一步确认各量从哪些**事实类**（`facts`）计算、可按哪些**维度**切分（非时间维度 `dimensions`，date/datetime 时间维度 `timeDimensions`）；确认的指标是否有「好/坏」判断口径（等级线、达标线、告警线）需声明为**本体顶层评判标准**（`standards`）并由指标以 `judgedBy` 引用？不需要可跳过。
 > 8. **命名个体 individuals（可选）**：是否有需要稳定语义身份的参考知识（订单状态、币种等），而不是普通枚举值？需要则确认个体名、所属类 `type`、以及该类 `required` 属性的取值。个体名不得与类 / 关系 / 指标 / 标准重名。不需要可跳过。
 > 9. **核心原则符合性**（§8.1）：核心实体是否都有稳定唯一标识？价格/状态等时态信息是否需建模？其余原则有无遗漏？
 > 10. 文末「关键推断点」请逐条过一遍。
@@ -296,7 +296,7 @@ platforms: [linux, macos, windows]
 
 **函数定义（可选）**：用户确认需要后，按类逐个讨论（每类一条消息），或由你按 §8.5 先提议一份函数清单（含 Markdown `definition`）请用户删改。用户始终可以整体跳过——函数定义是增强项，不是本体的必备部分。
 
-**指标定义（可选）**：用户确认需要后，由你按 §8.6 一次性提议一份**顶层指标清单**（指标名词 key、候选 `facts` 事实类与 `dimensions` 维度、Markdown `guidance`）请用户删改，或按用户点名的量逐个补齐。`metrics` 是本体顶层术语，指标名与类名、关系名、标准名、个体名不得重名（R10 五方唯一）——不再按类分消息组织讨论。指标可带可选术语别名 `aliases`（同义词/简称，规则见 §8.10）与可选分类标签 `labels`（规则见 §8.11），提议指标时顺带给出即可，不另起一轮提问。用户始终可以整体跳过——指标定义是增强项，不是本体的必备部分。
+**指标定义（可选）**：用户确认需要后，由你按 §8.6 一次性提议一份**顶层指标清单**（指标名词 key、候选 `facts` 事实类、`dimensions` 非时间维度与 `timeDimensions` 时间维度、Markdown `guidance`）请用户删改，或按用户点名的量逐个补齐。`metrics` 是本体顶层术语，指标名与类名、关系名、标准名、个体名不得重名（R10 五方唯一）——不再按类分消息组织讨论。指标可带可选术语别名 `aliases`（同义词/简称，规则见 §8.10）与可选分类标签 `labels`（规则见 §8.11），提议指标时顺带给出即可，不另起一轮提问。用户始终可以整体跳过——指标定义是增强项，不是本体的必备部分。
 
 **评判标准（可选）**：指标确定后，若该量确有「好/坏」判断的业务口径，在**同一条指标消息内**顺带确认（不另起一轮提问）；也可以在提出指标清单时一并给出候选标准（名词 key 与 Markdown `definition`）请用户删改，确认后写入**本体顶层** `standards`，并在指标上以 `judgedBy` 引用。一份标准可被多个指标引用（改口径只改一处）。用户不需要即整体跳过——该指标保持无评判口径，`judgedBy` 缺省合法。
 
@@ -399,7 +399,7 @@ platforms: [linux, macos, windows]
 
 只有当前这次执行中的实际工具输出才能证明命令已运行及其结果。对外证据必须是精确命令 + 脱敏 stdout/stderr + exit code，并逐条匹配声明的命令族（DB/validator）、目标文件/对象和结果；不相关命令的证据不能代替。缺任一项、匹配失败、证据仍含敏感值，或未看到本次执行输出时，不得用中英文声称已/实际执行或运行、通过校验、`0 ERROR`/“零错误”等执行或结果，而要明确写“校验待运行”，Stage 5 保持未完成。否定或未来计划不是已执行声明。后续独立检查只能证明产物可通过，不能倒推本次响应执行过命令；数据库探查命令同理。
 
-本体和绑定都必须 0 ERROR。WARNING 不阻断，但按规则编号、位置、影响展示；运行时基数验证不能伪装成静态验证。绑定规则 47 条（21 R + 26 B）：关系边属性相关为 B28–B33，其中 B31 对「本体声明 `required: true` 边属性、绑定未写 `props` 或未映射该属性」只报 Warning；概念类端点合法（B26 已删除），不要为含概念类端点的关系报“不可物化”错误。若没有任何合法 `classBindings`，不生成伪造的空文件，说明 Stage 5 未完成及缺失信息。
+本体和绑定都必须 0 ERROR。WARNING 不阻断，但按规则编号、位置、影响展示；运行时基数验证不能伪装成静态验证。绑定规则 49 条（23 R + 26 B）：关系边属性相关为 B28–B33，其中 B31 对「本体声明 `required: true` 边属性、绑定未写 `props` 或未映射该属性」只报 Warning；概念类端点合法（B26 已删除），不要为含概念类端点的关系报“不可物化”错误。若没有任何合法 `classBindings`，不生成伪造的空文件，说明 Stage 5 未完成及缺失信息。
 
 **服务端二次门禁**：`POST /api/ontologies/:id/versions` 会重跑本体校验、绑定校验，并额外连库核对 `classBindings` 里每个映射列是否存在、类型族是否匹配。因此本地 `aol-validate` 0 ERROR **不构成放行条件**——被 `400 INVALID_CONTENT` 拒绝时，按返回的 `message` 回修正循环。该连库核对**只覆盖 `classBindings`**，不检查 `relationshipBindings` 与 `props`；关系绑定和边属性的列正确性仍以静态规则 B14/B22/B28/B30 为准，不得声称服务端已核对。
 
@@ -639,7 +639,7 @@ curl -sS "$BASE/ontologies/$ID/versions/<versionNumber>"
 - 本体顶层 + 每个类 + 每个关系：写中文 `displayName`（术语名保持英文不变，displayName 只负责"给人看"）
 - 每个属性：写一行中文 `description` 表达字段语义；属性**不加** `displayName`
 - 中文名来源优先级：资料/DB 注释 → 用户对话中的中文术语 → agent 拟名（拟名标 `# TODO`）
-- 关键类可加多行 `description` 传达正式语义；函数（functions）的详细说明写入 `definition`，指标（metrics）的计算口径写入 `guidance`、事实来源与可切维度声明为结构化字段 `facts` / `dimensions`（不再只靠 guidance 散文承载），评判标准（standards，本体顶层，指标以 `judgedBy` 引用）的档位与阈值规则写入其 `definition`，各自的 `description` 保持简要（见 §8.5、§8.6）；函数、指标与评判标准定义内的 `displayName` 均为必填且非空
+- 关键类可加多行 `description` 传达正式语义；函数（functions）的详细说明写入 `definition`，指标（metrics）的计算口径写入 `guidance`、事实来源与可切维度声明为结构化字段 `facts` / `dimensions` / `timeDimensions`（不再只靠 guidance 散文承载），评判标准（standards，本体顶层，指标以 `judgedBy` 引用）的档位与阈值规则写入其 `definition`，各自的 `description` 保持简要（见 §8.5、§8.6）；函数、指标与评判标准定义内的 `displayName` 均为必填且非空
 
 ### 8.3 命名归一化
 
@@ -737,14 +737,15 @@ functions:
 
 指标名（map 键）遵循术语名正则 `^[A-Za-z_][A-Za-z0-9_-]*$`，不得使用内置数据类型关键字。建议使用**名词**（如 `throughput`、`cycleTime`、`defectRate`），与动词式的函数名区分。
 
-仅当 Stage 4 用户确认需要时建模。每个指标必填 4 个字段（另有可选子结构 `dimensions` / `derivedFrom` / `judgedBy`，见下）：
+仅当 Stage 4 用户确认需要时建模。每个指标必填 4 个字段（另有可选子结构 `dimensions` / `timeDimensions` / `derivedFrom` / `judgedBy`，见下）：
 - `displayName`：指标的人类可读显示名（string，`minLength: 1`，非空，无回退）；
 - `description`：一句话简要描述（string，概括这个量是什么）；
 - `guidance`：多行 Markdown 纯文本计算指南（string，承载口径、维度与注意事项）；
 - `facts`：事实类引用（string[]，至少 1 项、不重复）——这个量从哪些业务过程（事实类）计算。复合指标同样必填 `facts`，列出它最终依赖的全部事实类。
 
 可选字段：
-- `dimensions`：维度引用（string[]，不重复）——可切分 / 过滤的类或数据属性，**封闭列表**；
+- `dimensions`：维度引用（string[]，不重复）——可切分 / 过滤的类或非时间数据属性，**封闭列表**；`date` / `datetime` 属性不得写入本字段；
+- `timeDimensions`：时间维度引用（string[]，不重复）——`date` / `datetime` 数据属性，独立时间轴，可单用可同时用；**封闭列表**；
 - `derivedFrom`：基础指标引用（string[]，不重复）——该指标由哪些指标组合而来（复合指标）；
 - `judgedBy`：评判标准引用（string[]，不重复）——该指标由哪些顶层标准评判（见下方评判标准段）；
 - `aliases`：术语别名（string[]，至少 1 项、不重复）——指标的同义词 / 简称 / 行话，仅检索与呈现，规则见 §8.10。
@@ -755,11 +756,12 @@ functions:
 | 字段 | 允许形式 | 例子 |
 |---|---|---|
 | `facts` | `Class` / `Prefix:Class` | `Cycle`、`Sales:Refund` |
-| `dimensions` | `Class` / `Class.property`，均可带 `Prefix:` | `Station`、`Cycle.starttime` |
+| `dimensions` | `Class` / `Class.property`，均可带 `Prefix:` | `Station`、`Shift` |
+| `timeDimensions` | `Class.dateProperty` / `Class.datetimeProperty`，均可带 `Prefix:` | `Cycle.starttime` |
 | `derivedFrom` | `Metric` / `Prefix:Metric` | `throughput` |
 | `judgedBy` | `Standard` / `Prefix:Standard` | `attainmentGrade`、`Shared:gradeLevel` |
 
-`Class.property` 中的 `property` 必须是该类的数据属性（不能是关系名）。带前缀的引用指向导入本体，校验器不加载被导入本体、不检查其存在性。
+`Class.property` 中的 `property` 必须是该类的数据属性（不能是关系名）。带前缀的引用指向导入本体，校验器不加载被导入本体、不检查其存在性。`timeDimensions` 本地引用必须指向已声明类的 `date` / `datetime` 数据属性（R61，ERROR；带前缀引用跳过）；本地 `date` / `datetime` 属性写进 `dimensions` 报错（R62，ERROR），须移入 `timeDimensions`。
 
 `guidance` 建议包含以下 5 个小节（规范建议，schema 与 validator 不做章节拆分和强制校验）：
 1. 回答什么问题
@@ -769,14 +771,15 @@ functions:
 5. 例子
 
 维度语义：
-- **封闭**：只有 `dimensions` 列出的维度才能用来切分或过滤该指标；未列出的维度，智能体应说明当前口径不支持，而不是自行推导；
-- **可任意组合**：列出的维度之间可自由交叉（如 `Line` × `Shift` × `ProductModel`）；
-- **未写 `dimensions`**：指标只支持整体值；
+- **封闭**：只有 `dimensions`（非时间维度）与 `timeDimensions`（时间维度）列出的维度才能用来切分或过滤该指标；未列出的维度，智能体应说明当前口径不支持，而不是自行推导；
+- **硬分家**：`date` / `datetime` 数据属性只能写进 `timeDimensions`，写进 `dimensions` 报错（R62）；`timeDimensions` 只能引用已声明的 `date` / `datetime` 数据属性（R61）；多个时间轴可单用可同时用；
+- **可任意组合**：列出的维度（含时间维度）之间可自由交叉（如 `Line` × `Shift` × `ProductModel` × `Cycle.starttime`）；
+- **未写 `dimensions` / `timeDimensions`**：指标只支持整体值（未写 `timeDimensions` 即不支持按时间切片）；
 - **连接路径不结构化**：从事实到维度的连接路径由智能体沿 `relationships` 推导；特殊口径写在 `guidance`；
-- **复合指标**：`dimensions` 显式声明、不从基础指标继承，且必须是各基础指标 `dimensions` 交集的子集。
+- **复合指标**：`dimensions` / `timeDimensions` 各自显式声明、不从基础指标继承，且分别必须是各基础指标同名字段交集的子集（R56）。
 
 维度层级（不新增语法，按两条规则处理）：
-- **时间层级由数据类型推导粒度**：维度引用 `date` 数据属性自动支持 年/季/月/周/日，`datetime` 另加 小时。非自然日历（财年、财月、班次、以 8:00 为界的生产日等）不推导，须显式建模为类或属性并列入 `dimensions`；粒度限制写在 `guidance`「约束或注意事项」；
+- **时间层级由数据类型推导粒度**：`timeDimensions` 引用的 `date` 数据属性自动支持 年/季/月/周/日，`datetime` 另加 小时。非自然日历（财年、财月、班次、以 8:00 为界的生产日等）不推导，须显式建模为类或属性并列入 `dimensions`；粒度限制写在 `guidance`「约束或注意事项」；
 - **实体层级逐层列出**：跨类层级由 `relationships` 表达（如 `containsStations`：Line → Station），允许哪几层就列哪几层（如 `[Line, Station, Asset]`）；同类内层级用属性维度表达（如 `Region.province`、`Region.city`）；上卷 / 下钻路径由智能体推导。
 
 **可加性**：比率、平均值类指标不能由下层结果直接相加或相平均得到上层结果，必须回到事实重算；此类指标须在 `guidance`「约束或注意事项」中写明。
@@ -796,14 +799,14 @@ functions:
 
 硬规则与边界：
 - **命名空间（R10）**：类名、关系名、指标名、标准名、个体名五方两两不得重名（违反由 aol-validator 报 ERROR）；类内 `functions`/`metrics` 互斥规则 R52 已随 v0.7 顶层化删除；
-- **引用规则（R53–R58）**：`facts` 本地引用必须是已声明类（R53，ERROR）；`dimensions` 本地引用必须是已声明类或其数据属性（R54，ERROR）；`derivedFrom` 本地引用必须是已声明指标，不得自引用、不得成环（R55，ERROR）；复合指标的 `dimensions` 必须是各本地基础指标 `dimensions` 交集的子集（R56，ERROR）；复合指标的 `facts` 应覆盖各本地基础指标 `facts` 的并集（R57，WARNING）；`judgedBy` 本地引用必须是顶层 `standards` 已声明的标准（R58，ERROR），带前缀引用不检查存在性；
+- **引用规则（R53–R58、R61–R62）**：`facts` 本地引用必须是已声明类（R53，ERROR）；`dimensions` 本地引用必须是已声明类或其非时间数据属性（R54，ERROR）；`derivedFrom` 本地引用必须是已声明指标，不得自引用、不得成环（R55，ERROR）；复合指标的 `dimensions` / `timeDimensions` 须为各本地基础指标对应字段交集的子集（R56，ERROR）；复合指标的 `facts` 应覆盖各本地基础指标 `facts` 的并集（R57，WARNING）；`judgedBy` 本地引用必须是顶层 `standards` 已声明的标准（R58，ERROR），带前缀引用不检查存在性；`timeDimensions` 本地引用必须是已声明类的 `date` / `datetime` 数据属性（R61，ERROR）；`dimensions` 禁止本地 `date` / `datetime` 属性引用（R62，ERROR，须移入 `timeDimensions`）；
 - **不互相引用**：metric 不写 `uses:`，function 不写 `computes:`；指标通过 `judgedBy` 单向引用标准；计算口径统一写入 `guidance`，评判口径写入被引用标准的 `definition`；
 - **评判标准的归属（硬规则）**：`standards` 是本体顶层字段——类定义、关系定义、function 定义、metric 定义内写 `standards`，由 JSON Schema 按未知属性报结构错误（内嵌形态已随 AOL v0.7 删除）；
 - **评判标准不求值**：语言层不给标准任何可执行语义——不定义区间开闭、不定义比较运算、不定义单位与缺测值处理，也不由工具计算等级；阈值怎么写，语义就止于那段文本；
 - **评判标准不引用**：标准之间不互相引用，标准也不引用其他术语；
 - **下游边界**：指标及其评判标准不进数据绑定、不物化（ABox）、不参与本体推理。
 
-示例（产线域；`Cycle` / `Station` / `Shift` 为已声明类，`starttime` 为 `Cycle` 的数据属性——否则 R53 / R54 报 ERROR；`judgedBy` 引用的标准必须在顶层 `standards` 声明——否则 R58 报 ERROR）：
+示例（产线域；`Cycle` / `Station` / `Shift` 为已声明类，`starttime` 为 `Cycle` 的数据属性——否则 R53 / R61 报 ERROR；`judgedBy` 引用的标准必须在顶层 `standards` 声明——否则 R58 报 ERROR）：
 
 ```yaml
 ontology: factory.production
@@ -837,7 +840,8 @@ metrics:
     displayName: 产量
     description: 好品数；产线 / 工位各层级按 PayPoint 口径汇总
     facts: [Cycle]
-    dimensions: [Line, Station, Shift, Cycle.starttime]
+    dimensions: [Line, Station, Shift]
+    timeDimensions: [Cycle.starttime]
     guidance: |
       # 产量计算指南
 
@@ -855,7 +859,7 @@ metrics:
 
       - 层级：Line / Station（实体层级逐层列出）
       - 班次：Shift
-      - 时间：自然时刻（含每小时）用 Cycle.starttime（datetime 自动支持年/季/月/周/日/小时）
+      - 时间：自然时刻（含每小时）用 timeDimensions 中的 Cycle.starttime（datetime 自动支持年/季/月/周/日/小时）
 
       ## 约束或注意事项
 
@@ -922,7 +926,7 @@ AOL 类全部平铺：v0.3.0 起 `subclassOf`/`abstract` 已删除，残留键�
 
 - **可写位置**：仅类、指标与命名个体；关系、函数、评判标准、属性约束内写了由 JSON Schema 按未知属性报错；
 - **结构**：`string[]`，至少 1 项、不重复、每项非空；任意 UTF-8（中文可用），不裁剪空白；`aliases: []` 非法；
-- **仅别名（硬规则）**：别名不可作引用名——`facts` / `dimensions` / `derivedFrom` / `judgedBy` 及跨本体引用一律写规范术语名；别名不进 R10 五方命名空间（不参与类/关系/指标/标准/个体撞名检查）、不参与推理、不进 `displayName` 回退链、不进数据绑定；
+- **仅别名（硬规则）**：别名不可作引用名——`facts` / `dimensions` / `timeDimensions` / `derivedFrom` / `judgedBy` 及跨本体引用一律写规范术语名；别名不进 R10 五方命名空间（不参与类/关系/指标/标准/个体撞名检查）、不参与推理、不进 `displayName` 回退链、不进数据绑定；
 - **采集姿态**：Stage 3 生成类时，从用户术语、简称、行业行话提出候选别名（不确定标 `# TODO`），用户可整体跳过；Stage 4 确认指标时顺带提议指标别名，不另起一轮提问。
 
 ```yaml
@@ -975,7 +979,7 @@ relationships:
 - `aol`：OntoRaison 使用入口与对象定位；编辑既有本体时由它传入平台、目标、revision 与本次是否发布，本技能按 §2.1 执行。数据源管理仍归它。
 - `aol-virtual-abox`：本体与绑定都已就位、用户要用本体回答单次实例级或单指标级数据问题时查阅——虚拟 ABox（不物化，直接生成只读 SQL 经 `aol-db` 执行）。
 - `aol-analyzer`：本体与绑定已就位、用户要基于本体开展多步业务数据分析、指标对比、标准分档评判或沿关系链下钻归因时查阅。
-- **校验能力**以 `tools/aol-validator/README.md` 与 `node "$ROOT/tools/aol-validator/dist/bin.js"` 的实际输出为准（不要用 `npx aol-validate`；本仓没有独立的 `aol-validator` 技能）。规则目录 47 条：21 条本体规则 + 26 条绑定规则，B26 已删除。
+- **校验能力**以 `tools/aol-validator/README.md` 与 `node "$ROOT/tools/aol-validator/dist/bin.js"` 的实际输出为准（不要用 `npx aol-validate`；本仓没有独立的 `aol-validator` 技能）。规则目录 49 条：23 条本体规则 + 26 条绑定规则，B26 已删除。
 - **持久化规范**见本技能 §7.7。服务端写操作的行为以 `apps/api/src/modules/ontology/documentService.ts` 为准。
 
 不要在本技能中内嵌绑定语法全集或 B-rule 目录。需要解释具体 AOL 或绑定规则时，引用对应 companion skill 的当前章节。

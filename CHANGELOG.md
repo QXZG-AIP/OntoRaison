@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- **AOL v0.11.0 `timeDimensions`**. Metric time axes split out of `dimensions` into a dedicated `timeDimensions` field (`date`/`datetime` `Class.prop` references). The validator adds R61/R62 and extends R56 (49 rules: 23 R + 26 B), matching the upstream Python port verbatim; the editor parses, edits, cascades renames/deletes, and auto-migrates legacy documents on load (local date/datetime refs move into `timeDimensions`, with a toast report). Client-side checks, the graph, search, and diagnostics cover the new field; `timeDimensions` becomes a caliber-confirmation anchor. The `aol` skills and the ecom example teach the new format.
+
 ## [0.5.0] - 2026-12-23
 
 Fifth public release on GitHub. The v0.5 feature set lands — version diff, ontology health check, reverse generation, CSV import, and analysis archive with re-run — together with production hardening of the container stack and nginx, and broader onboarding, installation, and upgrade tooling.

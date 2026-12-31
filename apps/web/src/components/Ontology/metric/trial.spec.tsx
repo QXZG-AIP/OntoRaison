@@ -38,6 +38,20 @@ it('uses the active fact class for the destination and skips unrelated and unmap
   expect(await screen.findByText('900')).toBeVisible();
 });
 
+it('groups the trial SQL by time dimensions', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { rows: [{ sum: 5 }] } });
+  render(<MetricTrialRun
+    metric={{ name: 'metric', facts: ['Sale'], dimensions: [], timeDimensions: ['Sale.soldAt'] }}
+    properties={[...properties, { owner: 'Sale', name: 'soldAt', datatype: 'date' } as OntologyDataProperty]}
+    tables={{ ...tables, Sale: { ...tables.Sale, mappings: { ...tables.Sale.mappings, soldAt: 'sold_at' } } }}
+  />);
+  fireEvent.click(screen.getByRole('button', { name: en.com_ui_ontology_metric_trial_action }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/datasources/sales-db/query', {
+    sql: expect.stringContaining('GROUP BY "sold_at"'),
+    limit: 20,
+  }));
+});
+
 it('does not substitute another fact source when the first bound fact has no registered connection', () => {
   const post = vi.spyOn(api, 'post');
   render(<MetricTrialRun

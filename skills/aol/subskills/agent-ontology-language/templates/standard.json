@@ -37,6 +37,7 @@
       "description": "<指标描述>",
       "facts": ["<事实类名>"],
       "dimensions": ["<类名>", "<类名>.<属性名>"],
+      "timeDimensions": ["<类名>.<date/datetime属性名>"],
       "derivedFrom": ["<基础指标名>"],
       "guidance": "# 计算指南\n## 回答什么问题\n## 计算方法\n## 分析维度\n## 约束或注意事项\n## 例子",
       "judgedBy": ["<标准名>"]

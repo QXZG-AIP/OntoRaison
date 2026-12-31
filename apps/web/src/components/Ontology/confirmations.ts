@@ -20,9 +20,15 @@ export type TConfirmationState = 'confirmed' | 'pending';
  * - definition：定义区（方法的定义，锚点 field=definition；或标准自身的含义说明，
  *   复用无 field 的历史锚点）；
  * - guidance：指标的计算方法与约束（锚点 field=guidance）；
- * - dimensions：指标的维度（锚点 field=dimensions）。
+ * - dimensions：指标的维度（锚点 field=dimensions）；
+ * - timeDimensions：指标的时间维度（锚点 field=timeDimensions）。
  */
-export type TConfirmationSlot = 'description' | 'definition' | 'guidance' | 'dimensions';
+export type TConfirmationSlot =
+  | 'description'
+  | 'definition'
+  | 'guidance'
+  | 'dimensions'
+  | 'timeDimensions';
 
 export interface TAnchorProgress {
   total: number;

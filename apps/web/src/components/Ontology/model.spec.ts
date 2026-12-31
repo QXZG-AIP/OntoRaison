@@ -1,3 +1,4 @@
+import { isMap } from 'yaml';
 import {
   addOntologyClass,
   addOntologyClassNamed,
@@ -16,6 +17,8 @@ import {
   formatOntologyYaml,
   parseEditableDocument,
   parseOntology,
+  readMetricReferences,
+  setMetricReferences,
   bumpOntologyPatchVersion,
   maxOntologyVersion,
   nextPublishVersion,
@@ -1074,6 +1077,67 @@ individuals:
     expect(() => updateOntologyIndividual(named, 'Pending', { ...update, name: 'grade' })).toThrow(
       'Name “grade” is already used in standards.',
     );
+  });
+
+  it('parses metric timeDimensions', () => {
+    const model = parseOntology(
+      'ontology: t\nversion: 1.0.0\nclasses:\n  Order:\n    properties:\n      orderDate: { type: date }\nmetrics:\n  sales:\n    displayName: s\n    description: d\n    guidance: g\n    facts: [Order]\n    timeDimensions: [Order.orderDate]\n',
+    );
+    expect(model.metrics[0].timeDimensions).toEqual(['Order.orderDate']);
+  });
+
+  it('renames timeDimensions property references on property rename', () => {
+    const source = 'ontology: t\nversion: 1.0.0\nclasses:\n  Order:\n    properties:\n      orderDate: { type: date }\nmetrics:\n  sales:\n    displayName: s\n    description: d\n    guidance: g\n    facts: [Order]\n    timeDimensions: [Order.orderDate]\n';
+    const result = updateOntologyDataProperty(source, 'Order', 'orderDate', {
+      name: 'paidAt',
+      datatype: 'date',
+      description: '',
+      required: false,
+      values: [],
+    });
+    expect(result.source).toContain('Order.paidAt');
+    expect(result.source).not.toContain('Order.orderDate');
+  });
+
+  it('drops timeDimensions property references on property delete', () => {
+    const source = 'ontology: t\nversion: 1.0.0\nclasses:\n  Order:\n    properties:\n      orderDate: { type: date }\n      note: { type: string }\nmetrics:\n  sales:\n    displayName: s\n    description: d\n    guidance: g\n    facts: [Order]\n    timeDimensions: [Order.orderDate]\n';
+    const deleted = deleteOntologyDataProperty(source, 'Order', 'orderDate');
+    expect(parseOntology(deleted).metrics[0].timeDimensions).toEqual([]);
+  });
+
+  it('rewrites timeDimensions class prefixes on class rename', () => {
+    const source = 'ontology: t\nversion: 1.0.0\nclasses:\n  Order:\n    properties:\n      orderDate: { type: date }\nmetrics:\n  sales:\n    displayName: s\n    description: d\n    guidance: g\n    facts: [Order]\n    timeDimensions: [Order.orderDate]\n';
+    const renamed = updateOntologyClass(source, 'Order', {
+      name: 'Purchase',
+      displayName: 'Order',
+      description: '',
+      abstract: false,
+      instantiable: true,
+    });
+    expect(renamed.source).toContain('Purchase.orderDate');
+    expect(renamed.source).not.toContain('Order.orderDate');
+  });
+
+  it('drops timeDimensions references on class delete', () => {
+    const source = 'ontology: t\nversion: 1.0.0\nclasses:\n  Order:\n    properties:\n      orderDate: { type: date }\nmetrics:\n  sales:\n    displayName: s\n    description: d\n    guidance: g\n    facts: [Order]\n    timeDimensions: [Order.orderDate]\n';
+    const deleted = deleteOntologyClass(source, 'Order');
+    expect(parseOntology(deleted).metrics[0].timeDimensions).toEqual([]);
+  });
+
+  it('reads and writes metric timeDimension references', () => {
+    const document = parseEditableDocument(
+      'ontology: t\nversion: 1.0.0\nmetrics:\n  sales:\n    facts: [Order]\n',
+    );
+    setMetricReferences(document, 'sales', 'timeDimensions', ['Order.orderDate']);
+    const metrics = document.get('metrics', true);
+    expect(isMap(metrics)).toBe(true);
+    if (!isMap(metrics)) return;
+    const entry = metrics.get('sales', true);
+    expect(isMap(entry)).toBe(true);
+    if (!isMap(entry)) return;
+    expect(readMetricReferences(entry, 'timeDimensions')).toEqual(['Order.orderDate']);
+    setMetricReferences(document, 'sales', 'timeDimensions', []);
+    expect(document.getIn(['metrics', 'sales', 'timeDimensions'])).toBeUndefined();
   });
 });
 

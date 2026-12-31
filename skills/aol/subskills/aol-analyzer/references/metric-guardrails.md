@@ -11,7 +11,7 @@
 
 | 轨道 | 判定条件 | 执行方式 | 报告注记要求 |
 | --- | --- | --- | --- |
-| **Track A · 绑定直查** | 目标类在 `classBindings` 中、关系链在 `relationshipBindings` 中；若查 `metrics`，其 `facts` 类与 `dimensions` 路径均已绑定 | 直接按 `aol-virtual-abox` 的 R1（实例）、R2（关系展开）、R3a（结构化指标路径）生成只读 SQL 并经 `aol-db query` 执行 | 标注所用本体版本、绑定标识与规范术语名 |
+| **Track A · 绑定直查** | 目标类在 `classBindings` 中、关系链在 `relationshipBindings` 中；若查 `metrics`，其 `facts` 类与 `dimensions` / `timeDimensions` 路径均已绑定 | 直接按 `aol-virtual-abox` 的 R1（实例）、R2（关系展开）、R3a（结构化指标路径）生成只读 SQL 并经 `aol-db query` 执行 | 标注所用本体版本、绑定标识与规范术语名 |
 | **Track B · 半绑定回退 / 即席聚合** | ① 指标 `facts` 类或中间关系未绑定（如 `production-line` 的 `Cycle` 概念类无 `classBindings`）；或 ② 本体未声明顶层 `metrics`（如 `erp` 本体），需在已绑定类/关系/查询资源上做即席统计聚合 | ① 走 R3b：按 `guidance` 提取口径，配合 `aol-db tables` / `aol-db schema` 探查物理表列；② 即席聚合：全部属性经 `classBindings.<C>.mappings` 反查列名，关联走 `relationshipBindings` | **必填偏差与探查注记**：写明哪些表/列来自 `aol-db schema` 探查、哪些口径来自 `guidance` 或即席类属性聚合、是否存在维度/日历降级 |
 | **Track C · 外部函数 / 不可 SQL 化边界** | ① 问题对应类级 `functions`（如 `Line.get_top_takt_problems`、`Asset.get_can_move_forward_actions`）；或 ② 指标 `guidance` 明确声明由外部统计库提供且库内无对应事实表（如 `timeDistribution`、`idleMinutes` 声明由 `external-metrics` 提供） | **停止生成该部分的 SQL**（不臆造表名或列名）。先用 Track A/B 锁定异常目标实例的身份串与上下文参数（如异常 `Asset` 的 `assetid`、目标 `Shift`），再输出可执行的 `functions` 调用建议 | **必填外部计算边界说明**：列出目标类、虚拟实例身份、函数名、`definition` 中的调用签名与外部库名称 |
 
@@ -25,7 +25,7 @@
 
 当 `.aol.yaml` 顶层定义了 `metrics`（及可选 `standards`），且用户问题命中某个指标的 `displayName`、术语名或 `aliases` 时：
 
-1. **封闭维度校验**：检查用户要求的切片维度是否在该指标的 `dimensions` 列表内（`date` / `datetime` 属性天然支持年/季/月/周/日，`datetime` 另支持小时）。若用户要求按未声明在 `dimensions` 中的类或属性切分，先检查本体是否存在可达关系链并提示「该维度未在指标 `dimensions` 封闭列表中声明」。
+1. **封闭维度校验**：检查用户要求的切片维度是否在该指标的封闭维度列表内——非时间切片查 `dimensions`，时间切片查 `timeDimensions`（`timeDimensions` 中的 `date` / `datetime` 属性天然支持年/季/月/周/日，`datetime` 另支持小时；`dimensions` 不含 date/datetime 数据属性）。若用户要求按未声明在对应列表中的类或属性切分，先检查本体是否存在可达关系链并提示「该维度未在指标 `dimensions` / `timeDimensions` 封闭列表中声明」。
 2. **`guidance` 权威优先**：聚合函数（`COUNT` / `SUM` / `AVG`）、过滤口径（如 `modeltype = 'GOOD'`）与汇总路径（如 PayPoint）一律以 `guidance` 正文为准。
 3. **关联标准评判**：若指标含 `judgedBy`，读取顶层 `standards.<S>.definition`，先过 G5 适用性门禁，再在分析层给出分档结论。
 
@@ -63,7 +63,7 @@
 当分析同时涉及多个指标（或含 `derivedFrom` 的复合指标，或主表 1:N 关联明细表）时，直接在单条 `SELECT` 中做多表一对多 `JOIN` 会导致主表行重复，使 `SUM` / `COUNT` 发生笛卡尔扇出膨胀（Fan-out Inflation）。
 
 **铁律**：
-- **合法维度取交集**：复合指标（含 `derivedFrom`）或多指标同表联立时，目标切片维度必须是各基础指标 `dimensions` 交集的子集。
+- **合法维度取交集**：复合指标（含 `derivedFrom`）或多指标同表联立时，目标切片维度必须是各基础指标 `dimensions` 交集的子集，时间切片必须是各基础指标 `timeDimensions` 交集的子集。
 - **按粒度先聚合再关联（CTE 模式）**：每个基础指标或不同事实源各自在独立 `WITH <cte> AS (...)` 中按目标维度 `GROUP BY` 聚合完毕，保证每个 CTE 的主键唯一对应目标维度元组，最后在外层 `SELECT` 按维度键做 1:1 `JOIN` 并计算派生表达式。
 
 ### G4 · 时间日历口径与五方言对齐（Calendar vs. Timestamp & Dialect)
@@ -71,7 +71,7 @@
 工业与企业本体常区分**业务日历**（如班次日历 `Shift.shiftdate`、财年）与**自然时刻**（如事件发生时间 `Cycle.starttime`、`PurchaseOrder.orderDate`）。
 
 **铁律**：
-1. 先核对 `guidance` 对时间维度的规定（如 `throughput` 规定日/周/月/季/年用 `Shift.shiftdate`，每小时用 `Cycle.starttime`）。
+1. 先核对指标 `timeDimensions` 声明与 `guidance` 对时间口径的规定（如 `throughput` 的 `timeDimensions` 为 `Shift.shiftdate`、`Cycle.starttime`，guidance 规定日/周/月/季/年用 `Shift.shiftdate`，每小时用 `Cycle.starttime`）。
 2. 若绑定中业务日历类或关联关系不可达（如 `Shift` 与 `producedIn` 未绑定），允许降级到自然时间戳列，但**必须在报告与 `provenance.deviations` 中显式声明时间口径降级及原因**。
 3. 时间截断函数必须先通过 `aol-db config show <connection>` 的 `dbtype` 字段确认方言（脱敏丢弃其余连接字段），只允许使用 `postgresql`、`mysql`（含 `doris` / `hive`）、`clickhouse`、`sqlserver`、`sqlite` 五种受支持方言的语法（见 `references/analysis-patterns.md` §1.2）。SQLite 的月份/日期/小时分别用 `date(c, 'start of month')`、`date(c)`、`strftime('%Y-%m-%d %H:00:00', c)`；秒数差用两个 `strftime('%s', …)` 转成 `REAL` 后相减。
 

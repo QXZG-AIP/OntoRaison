@@ -18,9 +18,9 @@ export const CALIBER_ITEM_KINDS = ['property', 'function', 'description'] as con
 
 export type TCaliberItemKind = (typeof CALIBER_ITEM_KINDS)[number];
 
-// 同一个含义说明里还能分字段：方法的定义、指标的计算方法与约束、指标的维度。
+// 同一个含义说明里还能分字段：方法的定义、指标的计算方法与约束、指标的维度与时间维度。
 // 省略即对象/条目自身的含义说明（描述）。
-export const CALIBER_ANCHOR_FIELDS = ['definition', 'guidance', 'dimensions'] as const;
+export const CALIBER_ANCHOR_FIELDS = ['definition', 'guidance', 'dimensions', 'timeDimensions'] as const;
 
 export type TCaliberAnchorField = (typeof CALIBER_ANCHOR_FIELDS)[number];
 

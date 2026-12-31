@@ -616,6 +616,9 @@ classes:
   Line:
     displayName: 生产线
     description: 生产线
+    properties:
+      startedAt:
+        type: date
     functions:
       run:
         displayName: 执行
@@ -627,6 +630,7 @@ metrics:
     description: 产出除以计划产出
     guidance: 产出除以计划产出
     dimensions: [Line]
+    timeDimensions: [Line.startedAt]
 `;
   const expandedModel = parseOntology(expandedSource);
   const metricSelection: GraphSelection = {
@@ -685,6 +689,47 @@ metrics:
     const toggle = screen.getByTestId('confirmation-toggle');
     fireEvent.click(toggle);
     expect(onToggle).toHaveBeenCalledWith(['metric:efficiency'], true);
+  });
+
+  it('toggles the metric timeDimensions caliber on the timeDimensions tab', () => {
+    const onToggle = renderWithFieldConfirmation(
+      metricSelection,
+      confirmationUnit('inferred', {
+        kind: 'metric',
+        ref: 'efficiency',
+        field: 'timeDimensions',
+      }),
+    );
+
+    expect(screen.queryByTestId('confirmation-toggle')).toBeNull();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'com_ui_ontology_metric_time_dimensions' }),
+    );
+
+    const toggle = screen.getByTestId('confirmation-toggle');
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledWith(['metric:efficiency'], true);
+  });
+
+  it('jumps to and highlights the metric timeDimensions field when the ring is clicked', () => {
+    renderWithJump(
+      [
+        confirmationUnit('inferred', {
+          kind: 'metric',
+          ref: 'efficiency',
+          field: 'timeDimensions',
+        }),
+      ],
+      metricSelection,
+      expandedModel,
+      expandedSource,
+    );
+    expect(document.querySelector('[data-confirmation-highlight="timeDimensions"]')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('confirmation-ring-jump'));
+    expect(
+      document.querySelector('[data-confirmation-highlight="timeDimensions"]'),
+    ).not.toBeNull();
   });
 
   it('toggles the function definition caliber from the field beside it', () => {

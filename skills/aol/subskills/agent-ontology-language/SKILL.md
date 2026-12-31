@@ -83,7 +83,7 @@ classes:
 
 - **出现位置**：仅类（§6）、指标（§10）与命名个体（§11）可用；关系、函数定义、评判标准定义、属性约束与顶层写了即被 schema 报未知属性。
 - **约束**：可选；`string[]`、`minItems: 1`、`uniqueItems: true`，元素 `minLength: 1`；无 pattern（任意 UTF-8，中文可用）；`aliases: []` 不合法（写了至少 1 项）。
-- **不可作引用名**：任何引用位置（`facts` / `dimensions` / `derivedFrom` / `judgedBy` / `from` / `to`）写别名即未定义术语，照旧报错；引用一律写规范术语名或 `Prefix:Term`。
+- **不可作引用名**：任何引用位置（`facts` / `dimensions` / `timeDimensions` / `derivedFrom` / `judgedBy` / `from` / `to`）写别名即未定义术语，照旧报错；引用一律写规范术语名或 `Prefix:Term`。
 - **不进术语命名空间**：别名不是术语名，不参与类 / 关系 / 指标 / 标准 / 个体的五方唯一命名空间（R10）；不同术语共用同一别名合法。
 - **不参与推理，不进 `displayName` 回退链**：显示名解析规则（§2.2）不受别名影响。
 
@@ -107,7 +107,7 @@ classes:
 
 - **出现位置**：类（§6）、关系（§7）、指标与评判标准（§10）、命名个体（§11）可用；函数定义（§9）、属性约束（§8）与顶层写了即被 schema 报未知属性。
 - **约束**：可选；`string[]`、`minItems: 1`、`uniqueItems: true`，元素 `minLength: 1`；无 pattern（任意 UTF-8，中文可用）；`labels: []` 不合法（写了至少 1 项）。不写完全合法。
-- **不可作引用名**：任何引用位置（`facts` / `dimensions` / `derivedFrom` / `judgedBy` / `from` / `to`）写标签值即未定义术语，照旧报错。
+- **不可作引用名**：任何引用位置（`facts` / `dimensions` / `timeDimensions` / `derivedFrom` / `judgedBy` / `from` / `to`）写标签值即未定义术语，照旧报错。
 - **不进术语命名空间**：不参与 R10 五方唯一；不同术语共用同一标签合法。
 - **不参与推理，不进 `displayName` 回退链，不进全文索引**：按域取术语走精确过滤（如 `MATCH (c:Class) WHERE '支付' IN c.labels RETURN c.name`）。
 - **与图 Label 区分**：labels 是图节点属性，不是节点 Label（元类名）。
@@ -459,7 +459,8 @@ classes:
 | `description` | string | 是 | 一句话：这个量是什么（见 §2.1） |
 | `guidance` | string | 是 | 多行 Markdown 计算指南 |
 | `facts` | string[] | 是 | 事实类引用（至少 1 项，不重复）：从哪些业务过程计算 |
-| `dimensions` | string[] | 否 | 维度引用（不重复）：可切分 / 过滤的类或数据属性；封闭列表 |
+| `dimensions` | string[] | 否 | 维度引用（不重复）：可切分 / 过滤的类或非时间数据属性；封闭列表。`date` / `datetime` 属性不得写入本字段 |
+| `timeDimensions` | string[] | 否 | 时间维度引用（不重复）：`date` / `datetime` 数据属性，独立时间轴，可单用可同时用；封闭列表 |
 | `derivedFrom` | string[] | 否 | 基础指标引用（不重复）：由哪些指标组合而来 |
 | `judgedBy` | string[] | 否 | 评判标准引用（不重复）：由哪些标准评判（核心规范 §9） |
 | `aliases` | string[] | 否 | 可选别名（同义词 / 简称，仅检索与呈现，不可作引用名；见 §2.3） |
@@ -471,9 +472,11 @@ classes:
 
 **选 `facts`**：写业务过程 / 事实类（订单明细、退款、生产周期），不是分析对象；复合指标列出最终依赖的全部事实类。
 
-**写 `dimensions`**：封闭列表；允许切到哪几层就列哪几层；`date` / `datetime` 属性自动支持年 / 季 / 月 / 周 / 日（`datetime` 加小时）；财年、班次等非自然日历要建成类或属性。
+**写 `dimensions`**：封闭列表；允许切到哪几层就列哪几层；财年、班次等非自然日历要建成类或属性。
 
-**复合指标**：`derivedFrom` 列基础指标；`dimensions` 必须是基础指标维度交集的子集；比率 / 平均值在 `guidance` 写明不可加。
+**写 `timeDimensions`**：`date` / `datetime` 属性自动支持年 / 季 / 月 / 周 / 日（`datetime` 加小时）；date/datetime 属性只能写 timeDimensions，写在 dimensions 报错（R62）；多个时间轴可单用可同时用。
+
+**复合指标**：`derivedFrom` 列基础指标；`dimensions` 必须是基础指标维度交集的子集；`timeDimensions` 必须是基础指标 `timeDimensions` 交集的子集；比率 / 平均值在 `guidance` 写明不可加。
 
 ```yaml
 standards:
@@ -489,7 +492,8 @@ metrics:
     displayName: 销量
     description: 已支付订单明细的商品件数，扣除退款件数
     facts: [OrderItem, Refund]
-    dimensions: [Product, Region, Platform, Order.orderDate]
+    dimensions: [Product, Region, Platform]
+    timeDimensions: [Order.orderDate]
     guidance: |
       # 销量计算指南
 
@@ -507,7 +511,8 @@ metrics:
     displayName: 销售额
     description: 已支付订单明细金额，扣除退款金额
     facts: [OrderItem, Refund]
-    dimensions: [Product, Region, Platform, Order.orderDate]
+    dimensions: [Product, Region, Platform]
+    timeDimensions: [Order.orderDate]
     guidance: |
       # 销售额计算指南
       ## 计算方法
@@ -518,7 +523,8 @@ metrics:
     description: 销售额减商品成本
     facts: [OrderItem, Refund, ProductCost]
     derivedFrom: [salesAmount]
-    dimensions: [Product, Platform, Order.orderDate]
+    dimensions: [Product, Platform]
+    timeDimensions: [Order.orderDate]
     guidance: |
       # 毛利计算指南
       ## 计算方法
@@ -638,8 +644,8 @@ JSON 与 YAML 语义完全一致，仅语法差异：
 **函数定义专属**（3 个，均必填）：
 `displayName`、`description`、`definition`
 
-**指标定义专属**（`displayName` / `description` / `guidance` / `facts` 均必填，`dimensions` / `derivedFrom` / `judgedBy` 可选）：
-`displayName`、`description`、`guidance`、`facts`、`dimensions`、`derivedFrom`、`judgedBy`
+**指标定义专属**（`displayName` / `description` / `guidance` / `facts` 均必填，`dimensions` / `timeDimensions` / `derivedFrom` / `judgedBy` 可选）：
+`displayName`、`description`、`guidance`、`facts`、`dimensions`、`timeDimensions`、`derivedFrom`、`judgedBy`
 
 **评判标准定义专属**（本体顶层 `standards`，3 个均必填）：
 `displayName`、`description`、`definition`
@@ -676,7 +682,7 @@ JSON 与 YAML 语义完全一致，仅语法差异：
 2. **严格模式**：顶层 `additionalProperties: false`，不允许额外字段
 3. 类定义 `classDef`：`additionalProperties: false`，只有 7 个允许字段：`instantiable` / `description` / `displayName` / `aliases` / `labels` / `properties` / `functions`
 4. 函数定义 `functionDef`：`additionalProperties: false`，`required: [displayName, description, definition]`——三个字段均必填
-5. 指标定义 `metricDef`：`additionalProperties: false`，`required: [displayName, description, guidance, facts]`——`facts` 至少 1 项；`dimensions` 项可写 `Class.prop`；可选 `dimensions` / `derivedFrom` / `judgedBy` / `aliases` / `labels`（五者均为 array，`uniqueItems`；`dimensions` 用 `dimensionRef`，`derivedFrom` / `judgedBy` 用 `refString`，`aliases` 与 `labels` 为普通字符串且带 `minItems: 1`、item `minLength: 1`）。顶层 `standards`：`additionalProperties: standardDef`、`propertyNames: termName`；`standardDef` 为 `additionalProperties: false`、`required: [displayName, description, definition]`，可选 `labels`
+5. 指标定义 `metricDef`：`additionalProperties: false`，`required: [displayName, description, guidance, facts]`——`facts` 至少 1 项；`dimensions` 项可写 `Class` 或 `Class.prop`，`timeDimensions` 项必须为 `Class.prop` 且指向 date/datetime 数据属性；可选 `dimensions` / `timeDimensions` / `derivedFrom` / `judgedBy` / `aliases` / `labels`（六者均为 array，`uniqueItems`；`dimensions` 用 `dimensionRef`，`timeDimensions` 用 `timeDimensionRef`，`derivedFrom` / `judgedBy` 用 `refString`，`aliases` 与 `labels` 为普通字符串且带 `minItems: 1`、item `minLength: 1`）。顶层 `standards`：`additionalProperties: standardDef`、`propertyNames: termName`；`standardDef` 为 `additionalProperties: false`、`required: [displayName, description, definition]`，可选 `labels`
 6. 个体定义 `individualDef`：`additionalProperties: false`，`required: [type]`；`type` 为单值 `refString`；可选 `displayName` / `description` / `aliases` / `labels` / `properties`（取值 map，结构层只查 object）。顶层 `individuals`：`additionalProperties: individualDef`、`propertyNames: termName`。语义规则 R59（`type` 引用已声明类）与 R60（`properties` 键与值合规；v1 只校验标量子集）
 7. 关系 `relationshipDef`：`additionalProperties: false`，`required: [from, to]`，允许 `from`/`to`/`cardinality`/`displayName`/`description`/`labels`/`properties`（共 7 个字段）。`from` / `to` 均为单值 refString——不接受数组，`pairs` 键会被 `additionalProperties` 判为未知属性
 8. 属性约束 `propertyConstraint`：`additionalProperties: false`，包含数据约束 + 关系特性 + 基数
@@ -743,14 +749,15 @@ JSON 与 YAML 语义完全一致，仅语法差异：
          get_count() -> integer
    ```
 
-7. **定义顶层指标**（可选）：`facts` 写事实类，`dimensions` 写封闭的可切分列表
+7. **定义顶层指标**（可选）：`facts` 写事实类，`dimensions` 写封闭的可切分列表，`timeDimensions` 写 date/datetime 时间维度
    ```yaml
    metrics:
      salesQuantity:
        displayName: 销量
        description: 已支付订单明细的商品件数
        facts: [OrderItem]
-       dimensions: [Product, Region, Order.orderDate]
+       dimensions: [Product, Region]
+       timeDimensions: [Order.orderDate]
        guidance: |
          # 销量
          按已支付明细汇总件数。

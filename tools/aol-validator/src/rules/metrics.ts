@@ -1,5 +1,5 @@
 /**
- * Top-level metric reference rules (R53–R58).
+ * Top-level metric reference rules (R53–R58, R61–R62).
  *
  * Verbatim TypeScript port of $PY/src/aol_validator/rules/metrics.py.
  * Qualified references (`Prefix:Term`) are skipped: imported ontologies are
@@ -267,6 +267,29 @@ register(
           context: { metric: name, ref, allowed: [...allowed].sort() },
         });
       }
+      const allowedTime = new Set(bases[0].timeDimensions);
+      for (const base of bases.slice(1)) {
+        const baseTime = new Set(base.timeDimensions);
+        for (const dim of allowedTime) {
+          if (!baseTime.has(dim)) {
+            allowedTime.delete(dim);
+          }
+        }
+      }
+      for (const ref of metric.timeDimensions) {
+        if (allowedTime.has(ref)) {
+          continue;
+        }
+        findings.push({
+          ruleId: 'R56',
+          severity: Severity.ERROR,
+          message:
+            `Metric '${name}' time dimension '${ref}' is not supported by all ` +
+            `base metrics ${pyReprList(metric.derivedFrom)}.`,
+          location: metric.location,
+          context: { metric: name, ref, field: 'timeDimensions', allowed: [...allowedTime].sort() },
+        });
+      }
     }
     return findings;
   },
@@ -337,6 +360,91 @@ register(
           location: metric.location,
           context: { metric: name, ref, field: 'judgedBy' },
         });
+      }
+    }
+    return findings;
+  },
+);
+
+// ── R61 ─────────────────────────────────────────────────────────────────────
+
+register(
+  'R61',
+  'Metric timeDimensions must reference declared date/datetime data properties',
+  (doc: AolDocument): Finding[] => {
+    const findings: Finding[] = [];
+    for (const name of Object.keys(doc.metrics)) {
+      const metric = doc.metrics[name];
+      for (const ref of metric.timeDimensions) {
+        if (isQualified(ref)) {
+          continue;
+        }
+        const dot = ref.indexOf('.');
+        const className = dot === -1 ? ref : ref.slice(0, dot);
+        const prop = dot === -1 ? '' : ref.slice(dot + 1);
+        const cls = getOwn(doc.classes, className);
+        let message: string;
+        if (cls === undefined) {
+          message = `Metric '${name}' time dimension '${ref}' does not reference a declared class.`;
+        } else if (!hasOwn(cls.properties, prop)) {
+          message =
+            `Metric '${name}' time dimension '${ref}': '${prop}' is not a data ` +
+            `property of class '${className}'.`;
+        } else if (
+          cls.properties[prop].typeRef !== 'date' &&
+          cls.properties[prop].typeRef !== 'datetime'
+        ) {
+          message =
+            `Metric '${name}' time dimension '${ref}': '${prop}' is not a ` +
+            `date/datetime data property of class '${className}'.`;
+        } else {
+          continue;
+        }
+        findings.push({
+          ruleId: 'R61',
+          severity: Severity.ERROR,
+          message,
+          location: metric.location,
+          context: { metric: name, ref, field: 'timeDimensions' },
+        });
+      }
+    }
+    return findings;
+  },
+);
+
+// ── R62 ─────────────────────────────────────────────────────────────────────
+
+register(
+  'R62',
+  'Metric dimensions must not contain local date/datetime property references',
+  (doc: AolDocument): Finding[] => {
+    const findings: Finding[] = [];
+    for (const name of Object.keys(doc.metrics)) {
+      const metric = doc.metrics[name];
+      for (const ref of metric.dimensions) {
+        if (isQualified(ref)) {
+          continue;
+        }
+        const dot = ref.indexOf('.');
+        const className = dot === -1 ? ref : ref.slice(0, dot);
+        const prop = dot === -1 ? '' : ref.slice(dot + 1);
+        const cls = getOwn(doc.classes, className);
+        if (cls === undefined || !prop || !hasOwn(cls.properties, prop)) {
+          continue; // 存在性问题归 R54
+        }
+        const typeRef = cls.properties[prop].typeRef;
+        if (typeRef === 'date' || typeRef === 'datetime') {
+          findings.push({
+            ruleId: 'R62',
+            severity: Severity.ERROR,
+            message:
+              `Metric '${name}' dimension '${ref}' is a date/datetime data ` +
+              `property; move it to timeDimensions.`,
+            location: metric.location,
+            context: { metric: name, ref, field: 'dimensions' },
+          });
+        }
       }
     }
     return findings;

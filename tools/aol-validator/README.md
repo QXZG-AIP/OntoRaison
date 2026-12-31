@@ -1,6 +1,6 @@
 # AOL Validator（`@ontology/aol-validator`）
 
-AOL（Agent Ontology Language）校验器 —— 本体规范 `ontology-specification` 的 Python aol-validator 的 TypeScript 独立移植。结构化校验（JSON Schema 2020-12）+ 语义校验（21 条本体规则 + 26 条绑定规则），支持本体文件（`.aol.yaml` / `.aol.json`）与绑定文件（`.aol.binding.yaml` / `.aol.binding.json`），提供 CLI 与库 API。
+AOL（Agent Ontology Language）校验器 —— 本体规范 `ontology-specification` 的 Python aol-validator 的 TypeScript 独立移植。结构化校验（JSON Schema 2020-12）+ 语义校验（23 条本体规则 + 26 条绑定规则，共 49 条），支持本体文件（`.aol.yaml` / `.aol.json`）与绑定文件（`.aol.binding.yaml` / `.aol.binding.json`），提供 CLI 与库 API。
 
 ## 安装
 
@@ -86,7 +86,7 @@ aol-validate v0.1.0
 
 1. YAML/JSON 解析 → 内部 `AolDocument` 模型（含行列定位）
 2. 结构校验 → JSON Schema 2020-12（内置 `dist/schemas/aol.schema.json`）
-3. 语义校验 → 21 条已注册规则（交叉引用、类型一致性、命名冲突、基数语义、指标与评判标准引用等）
+3. 语义校验 → 23 条已注册规则（交叉引用、类型一致性、命名冲突、基数语义、指标与评判标准引用等）
 
 ### 绑定文件（`.aol.binding.yaml` / `.aol.binding.json`）
 
@@ -161,7 +161,7 @@ const pair = validatePairContent(ontologyText, bindingText);
 
 ## 语义规则清单
 
-### 本体规则（21 条，ID 前缀 `R`）
+### 本体规则（23 条，ID 前缀 `R`）
 
 | ID | 分类 | 级别 | 描述 |
 |----|------|------|------|
@@ -179,13 +179,15 @@ const pair = validatePairContent(ontologyText, bindingText);
 | R30 | 交叉引用 | error | 关系 `from`/`to` 引用已声明类 |
 | R43 | 基数 | error / warning | `required` 与 `minCount` 一致性：矛盾（`required: true` + `minCount: 0`）为 error，冗余（两者同时指定）为 warning |
 | R53 | 交叉引用 | error | 指标 `facts` 引用已声明类 |
-| R54 | 交叉引用 | error | 指标 `dimensions` 引用已声明类或其数据属性 |
+| R54 | 交叉引用 | error | 指标 `dimensions` 引用已声明类或其数据属性（date/datetime 属性引用须写 `timeDimensions`，见 R62） |
 | R55 | 交叉引用 | error | 指标 `derivedFrom` 引用已声明指标，不自引用、不成环 |
-| R56 | 指标 | error | 复合指标 `dimensions` 须为各基础指标维度交集的子集 |
+| R56 | 指标 | error | 复合指标 `dimensions` / `timeDimensions` 须为各基础指标对应维度交集的子集 |
 | R57 | 指标 | warning | 复合指标 `facts` 应覆盖基础指标 `facts` 并集 |
 | R58 | 交叉引用 | error | 指标 `judgedBy` 引用已声明的顶层评判标准 |
 | R59 | 交叉引用 | error | 个体 `type` 引用已声明类 |
 | R60 | 类型 | error | 个体 `properties` 须符合所属类约束 |
+| R61 | 交叉引用 | error | 指标 `timeDimensions` 引用已声明类的 date/datetime 数据属性（带前缀引用跳过） |
+| R62 | 指标 | error | 指标 `dimensions` 禁止本地 date/datetime 属性引用（须移入 timeDimensions） |
 
 （Python 侧表中的 R48 / R49 为已删除概念的占位项，本包未注册，`--rules R48` 与未知 ID 一样被忽略。）
 
@@ -237,10 +239,10 @@ const pair = validatePairContent(ontologyText, bindingText);
 
 ## 来源与同步
 
-- 规则与 schema 来源：`ontology-specification` 仓库 `tools/aol-validator`（包版本 0.1.0，AOL 核心规范 v0.9.0 / 数据绑定规范 v0.7.0）。`src/schemas/aol.schema.json` 与 `src/schemas/aol.binding.schema.json` 复制自该仓库 `schemas/`。
+- 规则与 schema 来源：`ontology-specification` 仓库 `tools/aol-validator`（包版本 0.1.0，AOL 核心规范 v0.11.0 / 数据绑定规范 v0.7.0）。`src/schemas/aol.schema.json` 与 `src/schemas/aol.binding.schema.json` 复制自该仓库 `schemas/`。规则计 49 条（23 条本体规则 + 26 条绑定规则）。
 - **手动同步**：本包为独立实现，没有 TS↔Python 自动同步机制。Python 侧规则或 schema 变更后需手动移植到本包并回归对拍；同步时先核对上文「已知差异」是否仍成立，并更新本节的源版本标注。
 - **本地有意偏离上游**：`src/schemas/aol.binding.schema.json` 里 `datasources.<D>.connection` 的 `description` 已改写为本平台数据源登记名（`npx aol-db connections` 可见），与上游 schema 的说明措辞不同。此改动只影响描述文本，不改变任何校验行为（`type` / `minLength` / `pattern` 均未动，`connection` 契约测试全通过）。从上游同步 schema 时需重新应用这处改写。
-- 移植验收：包内 359 条 Vitest 用例（含逐字消息对照与 examples 对拍基线）+ 两侧 CLI 对 `ontology-specification/examples/` 全量 `(rule_id, severity)` 多重集合相等验证（Task 13 / M14）。
+- 移植验收：包内 445 条 Vitest 用例（含逐字消息对照与 examples 对拍基线）+ 两侧 CLI 对 `ontology-specification/examples/` 全量 `(rule_id, severity)` 多重集合相等验证（Task 13 / M14）。
 
 ## 开发
 

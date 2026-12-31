@@ -1,7 +1,14 @@
 import { isMap } from 'yaml';
 import type { YAMLMap } from 'yaml';
 import type { EditableOntologyDocument } from '../model';
-import { getMap, pairKey, serialize, parseEditableDocument } from '../model';
+import {
+  getMap,
+  pairKey,
+  readMetricReferences,
+  serialize,
+  parseEditableDocument,
+  setMetricReferences,
+} from '../model';
 
 interface LegacyStandard {
   name: string;
@@ -240,4 +247,57 @@ export function migrateLegacyMetrics(source: string): MetricMigrationResult {
     document.delete('standards');
   }
   return { source: serialize(document), report };
+}
+
+export interface TimeDimensionMove {
+  metric: string;
+  ref: string;
+}
+
+export interface TimeDimensionMigrationResult {
+  source: string;
+  moved: TimeDimensionMove[];
+}
+
+/**
+ * Moves local date/datetime `Class.prop` references from metric dimensions into
+ * timeDimensions (AOL v0.11.0 hard separation). Qualified and undeclared refs
+ * are left untouched; idempotent.
+ */
+export function migrateTimeDimensions(source: string): TimeDimensionMigrationResult {
+  const document = parseEditableDocument(source);
+  const moved: TimeDimensionMove[] = [];
+  for (const metricName of mapKeys(document, 'metrics')) {
+    const entry = getMap(document, ['metrics', metricName]);
+    if (!entry) {
+      continue;
+    }
+    const stay: string[] = [];
+    const time: string[] = [];
+    for (const ref of readMetricReferences(entry, 'dimensions')) {
+      const dot = ref.indexOf('.');
+      const className = dot === -1 ? ref : ref.slice(0, dot);
+      const prop = dot === -1 ? '' : ref.slice(dot + 1);
+      const type =
+        prop && !ref.includes(':')
+          ? getMap(document, ['classes', className, 'properties', prop])?.get('type')
+          : undefined;
+      if (type === 'date' || type === 'datetime') {
+        time.push(ref);
+        moved.push({ metric: metricName, ref });
+      } else {
+        stay.push(ref);
+      }
+    }
+    if (time.length === 0) {
+      continue;
+    }
+    const existingTime = readMetricReferences(entry, 'timeDimensions');
+    setMetricReferences(document, metricName, 'dimensions', stay);
+    setMetricReferences(document, metricName, 'timeDimensions', [...existingTime, ...time]);
+  }
+  if (moved.length === 0) {
+    return { source, moved };
+  }
+  return { source: serialize(document), moved };
 }

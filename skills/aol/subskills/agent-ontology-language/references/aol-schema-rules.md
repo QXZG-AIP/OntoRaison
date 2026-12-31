@@ -142,11 +142,21 @@
 }
 ```
 
+`timeDimensions` 的项为 `timeDimensionRef`：
+
+```json
+{
+  "description": "时间维度引用：数据属性引用 `Term.prop` / `Prefix:Term.prop`，必须指向 date/datetime 数据属性（见核心规范 §8）",
+  "type": "string",
+  "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_-]*$|^[A-Za-z_][A-Za-z0-9_.-]*:[A-Za-z_][A-Za-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_-]*$"
+}
+```
+
 `metricDef`：
 
 ```json
 {
-  "description": "指标定义：displayName + description + guidance（Markdown 计算指南）+ facts（事实类），可选 dimensions（封闭维度）/ derivedFrom（基础指标）/ judgedBy（评判标准引用）/ aliases（术语别名，仅检索与呈现）/ labels（分类标签，仅分组与过滤）",
+  "description": "指标定义：displayName + description + guidance（Markdown 计算指南）+ facts（事实类），可选 dimensions（封闭维度）/ timeDimensions（时间维度，date/datetime 数据属性）/ derivedFrom（基础指标）/ judgedBy（评判标准引用）/ aliases（术语别名，仅检索与呈现）/ labels（分类标签，仅分组与过滤）",
   "type": "object",
   "additionalProperties": false,
   "required": ["displayName", "description", "guidance", "facts"],
@@ -165,6 +175,11 @@
       "uniqueItems": true,
       "items": { "$ref": "#/$defs/dimensionRef" }
     },
+    "timeDimensions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/timeDimensionRef" }
+    },
     "derivedFrom": {
       "type": "array",
       "uniqueItems": true,
@@ -181,10 +196,10 @@
 }
 ```
 
-- `required: [displayName, description, guidance, facts]`；`facts` 至少 1 项；可选列表 dimensions / derivedFrom / judgedBy / aliases / labels 均 `uniqueItems`；`aliases` 与 `labels` 另带 `minItems: 1`（空数组不合法）与 item `minLength: 1`、无 pattern
-- `facts` / `derivedFrom` / `judgedBy` 用 `refString`；`dimensions` 用 `dimensionRef`（可接 `.property`）
+- `required: [displayName, description, guidance, facts]`；`facts` 至少 1 项；可选列表 dimensions / timeDimensions / derivedFrom / judgedBy / aliases / labels 均 `uniqueItems`；`aliases` 与 `labels` 另带 `minItems: 1`（空数组不合法）与 item `minLength: 1`、无 pattern
+- `facts` / `derivedFrom` / `judgedBy` 用 `refString`；`dimensions` 用 `dimensionRef`（可接 `.property`）；`timeDimensions` 用 `timeDimensionRef`（必须带 `.property`，指向 date/datetime 数据属性）
 - `aliases` 项为普通字符串（非 `refString`）：别名不是术语名，不可出现在任何引用位置
-- 指标名与类名 / 关系名 / 标准名 / 个体名不得相同（R10 五方唯一）；引用存在性与派生环见 R53–R55，`judgedBy` 引用存在性见 R58；复合指标维度 / 事实覆盖见 R56 / R57
+- 指标名与类名 / 关系名 / 标准名 / 个体名不得相同（R10 五方唯一）；引用存在性与派生环见 R53–R55，`judgedBy` 引用存在性见 R58；复合指标维度 / 事实覆盖见 R56 / R57；时间维度类型与硬分家见 R61 / R62
 - `metrics` 的键名（指标名）必须匹配 `termName` 模式
 - 顶层 `standards` 的键名（标准名）同样必须匹配 `termName` 模式；值约束见下文 `standardDef`
 
@@ -347,7 +362,7 @@
 | 顶层 | `false` | 只有 11 个允许的顶层字段（含 `aolVersion` / `displayName` / `metrics` / `standards` / `individuals`） |
 | classDef | `false` | 只有 7 个允许的类字段（含 `displayName` / `aliases` / `labels`） |
 | functionDef | `false` | 只有 displayName/description/definition（均必填） |
-| metricDef | `false` | displayName / description / guidance / facts（必填）+ 可选 dimensions / derivedFrom / judgedBy / aliases / labels |
+| metricDef | `false` | displayName / description / guidance / facts（必填）+ 可选 dimensions / timeDimensions / derivedFrom / judgedBy / aliases / labels |
 | standardDef | `false` | displayName/description/definition（均必填）+ 可选 labels |
 | individualDef | `false` | `type`（必填）+ 可选 displayName / description / aliases / labels / properties（取值 map） |
 | relationshipDef | `false` | 只有 7 个允许的关系字段（含 `displayName` / `labels`） |
@@ -363,6 +378,6 @@
 6. **命名个体 `type` 必填**：顶层 `individuals.<name>` 必须提供单值 `type`；`properties` 是取值 map，结构层不校验键与值（R60）；v1 R60 只校验标量子集
 7. **嵌套 items**：`items` 递归引用 `propertyConstraint`，支持多层嵌套数组
 8. **default 值类型**：`default: true`（JSON Schema 布尔值 `true`）表示接受任意类型，不是布尔约束
-9. **跨模块引用**：关系的 `from` / `to`，个体的 `type`，以及指标的 `facts` / `derivedFrom` / `dimensions` / `judgedBy`，支持 `Prefix:Term` 限定形式（`dimensions` 还可接 `.property`）；`Prefix` 由 `imports[i].alias`（缺省时以 `imports[i].module` 值）提供。`propertyConstraint.type` 只接受 datatype 枚举，不接受类名或限定引用。
-10. **`aliases: []` 不合法；别名不可作引用名**：类 / 指标 / 个体的可选 `aliases` 写了至少 1 项（`minItems: 1`）、不重复（`uniqueItems`）、每项非空（`minLength: 1`）；别名仅服务检索与呈现，任何引用位置（`facts` / `dimensions` / `derivedFrom` / `judgedBy` / `from` / `to`）写别名即未定义术语，照旧报错
+9. **跨模块引用**：关系的 `from` / `to`，个体的 `type`，以及指标的 `facts` / `derivedFrom` / `dimensions` / `timeDimensions` / `judgedBy`，支持 `Prefix:Term` 限定形式（`dimensions` / `timeDimensions` 还可接 `.property`）；`Prefix` 由 `imports[i].alias`（缺省时以 `imports[i].module` 值）提供。`propertyConstraint.type` 只接受 datatype 枚举，不接受类名或限定引用。
+10. **`aliases: []` 不合法；别名不可作引用名**：类 / 指标 / 个体的可选 `aliases` 写了至少 1 项（`minItems: 1`）、不重复（`uniqueItems`）、每项非空（`minLength: 1`）；别名仅服务检索与呈现，任何引用位置（`facts` / `dimensions` / `timeDimensions` / `derivedFrom` / `judgedBy` / `from` / `to`）写别名即未定义术语，照旧报错
 11. **`labels: []` 不合法；标签不可作引用名**：类 / 关系 / 指标 / 标准 / 个体的可选 `labels` 写了至少 1 项（`minItems: 1`）、不重复（`uniqueItems`）、每项非空（`minLength: 1`）；标签仅服务分组与精确过滤，任何引用位置写标签值即未定义术语，照旧报错；不进全文索引

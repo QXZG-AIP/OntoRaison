@@ -25,7 +25,7 @@ export function MetricTrialRun({
   properties,
   tables,
 }: {
-  metric: { name: string; facts: string[]; dimensions: string[] };
+  metric: { name: string; facts: string[]; dimensions: string[]; timeDimensions?: string[] };
   properties: OntologyDataProperty[];
   tables: Record<string, MetricTrialTable>;
 }) {

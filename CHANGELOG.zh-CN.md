@@ -7,6 +7,10 @@ English version: [CHANGELOG.md](CHANGELOG.md)
 
 ## [Unreleased]
 
+### 变更
+
+- **AOL v0.11.0 时间维度 `timeDimensions`**。指标的时间轴从 `dimensions` 拆出独立字段 `timeDimensions`（`date`/`datetime` 的 `Class.prop` 引用）。校验器新增 R61/R62 并扩展 R56（49 条：23 R + 26 B），与上游 Python 端口逐字一致；编辑器可解析、编辑、级联重命名/删除，并在加载时自动迁移旧文档（本地 date/datetime 引用移入 `timeDimensions`，toast 报告移动数）。客户端校验、关系图、搜索、诊断均覆盖新字段；`timeDimensions` 成为独立口径确认锚点。`aol` 技能包与电商渠道复盘示例同步新写法。
+
 ## [0.5.0] - 2026-12-23
 
 GitHub 上的第五个公开发布版本：v0.5 五项功能同时落地——版本对比、本体体检、反向生成、CSV 入库、分析存档与重跑；容器栈与 nginx 按生产部署补齐加固；首次使用引导、安装与升级流程同步完善。

@@ -192,7 +192,7 @@ import {
   updateOntologyIndividual,
 } from './model';
 import type { MetricDraft } from './metric';
-import { MetricDialog, migrateLegacyMetrics, needsMetricMigration } from './metric';
+import { MetricDialog, migrateLegacyMetrics, migrateTimeDimensions, needsMetricMigration } from './metric';
 import { metricsWithinClasses } from './metric/refs';
 import type { StandardDraft } from './standard/dialog';
 import { StandardDialog } from './standard/dialog';
@@ -787,19 +787,26 @@ export default function OntologyWorkspace({
   syncGateRef.current.history = historyVersion != null;
 
   const loadContent = useCallback((ontology: TOntologyDetail) => {
+    const { source: content, moved } = migrateTimeDimensions(ontology.content);
+    if (moved.length > 0) {
+      showToast({
+        status: 'success',
+        message: localize('com_ui_ontology_time_dimensions_migrated', { count: moved.length }),
+      });
+    }
     loadedVersionRef.current = `${ontology.id}:${ontology.revision}`;
-    const loadedVersion = parseOntology(ontology.content).metadata.version;
+    const loadedVersion = parseOntology(content).metadata.version;
     committedYamlVersionRef.current = loadedVersion;
     remoteVersionFloorRef.current = null;
     const nextProducts = Array.isArray(ontology.products) ? ontology.products : [];
-    draftRef.current = ontology.content;
+    draftRef.current = content;
     productsRef.current = nextProducts;
-    savedContentRef.current = ontology.content;
+    savedContentRef.current = content;
     savedProductsRef.current = nextProducts;
     savedRevisionRef.current = ontology.revision;
-    setDraft(ontology.content);
+    setDraft(content);
     setContentOntologyId(ontology.id);
-    setSavedContent(ontology.content);
+    setSavedContent(content);
     setSavedRevision(ontology.revision);
     setProducts(nextProducts);
     setSavedProducts(nextProducts);
@@ -810,7 +817,7 @@ export default function OntologyWorkspace({
     if (nextProducts.length === 0) {
       setGraphLayer((layer) => (layer === 'overview' || layer === 'product' ? 'full' : layer));
     }
-  }, []);
+  }, [localize, showToast]);
 
   const applyRemoteBinding = useCallback(
     (binding: TOntologyBinding | null) => {
@@ -993,14 +1000,24 @@ export default function OntologyWorkspace({
 
       const remote = {
         revision: ontology.revision,
-        content: ontology.content,
+        content: migrateTimeDimensions(ontology.content).source,
         products: Array.isArray(ontology.products) ? ontology.products : [],
         bindingRevision: binding?.revision ?? 0,
         bindingContent: binding?.content ?? null,
       };
-      const decision = decideDraftRestore(cached, remote);
+      const contentMigration = cached ? migrateTimeDimensions(cached.content) : null;
+      const savedMigration = cached ? migrateTimeDimensions(cached.savedContent) : null;
+      const localDraft =
+        cached && contentMigration && savedMigration
+          ? {
+              ...cached,
+              content: contentMigration.source,
+              savedContent: savedMigration.source,
+            }
+          : null;
+      const decision = decideDraftRestore(localDraft, remote);
 
-      if (decision === 'silent-remote' || !cached) {
+      if (decision === 'silent-remote' || !localDraft || !contentMigration) {
         restoredForRef.current = selectedId;
         clearDraft(selectedId);
         loadContent(ontology);
@@ -1009,13 +1026,22 @@ export default function OntologyWorkspace({
         return;
       }
 
-      const nextBinding = cached.binding
+      if (contentMigration.moved.length > 0) {
+        showToast({
+          status: 'success',
+          message: localize('com_ui_ontology_time_dimensions_migrated', {
+            count: contentMigration.moved.length,
+          }),
+        });
+      }
+
+      const nextBinding = localDraft.binding
         ? {
             ontologyId: selectedId,
-            bindingId: cached.binding.id,
-            revision: cached.binding.revision,
-            saved: cached.binding.saved,
-            draft: cached.binding.content,
+            bindingId: localDraft.binding.id,
+            revision: localDraft.binding.revision,
+            saved: localDraft.binding.saved,
+            draft: localDraft.binding.content,
           }
         : binding
           ? {
@@ -1027,13 +1053,13 @@ export default function OntologyWorkspace({
             }
           : null;
 
-      setDraft(cached.content);
-      committedYamlVersionRef.current = parseOntology(cached.savedContent).metadata.version;
+      setDraft(localDraft.content);
+      committedYamlVersionRef.current = parseOntology(localDraft.savedContent).metadata.version;
       setContentOntologyId(selectedId);
-      setSavedContent(cached.savedContent);
-      setSavedRevision(cached.savedRevision);
-      setProducts(cached.products);
-      setSavedProducts(cached.savedProducts);
+      setSavedContent(localDraft.savedContent);
+      setSavedRevision(localDraft.savedRevision);
+      setProducts(localDraft.products);
+      setSavedProducts(localDraft.savedProducts);
       bindingEditorRef.current = nextBinding;
       setBindingEditor(nextBinding);
 
@@ -1046,7 +1072,7 @@ export default function OntologyWorkspace({
       restoredForRef.current = selectedId;
       setConflict({
         remote: { ontology, binding },
-        local: cached,
+        local: localDraft,
         intent: { kind: 'restore' },
       });
     })();
@@ -1054,7 +1080,7 @@ export default function OntologyWorkspace({
     return () => {
       disposed = true;
     };
-  }, [applyRemoteBinding, detailQuery.data, loadContent, queryClient, selectedId]);
+  }, [applyRemoteBinding, detailQuery.data, loadContent, localize, queryClient, selectedId, showToast]);
 
   const savedBindingRevision =
     bindingEditor?.revision ?? bindingsQuery.data?.bindings[0]?.revision ?? 0;

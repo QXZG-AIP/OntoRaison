@@ -15,8 +15,8 @@
     },
     {
       "id": 3,
-      "prompt": "指标 throughput：facts=[Cycle]，dimensions=[Line,Station,Shift,Cycle.starttime]，judgedBy=[attainmentGrade]",
-      "expected_output": "metrics.throughput.{displayName:产量,description:好品数,facts:[Cycle],dimensions:[Line,Station,Shift,Cycle.starttime],guidance:...,judgedBy:[attainmentGrade],aliases:[产量,标准产量]}。standards.attainmentGrade.{displayName:达成等级,definition:...}。R53-R58 引用校验：facts/dimensions/judgedBy 本地引用必须存在。",
+      "prompt": "指标 throughput：facts=[Cycle]，dimensions=[Line,Station,Shift]，timeDimensions=[Cycle.starttime]，judgedBy=[attainmentGrade]",
+      "expected_output": "metrics.throughput.{displayName:产量,description:好品数,facts:[Cycle],dimensions:[Line,Station,Shift],timeDimensions:[Cycle.starttime],guidance:...,judgedBy:[attainmentGrade],aliases:[产量,标准产量]}。standards.attainmentGrade.{displayName:达成等级,definition:...}。R53–R58、R61–R62 引用校验：facts/dimensions/timeDimensions/judgedBy 本地引用必须存在。",
       "files": []
     },
     {

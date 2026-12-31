@@ -454,6 +454,7 @@ function parseMetrics(
       guidance: dictStr(raw, 'guidance'),
       facts: dictList(raw, 'facts'),
       dimensions: dictList(raw, 'dimensions'),
+      timeDimensions: dictList(raw, 'timeDimensions'),
       derivedFrom: dictList(raw, 'derivedFrom'),
       judgedBy: dictList(raw, 'judgedBy'),
       aliases: dictList(raw, 'aliases'),

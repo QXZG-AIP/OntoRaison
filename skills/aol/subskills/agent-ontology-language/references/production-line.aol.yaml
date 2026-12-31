@@ -205,7 +205,8 @@ metrics:
     aliases: [产出量, 好品数]
     description: 好品数；产线 / 工位 / 设备各层级按 PayPoint 口径汇总
     facts: [Cycle]
-    dimensions: [Line, Station, Asset, Shift, ProductModel, Shift.shiftdate, Cycle.starttime]
+    dimensions: [Line, Station, Asset, Shift, ProductModel]
+    timeDimensions: [Shift.shiftdate, Cycle.starttime]
     guidance: |
       # 产量计算指南
 
@@ -241,7 +242,8 @@ metrics:
     displayName: 超节拍时长
     description: 实际节拍超过设计节拍（designcyclelength）的累计分钟
     facts: [Cycle]
-    dimensions: [Station, Asset, Shift, Cycle.starttime]
+    dimensions: [Station, Asset, Shift]
+    timeDimensions: [Cycle.starttime]
     guidance: |
       # 超节拍时长计算指南
 
@@ -268,7 +270,8 @@ metrics:
     displayName: 平均节拍时长
     description: 时间窗内节拍秒数的平均值
     facts: [Cycle]
-    dimensions: [Station, Asset, Group, Shift, Cycle.starttime]
+    dimensions: [Station, Asset, Group, Shift]
+    timeDimensions: [Cycle.starttime]
     guidance: |
       # 平均节拍时长计算指南
 
@@ -296,7 +299,8 @@ metrics:
     displayName: 时间分布
     description: 产线平衡指标（堵料 / 缺料 / 故障时长等）
     facts: [Cycle]
-    dimensions: [Station, Asset, Shift, Cycle.starttime]
+    dimensions: [Station, Asset, Shift]
+    timeDimensions: [Cycle.starttime]
     guidance: |
       # 时间分布计算指南
 

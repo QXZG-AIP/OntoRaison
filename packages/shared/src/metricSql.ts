@@ -29,6 +29,8 @@ export type MetricSqlInput = {
     facts: string[];
     /** `Class` or `Class.prop` references. */
     dimensions: string[];
+    /** date/datetime `Class.prop` time axes (AOL v0.11.0). */
+    timeDimensions?: string[];
   };
   /** Aggregation to use; defaults to SUM. */
   aggregate?: 'SUM' | 'COUNT' | 'AVG' | 'MIN' | 'MAX';
@@ -76,8 +78,8 @@ export function buildMetricSql(input: MetricSqlInput): MetricSqlResult {
     : `${aggregate}(${quoteIdentifier(table.mappings[measureColumn as string])})`;
   const alias = aggregate === 'COUNT' ? 'count' : aggregate.toLowerCase();
 
-  // `Class.prop` dimensions that map on this fact table group directly.
-  const groupDimensions = input.metric.dimensions
+  // `Class.prop` dimensions and time axes that map on this fact table group directly.
+  const groupDimensions = [...input.metric.dimensions, ...(input.metric.timeDimensions ?? [])]
     .map((reference) => {
       const dot = reference.indexOf('.');
       if (dot <= 0) {

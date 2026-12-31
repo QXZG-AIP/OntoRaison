@@ -22,7 +22,8 @@ const tables = {
 const metric = {
   name: 'order_amount',
   facts: ['PurchaseOrder'],
-  dimensions: ['PurchaseOrder.orgName', 'PurchaseOrder.orderDate'],
+  dimensions: ['PurchaseOrder.orgName'],
+  timeDimensions: ['PurchaseOrder.orderDate'],
 };
 
 describe('buildMetricSql', () => {
@@ -34,7 +35,21 @@ describe('buildMetricSql', () => {
     expect(result.sql).toContain('FROM "purchase_orders"');
     expect(result.sql).toContain('GROUP BY "org_name", "order_date"');
     expect(result.sql).toContain('AS "PurchaseOrder.orgName"');
+    expect(result.sql).toContain('AS "PurchaseOrder.orderDate"');
     expect(result.sql).toContain('LIMIT 20');
+  });
+
+  it('groups by time dimensions when the metric has only time axes', () => {
+    const result = buildMetricSql({
+      metric: { name: 'm', facts: ['PurchaseOrder'], dimensions: [], timeDimensions: ['PurchaseOrder.orderDate'] },
+      tables,
+      measureColumn: 'totalAmount',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.groupBy).toBe('PurchaseOrder.orderDate');
+    expect(result.sql).toContain('GROUP BY "order_date"');
+    expect(result.sql).toContain('ORDER BY "order_date"');
   });
 
   it('counts rows when aggregate is COUNT without a measure column', () => {

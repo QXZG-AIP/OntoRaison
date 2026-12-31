@@ -228,19 +228,26 @@ describe('confirmation service on sqlite', () => {
         statement: '销售额维度',
         worth: HIGH,
       },
+      {
+        unitId: 'u-time',
+        anchor: { kind: 'metric', ref: 'sales', field: 'timeDimensions' },
+        statement: '销售额时间维度',
+        worth: HIGH,
+      },
     ]);
 
     const list = await listConfirmations(ONTOLOGY_ID);
-    expect(list.summary.total).toBe(3);
+    expect(list.summary.total).toBe(4);
     expect(list.summary.byAnchor).toHaveLength(1);
     expect(list.summary.byAnchor[0]!.anchor.ref).toBe('sales');
-    expect(list.summary.byAnchor[0]!.total).toBe(3);
+    expect(list.summary.byAnchor[0]!.total).toBe(4);
 
     // 描述与下沉字段、以及不同字段之间的指纹互不相同。
     const desc = fingerprintOf({ kind: 'metric', ref: 'sales' }, 'x');
     const guide = fingerprintOf({ kind: 'metric', ref: 'sales', field: 'guidance' }, 'x');
     const dims = fingerprintOf({ kind: 'metric', ref: 'sales', field: 'dimensions' }, 'x');
-    expect(new Set([desc, guide, dims]).size).toBe(3);
+    const time = fingerprintOf({ kind: 'metric', ref: 'sales', field: 'timeDimensions' }, 'x');
+    expect(new Set([desc, guide, dims, time]).size).toBe(4);
 
     // derived unitId 命名带上字段，不同字段不会撞 id。
     expect(deriveUnitId({ kind: 'metric', ref: 'sales', field: 'guidance' }, 'x')).toContain(

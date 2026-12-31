@@ -120,7 +120,14 @@ export function buildEntityGroups(model: OntologyModel): OntologyEntityGroups {
     id: item.id,
     label: item.displayName || item.name,
     detail: item.facts.join(', '),
-    keywords: [item.name, item.description, item.guidance, ...item.facts, ...item.dimensions],
+    keywords: [
+      item.name,
+      item.description,
+      item.guidance,
+      ...item.facts,
+      ...item.dimensions,
+      ...item.timeDimensions,
+    ],
     aliases: item.aliases ?? [],
     target: { kind: 'metric', name: item.name },
   }));

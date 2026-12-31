@@ -341,7 +341,8 @@ metrics:
     displayName: 结算销售额
     description: 有效订单的实付金额扣除退款后的金额
     facts: [Order]
-    dimensions: [Channel, Product, Order.paidAt]
+    dimensions: [Channel, Product]
+    timeDimensions: [Order.paidAt]
     judgedBy: [targetAttainment]
     guidance: |
       # 结算销售额计算指南
@@ -368,7 +369,8 @@ metrics:
     displayName: 有效订单数
     description: 满足有效订单口径的订单数量
     facts: [Order]
-    dimensions: [Channel, Product, Order.paidAt]
+    dimensions: [Channel, Product]
+    timeDimensions: [Order.paidAt]
     guidance: |
       # 有效订单数计算指南
 
@@ -387,7 +389,8 @@ metrics:
     displayName: 客单价
     description: 结算销售额 ÷ 有效订单数
     facts: [Order]
-    dimensions: [Channel, Order.paidAt]
+    dimensions: [Channel]
+    timeDimensions: [Order.paidAt]
     derivedFrom: [settlementSales, effectiveOrderCount]
     guidance: |
       # 客单价计算指南
@@ -399,14 +402,16 @@ metrics:
     displayName: 品类订单量
     description: 涉及指定品类或商品的订单数
     facts: [Order, OrderItem]
-    dimensions: [Channel, Product, Order.createdAt]
+    dimensions: [Channel, Product]
+    timeDimensions: [Order.createdAt]
     guidance: |
       沿订单和订单明细关联到商品，按下单时间归月。分渠道、品类或商品统计时，对订单号去重后计数。
   refundRate:
     displayName: 退款率
     description: 全额退款订单占发生支付的订单的比例
     facts: [Order]
-    dimensions: [Channel, Order.paidAt]
+    dimensions: [Channel]
+    timeDimensions: [Order.paidAt]
     guidance: |
       # 退款率计算指南
 

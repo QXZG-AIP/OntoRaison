@@ -42,6 +42,9 @@ function metricClassNames(model: OntologyModel, metricName: string): string[] {
   for (const reference of metric.dimensions) {
     names.add(dimensionClassName(reference));
   }
+  for (const reference of metric.timeDimensions) {
+    names.add(dimensionClassName(reference));
+  }
   return [...names];
 }
 

@@ -12,7 +12,7 @@ platforms: [linux, macos, windows]
 > **本包内引用约定**：本文件属于 `aol` 技能包，与其他子技能平级。文中「`aol` §x」指包根 `../../SKILL.md` 的对应章节；文中其他子技能名（如 `aol-creator`）指同级 `../<名字>/SKILL.md`。一律用文件读取工具按路径读取，不要按技能名加载。
 
 > **依赖技能（进入对应环节必须实际查阅，不凭记忆复制规范）**：
-> - **本体语义与语法**：查阅 `agent-ontology-language`（`classes`、`relationships`、`aliases`、`labels`、顶层 `metrics` 的 `facts / dimensions / derivedFrom / judgedBy / guidance`、顶层 `standards`、类级 `functions`）。
+> - **本体语义与语法**：查阅 `agent-ontology-language`（`classes`、`relationships`、`aliases`、`labels`、顶层 `metrics` 的 `facts / dimensions / timeDimensions / derivedFrom / judgedBy / guidance`、顶层 `standards`、类级 `functions`）。
 > - **单次虚拟 ABox 取数与前置校验**：查阅 `aol-virtual-abox`（P0–P4 平台取数、V1–V6 前置校验、R1 按类查实例、R2 沿关系展开、R3 单指标 SQL 聚合）。
 > - **数据源探查与只读 SQL 执行**：查阅 `aol-db`（`connections / tables / views / schema / query / test / config show`）。
 > - **分析口径铁律与能力边界**：见本技能 `references/metric-guardrails.md`（Track A/B/C 轨道划分 + G1–G8 口径铁律）。
@@ -149,7 +149,7 @@ platforms: [linux, macos, windows]
    - **G1 Guidance 权威与语义边选择**：区分结构包含边（`containsStations`）与业务计件边（`hasStationPaypoint`），严格按 `guidance` 指定路径汇总。
    - **G2 不可加指标守卫**：均值（`avgCycleSeconds`）与比率（达成率、紧急订单占比、毛利率）上卷到粗粒度或计算全局总计行时，**严禁对下层均值/比率再取 `AVG` 或 `SUM`**，必须回事实表或按 `SUM(分子) / NULLIF(SUM(分母), 0)` 重算；SQLite 还必须把分子转为 `REAL`，否则整数除法会截断。
    - **G3 复合指标与多指标 CTE 防扇出**：多指标联立或 1:N 关联聚合时，先在各自 CTE 内按目标维度 `GROUP BY`，再在外层按维度键 1:1 关联，防止主表行重复膨胀。
-   - **G4 时间日历与方言对齐**：优先使用 `guidance` 规定的业务日历（如 `Shift.shiftdate`）；不可达降级为自然时刻（如 `Cycle.starttime`）时必须写偏差注记。用 `aol-db config show <conn>` 确认 `dbtype` 后选用 `references/analysis-patterns.md` §1.2 的对应时间函数；SQLite 不得照搬 PostgreSQL 的 `date_trunc` / `EXTRACT`。
+   - **G4 时间日历与方言对齐**：优先使用指标 `timeDimensions` 与 `guidance` 声明的业务日历（如 `Shift.shiftdate`）；不可达降级为自然时刻（如 `Cycle.starttime`）时必须写偏差注记。用 `aol-db config show <conn>` 确认 `dbtype` 后选用 `references/analysis-patterns.md` §1.2 的对应时间函数；SQLite 不得照搬 PostgreSQL 的 `date_trunc` / `EXTRACT`。
    - **G5 评判标准适用性门禁（`judgedBy`）**：`standards` 的阈值**不写进 SQL `WHERE`/`HAVING`**；分档前先核对「适用层级」「评判对象（含参照目标值是否齐备）」与「边界例外（如 `t = 0` 不出等级）」，不满足适用对象时设 `grade = null` 并说明原因。
    - **G6 小样本与分母完整性门禁**：`n` 按当前切片中去重后的业务观察单位计（订单、客户、班次等，依据本体主键/指标事实粒度），不是 SQL 返回行数。默认 `n < 5` 的切片只描述为「样本较少的观察」，不据此作强因果归因或总体结论；若分母为 0 或缺失，比率必须为 `null`，不得替换成 0%、100% 或 `-100%`。该阈值是保守的报告护栏，不等于统计显著性检验；需要推断总体差异时，另确认抽样方式、独立性与检验方法，条件不明就不声称显著。
    - **G7 数据截至与完整窗口门禁**：第一条聚合 SQL 前先取各事实表 `MAX(时间列)`；窗口末端未到用户要求时标记「数据未完整」，不把累计值当完整期间值；多表截至时间不一致时写清采用哪一种。

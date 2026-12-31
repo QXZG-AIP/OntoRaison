@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ToastProvider } from '@librechat/client';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +8,7 @@ import en from '~/locales/en/translation.json';
 import { api } from '~/api/client';
 import { QueryKeys } from '~/shims/data-provider';
 import { parseOntology } from '../model';
+import { migrateTimeDimensions } from '../metric';
 import type { GraphSelection } from '../Inspector';
 import { parseBinding } from '../binding/model';
 import Workspace from '../Workspace';
@@ -97,6 +99,8 @@ const detail = {
 
 const twoContent =
   'ontology: two\nversion: 1.0.0\nclasses:\n  Other:\n    description: Two\n';
+const legacyTimeDimensionContent =
+  'ontology: test\nversion: 1.0.0\nclasses:\n  Order:\n    properties:\n      orderDate: { type: date }\nmetrics:\n  sales:\n    displayName: s\n    description: d\n    guidance: g\n    facts: [Order]\n    dimensions: [Order, Order.orderDate]\n';
 const detailTwo = {
   ...detail,
   id: 'o2',
@@ -138,15 +142,16 @@ function SwitchHarnessBoth() {
   );
 }
 
-function renderWorkspace(strict = false) {
+function renderWorkspace(strict = false, withToast = false) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const tree = (
+  const workspace = (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[`/ontology?ontology=${id}`]}>
         <Workspace />
       </MemoryRouter>
     </QueryClientProvider>
   );
+  const tree = withToast ? <ToastProvider>{workspace}</ToastProvider> : workspace;
   const result = render(strict ? <StrictMode>{tree}</StrictMode> : tree);
   return { ...result, queryClient };
 }
@@ -424,6 +429,69 @@ describe('Workspace draft persistence', () => {
       expect(screen.getByTestId('graph-source').textContent).toContain('# cached'),
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('restores a dirty cache silently when the loaded baseline migrated its timeDimensions', async () => {
+    const legacy = legacyTimeDimensionContent;
+    const migrated = migrateTimeDimensions(legacy).source;
+    seedDraft({
+      content: `${migrated}# cached\n`,
+      savedContent: migrated,
+    });
+    mockApi({ ontologyContent: legacy });
+    renderWorkspace();
+    await waitFor(() =>
+      expect(screen.getByTestId('graph-source').textContent).toContain('# cached'),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('migrates both cached draft and saved baseline when restoring a legacy timeDimensions cache', async () => {
+    const legacy = legacyTimeDimensionContent;
+    seedDraft({
+      content: legacy.replace('description: d', 'description: cached'),
+      savedContent: legacy,
+    });
+    mockApi({ ontologyContent: legacy });
+    renderWorkspace(false, true);
+    await waitFor(() =>
+      expect(screen.getByTestId('graph-source').textContent).toContain(
+        'timeDimensions: [ Order.orderDate ]',
+      ),
+    );
+    const draftSource = screen.getByTestId('graph-source').textContent ?? '';
+    expect(draftSource).toContain('description: cached');
+    expect(draftSource).not.toContain('dimensions: [ Order, Order.orderDate ]');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const toastText = en.com_ui_ontology_time_dimensions_migrated.replace('{{count}}', '1');
+    await waitFor(() => expect(screen.getAllByText(toastText)).toHaveLength(1));
+  });
+
+  it('keeps a clean legacy timeDimensions cache clean after migration', async () => {
+    const legacy = legacyTimeDimensionContent;
+    seedDraft({ content: legacy, savedContent: legacy });
+    mockApi({
+      ontologyContent: legacy,
+      headContent: () => migrateTimeDimensions(legacy).source,
+    });
+    renderWorkspace(false, true);
+    await waitFor(() =>
+      expect(screen.getByTestId('graph-source').textContent).toContain(
+        'timeDimensions: [ Order.orderDate ]',
+      ),
+    );
+    const draftSource = screen.getByTestId('graph-source').textContent ?? '';
+    expect(draftSource).not.toContain('dimensions: [ Order, Order.orderDate ]');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText(en.com_ui_ontology_unsaved)).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: en.com_ui_save })).toBeDisabled(),
+    );
+    await waitFor(() =>
+      expect(localStorage.getItem(`ontology_draft:v1:${id}`)).toBeNull(),
+    );
+    const toastText = en.com_ui_ontology_time_dimensions_migrated.replace('{{count}}', '1');
+    await waitFor(() => expect(screen.getAllByText(toastText)).toHaveLength(1));
   });
 
   it('opens a conflict when the remote changed and uses the remote side', async () => {

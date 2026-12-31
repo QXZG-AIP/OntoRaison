@@ -6,7 +6,12 @@ import type {
   OntologyModel,
   OntologyStandard,
 } from '../model';
-import { declaredDimensionReferences, dimensionClassName, metricsJudgedBy } from './refs';
+import {
+  declaredDimensionReferences,
+  declaredTimeDimensionReferences,
+  dimensionClassName,
+  metricsJudgedBy,
+} from './refs';
 import { useLocalize } from '~/hooks';
 import SearchableSelect from '../SearchableSelect';
 
@@ -54,12 +59,14 @@ function ReferenceChips({
   const labels = {
     facts: localize('com_ui_ontology_metric_facts'),
     dimensions: localize('com_ui_ontology_metric_dimensions'),
+    timeDimensions: localize('com_ui_ontology_metric_time_dimensions'),
     derivedFrom: localize('com_ui_ontology_metric_derived'),
     judgedBy: localize('com_ui_ontology_metric_judged_by'),
   };
   const hints = {
     facts: localize('com_ui_ontology_metric_facts_hint'),
     dimensions: localize('com_ui_ontology_metric_dimensions_hint'),
+    timeDimensions: localize('com_ui_ontology_metric_time_dimensions_hint'),
     derivedFrom: localize('com_ui_ontology_metric_derived_hint'),
     judgedBy: localize('com_ui_ontology_metric_judged_by_hint'),
   };
@@ -125,7 +132,7 @@ function ReferenceChips({
   );
 }
 
-/** Editable reference lists for a top-level metric (facts / dimensions / derivedFrom / judgedBy). */
+/** Editable reference lists for a top-level metric (facts / dimensions / timeDimensions / derivedFrom / judgedBy). */
 export function MetricReferenceEditor({
   metric,
   model,
@@ -143,7 +150,7 @@ export function MetricReferenceEditor({
   disabled: boolean;
   /** Tighter reference blocks for the metric dialog. */
   compact?: boolean;
-  /** Limit which reference groups render; defaults to all four. */
+  /** Limit which reference groups render; defaults to all five. */
   fields?: OntologyMetricReferenceField[];
   /** 按引用组挂核验控件，渲染在标题旁（如指标维度的口径）。 */
   fieldSlots?: Partial<Record<OntologyMetricReferenceField, ReactNode>>;
@@ -157,7 +164,14 @@ export function MetricReferenceEditor({
     () => model.classes.filter((item) => !item.external),
     [model.classes],
   );
-  const dimensionOptions = useMemo(() => [...declaredDimensionReferences(model)], [model]);
+  const dimensionOptions = useMemo(() => {
+    const time = declaredTimeDimensionReferences(model);
+    return [...declaredDimensionReferences(model)].filter((ref) => !time.has(ref));
+  }, [model]);
+  const timeDimensionOptions = useMemo(
+    () => [...declaredTimeDimensionReferences(model)],
+    [model],
+  );
   const metricOptions = model.metrics
     .filter((item) => item.name !== metric.name)
     .map((item) => item.name);
@@ -199,6 +213,15 @@ export function MetricReferenceEditor({
       label: localize('com_ui_ontology_metric_dimensions'),
       onOpen: (value) => onSelectClass(dimensionClassName(value)),
       options: dimensionOptions.map((item) => ({ value: item, label: item })),
+    },
+    {
+      field: 'timeDimensions',
+      values: metric.timeDimensions,
+      colorClass: 'border-morandi-clay-500 text-text-primary',
+      dashed: true,
+      label: localize('com_ui_ontology_metric_time_dimensions'),
+      onOpen: (value) => onSelectClass(dimensionClassName(value)),
+      options: timeDimensionOptions.map((item) => ({ value: item, label: item })),
     },
     {
       field: 'derivedFrom',
