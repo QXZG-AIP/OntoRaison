@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useNavigate } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '~/locales/en/translation.json';
 import { api } from '~/api/client';
@@ -116,6 +116,11 @@ function SwitchHarness() {
       <Workspace />
     </>
   );
+}
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
 }
 
 function SwitchHarnessBoth() {
@@ -799,6 +804,141 @@ individuals:
     // The canvas must never mount with the cleared draft while switching.
     expect(graphSources).not.toContain('');
     expect(graphSources.every((source) => parseOntology(source).error == null)).toBe(true);
+  });
+
+  it('honors an explicit ontology deep link even when the list has not caught up yet', async () => {
+    localStorage.setItem('ontology_editor_selected_id', id);
+    vi.spyOn(api, 'get').mockImplementation(async (path) => {
+      if (path === '/ontologies') return { data: { ontologies: [detail] } };
+      if (path === `/ontologies/${id}`) return { data: { ontology: detail } };
+      if (path === '/ontologies/o2') return { data: { ontology: detailTwo } };
+      if (path === `/ontologies/${id}/versions` || path === '/ontologies/o2/versions') {
+        return { data: { versions: [], head: null } };
+      }
+      if (path === `/ontologies/${id}/bindings` || path === '/ontologies/o2/bindings') {
+        return { data: { bindings: [] } };
+      }
+      if (path.endsWith('/revision')) {
+        const ontologyId = path.split('/')[2];
+        return { data: { id: ontologyId, revision: 1, bindingRevision: 0 } };
+      }
+      if (path === '/datasources') return { data: { datasources: [] } };
+      if (/^\/ontologies\/[^/]+\/confirmations$/.test(path)) {
+        return { data: { confirmations: [], summary: { total: 0, confirmed: 0, pending: 0, byAnchor: [] } } };
+      }
+      throw new Error(`Unexpected ${path}`);
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/ontology?ontology=o2']}>
+          <Workspace />
+          <LocationProbe />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('graph-source').textContent).toContain('ontology: two'),
+    );
+    expect(screen.getByTestId('location').textContent).toBe('/ontology?ontology=o2');
+    expect(localStorage.getItem('ontology_editor_selected_id')).toBe('o2');
+  });
+
+  function mockMissingDeepLink(getOntologies: () => Promise<Array<typeof detail | typeof detailTwo>>, available: () => boolean) {
+    return vi.spyOn(api, 'get').mockImplementation(async (path) => {
+      if (path === '/ontologies') return { data: { ontologies: await getOntologies() } };
+      if (path === `/ontologies/${id}`) return { data: { ontology: detail } };
+      if (path === '/ontologies/o2') {
+        if (!available()) {
+          const error = Object.assign(new Error('Ontology not found.'), {
+            response: { status: 404, data: { code: 'NOT_FOUND', message: 'Ontology not found.' } },
+          });
+          throw error;
+        }
+        return { data: { ontology: detailTwo } };
+      }
+      if (path === `/ontologies/${id}/versions` || path === '/ontologies/o2/versions') {
+        return { data: { versions: [], head: null } };
+      }
+      if (path === `/ontologies/${id}/bindings` || path === '/ontologies/o2/bindings') {
+        return { data: { bindings: [] } };
+      }
+      if (path.endsWith('/revision')) {
+        const ontologyId = path.split('/')[2];
+        return { data: { id: ontologyId, revision: 1, bindingRevision: 0 } };
+      }
+      if (path === '/datasources') return { data: { datasources: [] } };
+      if (/^\/ontologies\/[^/]+\/confirmations$/.test(path)) {
+        return { data: { confirmations: [], summary: { total: 0, confirmed: 0, pending: 0, byAnchor: [] } } };
+      }
+      throw new Error(`Unexpected ${path}`);
+    });
+  }
+
+  function renderDeepLink(ontologyId: string) {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={[`/ontology?ontology=${ontologyId}`]}>
+          <Workspace />
+          <LocationProbe />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('shows an actionable error for a missing deep link and preserves the previous selection', async () => {
+    localStorage.setItem('ontology_editor_selected_id', id);
+    let available = false;
+    mockMissingDeepLink(async () => [detail], () => available);
+    renderDeepLink('o2');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(en.com_ui_ontology_open_failed_title);
+    expect(alert).toHaveTextContent('o2');
+    expect(within(alert).getByRole('button', { name: en.com_ui_retry })).toBeVisible();
+    expect(screen.queryByTestId('graph-source')).not.toBeInTheDocument();
+    expect(screen.getByTestId('location').textContent).toBe('/ontology?ontology=o2');
+    expect(localStorage.getItem('ontology_editor_selected_id')).toBe(id);
+
+    available = true;
+    fireEvent.click(within(alert).getByRole('button', { name: en.com_ui_retry }));
+    await waitFor(() =>
+      expect(screen.getByTestId('graph-source').textContent).toContain('ontology: two'),
+    );
+    expect(localStorage.getItem('ontology_editor_selected_id')).toBe('o2');
+  });
+
+  it('identifies a missing deep link instead of showing the empty workspace onboarding', async () => {
+    localStorage.setItem('ontology_editor_selected_id', id);
+    mockMissingDeepLink(async () => [], () => false);
+    renderDeepLink('o2');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(en.com_ui_ontology_open_failed_title);
+    expect(screen.queryByText(en.com_ui_ontology_empty_title)).not.toBeInTheDocument();
+    expect(screen.getByTestId('location').textContent).toBe('/ontology?ontology=o2');
+    expect(localStorage.getItem('ontology_editor_selected_id')).toBe(id);
+  });
+
+  it('recovers automatically when the requested ontology appears in a later list refresh', async () => {
+    localStorage.setItem('ontology_editor_selected_id', id);
+    let listReads = 0;
+    let available = false;
+    mockMissingDeepLink(async () => {
+      listReads += 1;
+      return listReads === 1 ? [detail] : [detail, detailTwo];
+    }, () => available);
+    renderDeepLink('o2');
+
+    await screen.findByText(en.com_ui_ontology_open_failed_title);
+    available = true;
+    await waitFor(
+      () => expect(screen.getByTestId('graph-source').textContent).toContain('ontology: two'),
+      { timeout: 6000 },
+    );
+    expect(screen.getByTestId('location').textContent).toBe('/ontology?ontology=o2');
+    expect(localStorage.getItem('ontology_editor_selected_id')).toBe('o2');
   });
 
   it('drops the cached draft when the user discards unsaved edits on a switch', async () => {

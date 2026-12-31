@@ -1287,7 +1287,6 @@ export default function OntologyWorkspace({
     setBindingPromptId(null);
     setHistoryVersion(null);
     updateMutationResetRef.current();
-    rememberSelectedOntologyId(id);
     writeOntologyParam(id);
   }, [writeOntologyParam]);
 
@@ -1348,7 +1347,6 @@ export default function OntologyWorkspace({
       return;
     }
     if (next === selectedId) {
-      rememberSelectedOntologyId(next);
       writeOntologyParam(next);
       return;
     }
@@ -1378,6 +1376,41 @@ export default function OntologyWorkspace({
     selectedId,
     writeOntologyParam,
   ]);
+
+  /**
+   * Only persist an ontology once its detail actually resolved. A broken
+   * `?ontology=` link must keep the previous valid selection intact so going
+   * back (or reopening the root URL) still lands on the last working ontology.
+   */
+  useEffect(() => {
+    if (selectedId && detailQuery.data?.ontology.id === selectedId) {
+      rememberSelectedOntologyId(selectedId);
+    }
+  }, [detailQuery.data, selectedId]);
+
+  /**
+   * The list polls every few seconds. If the requested document 404'd while
+   * an agent was still publishing it, retry the detail query as soon as the
+   * refreshed list confirms the id exists.
+   */
+  const autoRetriedDetailRef = useRef<{ id: string; list: typeof ontologies } | null>(null);
+  useEffect(() => {
+    if (!selectedId || !detailQuery.isError) {
+      return;
+    }
+    if (detailQuery.data?.ontology.id === selectedId) {
+      return;
+    }
+    if (!ontologies.some((item) => item.id === selectedId)) {
+      return;
+    }
+    const retried = autoRetriedDetailRef.current;
+    if (retried?.id === selectedId && retried.list === ontologies) {
+      return;
+    }
+    autoRetriedDetailRef.current = { id: selectedId, list: ontologies };
+    void detailQuery.refetch();
+  }, [detailQuery, ontologies, selectedId]);
 
   const openCreateOntologyDialog = useCallback(() => {
     runWithDiscardCheck(() => {
@@ -5559,7 +5592,7 @@ export default function OntologyWorkspace({
               </p>
             </div>
           )}
-          {listQuery.isLoading && (
+          {listQuery.isLoading && !detailQuery.isError && (
             <div className="flex h-full items-center justify-center">
               <Spinner className="size-6 text-text-secondary" />
             </div>
@@ -5581,7 +5614,10 @@ export default function OntologyWorkspace({
             </div>
           )}
 
-          {!listQuery.isLoading && !listQuery.isError && ontologies.length === 0 && (
+          {!listQuery.isLoading &&
+            !listQuery.isError &&
+            ontologies.length === 0 &&
+            !requestedOntologyId && (
             <div className="flex h-full flex-col items-center overflow-y-auto p-4 text-center text-text-secondary">
               <div className="my-auto flex w-full max-w-md flex-col items-center gap-6">
                 <div className="flex flex-col items-center gap-3">
@@ -5671,6 +5707,7 @@ export default function OntologyWorkspace({
           )}
 
           {selectedId &&
+            !detailQuery.isError &&
             (detailQuery.isLoading ||
               (!contentReady && (mode === 'graph' || mode === 'products'))) && (
               <div className="flex h-full items-center justify-center">
@@ -5679,14 +5716,23 @@ export default function OntologyWorkspace({
             )}
 
           {selectedId && detailQuery.isError && detailQuery.data?.ontology.id !== selectedId && (
-            <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+            <div
+              role="alert"
+              className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center"
+            >
               <FileQuestion className="size-8 text-text-tertiary" aria-hidden="true" />
-              <p className="text-sm text-text-secondary">
-                {localize('com_ui_ontology_content_error')}
+              <h2 className="text-base font-semibold text-text-primary">
+                {localize('com_ui_ontology_open_failed_title')}
+              </h2>
+              <p className="max-w-md text-sm leading-6 text-text-secondary">
+                {localize('com_ui_ontology_open_failed_body', { id: selectedId })}
               </p>
               <button
                 type="button"
-                onClick={() => detailQuery.refetch()}
+                onClick={() => {
+                  void detailQuery.refetch();
+                  void listQuery.refetch();
+                }}
                 className="min-h-11 cursor-pointer rounded-lg border border-border-light px-3 text-sm text-text-primary transition-colors duration-200 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 {localize('com_ui_retry')}

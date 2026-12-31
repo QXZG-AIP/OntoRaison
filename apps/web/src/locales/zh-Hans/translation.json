@@ -191,6 +191,8 @@
   "com_ui_ontology_close_files": "关闭本体文件",
   "com_ui_ontology_connect_hint": "从一个实体的端口拖拽到另一个实体即可创建关系。",
   "com_ui_ontology_content_error": "无法预览该文件。",
+  "com_ui_ontology_open_failed_title": "无法打开该本体",
+  "com_ui_ontology_open_failed_body": "链接指定的本体（{{id}}）不存在或暂时无法访问。请确认链接是否正确，或点击重试。",
   "com_ui_ontology_create_error": "本体创建失败。",
   "com_ui_ontology_created": "本体已创建。",
   "com_ui_ontology_datatype": "数据类型",

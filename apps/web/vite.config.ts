@@ -32,6 +32,8 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: webPort,
+      // dev.mjs records this exact port for links; never silently move to another one.
+      strictPort: true,
       proxy: {
         '/api': {
           target: apiProxyTarget,

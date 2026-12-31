@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { checkReady, NOT_READY, pickPort, envApiPort, projectRuntime, projectEnvFileContent, parseDataDir } from './dev.mjs';
+import { checkReady, NOT_READY, pickPort, portFree, envApiPort, projectRuntime, projectEnvFileContent, parseDataDir } from './dev.mjs';
 
 test('checkReady lists the artifacts install.sh is responsible for', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'ontology-ready-'));
@@ -95,6 +95,37 @@ test('pickPort skips a port that is already bound', async (t) => {
     const picked = await pickPort(busy.port);
     assert.notEqual(picked, busy.port);
     assert.ok(picked > busy.port && picked < busy.port + 20);
+  } finally {
+    await new Promise((r) => busy.srv.close(r));
+  }
+});
+
+test('pickPort skips a port already bound on the IPv6 loopback', async (t) => {
+  const busy = await new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.once('error', () => resolve(null));
+    srv.listen(49181, '::1', () => resolve({ srv, port: 49181 }));
+  });
+  if (!busy) return t.skip('当前环境无法在 ::1:49181 绑定，跳过');
+  try {
+    assert.equal(await portFree(busy.port), false);
+    const picked = await pickPort(busy.port);
+    assert.notEqual(picked, busy.port);
+    assert.ok(picked > busy.port && picked < busy.port + 20);
+  } finally {
+    await new Promise((r) => busy.srv.close(r));
+  }
+});
+
+test('portFree rejects a port bound on either loopback family', async (t) => {
+  const busy = await new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.once('error', () => resolve(null));
+    srv.listen(0, '::1', () => resolve({ srv, port: srv.address().port }));
+  });
+  if (!busy) return t.skip('当前环境没有 IPv6 回环，跳过');
+  try {
+    assert.equal(await portFree(busy.port), false);
   } finally {
     await new Promise((r) => busy.srv.close(r));
   }

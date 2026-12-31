@@ -50,7 +50,12 @@ export function resolveSelectedOntologyId(
   requestedId: string | null,
 ): string | null {
   const requested = requestedId?.trim() ?? '';
-  if (requested && ontologyIds.includes(requested)) {
+  // An explicit deep link is authoritative. The sidebar list is eventually
+  // consistent (agents can create ontologies outside the editor and the list
+  // refreshes on an interval), so a requested id missing from `ontologyIds`
+  // must never silently fall back to another ontology — the detail query
+  // decides whether the requested document exists.
+  if (requested) {
     return requested;
   }
   const stored = storedId?.trim() ?? '';

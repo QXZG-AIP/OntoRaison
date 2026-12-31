@@ -120,13 +120,30 @@ function run(cmd, args, { inherit = true } = {}) {
   return r.status ?? 1;
 }
 
-/** 能成功绑定到 127.0.0.1 才算空闲；被占用或不可绑定时返回 false。 */
-function portFree(port) {
+function canBind(host, port) {
   return new Promise((resolve) => {
     const srv = net.createServer();
-    srv.once('error', () => resolve(false));
-    srv.listen(port, '127.0.0.1', () => srv.close(() => resolve(true)));
+    srv.once('error', (error) => resolve({ ok: false, code: error?.code }));
+    srv.listen({ port, host }, () => srv.close(() => resolve({ ok: true })));
   });
+}
+
+/**
+ * A port is free only when both IPv4 and IPv6 loopback can bind it. Node/Vite
+ * may bind `localhost` on ::1, so probing 127.0.0.1 alone lets two instances
+ * record the same port and lets Vite silently move to another port.
+ */
+export async function portFree(port) {
+  for (const host of ['127.0.0.1', '::1']) {
+    const attempt = await canBind(host, port);
+    if (attempt.ok) continue;
+    // Hosts without IPv6 can never have a listener on ::1.
+    if (host === '::1' && (attempt.code === 'EAFNOSUPPORT' || attempt.code === 'EADDRNOTAVAIL')) {
+      continue;
+    }
+    return false;
+  }
+  return true;
 }
 
 /** 从 preferred 起找第一个空闲端口，跳过 taken 里已经选走的。 */
