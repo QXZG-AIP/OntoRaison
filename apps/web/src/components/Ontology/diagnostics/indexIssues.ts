@@ -70,6 +70,7 @@ export interface DiagnosticsIndex {
   severityForClass(name: string): IssueSeverity | null;
   severityForMetric(name: string): IssueSeverity | null;
   severityForStandard(name: string): IssueSeverity | null;
+  severityForIndividual(name: string): IssueSeverity | null;
   severityForRelationship(name: string): IssueSeverity | null;
   severityForProperty(owner: string, name: string): IssueSeverity | null;
   severityForFunction(owner: string, name: string): IssueSeverity | null;
@@ -114,6 +115,7 @@ export function buildDiagnosticsIndex(
   const classes = new Map<string, ClassBucket>();
   const metrics = new Map<string, IssueSeverity>();
   const standards = new Map<string, IssueSeverity>();
+  const individuals = new Map<string, IssueSeverity>();
   const relationships = new Map<string, IssueSeverity>();
   const properties = new Map<string, IssueSeverity>();
   const functions = new Map<string, IssueSeverity>();
@@ -144,6 +146,14 @@ export function buildDiagnosticsIndex(
         for (const className of metricClassNames(model, metric.name)) {
           noteClass(classes, className, issue.severity, 'metrics', key);
         }
+      }
+      continue;
+    }
+    if (issue.targetKind === 'individual') {
+      bump(individuals, issue.targetName, issue.severity);
+      const individual = model.individuals.find((item) => item.name === issue.targetName);
+      if (individual?.typeRef) {
+        noteClass(classes, individual.typeRef, issue.severity, 'basic', key);
       }
       continue;
     }
@@ -188,6 +198,9 @@ export function buildDiagnosticsIndex(
     },
     severityForStandard(name) {
       return standards.get(name) ?? null;
+    },
+    severityForIndividual(name) {
+      return individuals.get(name) ?? null;
     },
     severityForRelationship(name) {
       return relationships.get(name) ?? null;

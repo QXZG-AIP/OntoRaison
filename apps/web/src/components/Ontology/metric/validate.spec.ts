@@ -40,4 +40,20 @@ metrics:
     const codes = issues.map((issue) => issue.code);
     expect(codes).toEqual(expect.arrayContaining(['nameConflict', 'factUndefined', 'standardUndefined']));
   });
+
+  it('counts an individual name in the shared term namespace', () => {
+    const issues = metricIssues(
+      parseOntology(`ontology: x
+version: "1"
+displayName: X
+classes:
+  Line:
+    displayName: Line
+individuals:
+  Line:
+    type: Line
+`),
+    );
+    expect(issues.some((issue) => issue.code === 'nameConflict')).toBe(true);
+  });
 });

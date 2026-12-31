@@ -66,6 +66,18 @@ export interface StandardDef {
   location?: SourceLocation;
 }
 
+/** Top-level named individual: class type ref plus optional value map. */
+export interface IndividualDef {
+  name: string;
+  typeRef: string;
+  displayName?: string;
+  description?: string;
+  aliases: string[];
+  labels: string[];
+  properties: Record<string, unknown>;
+  location?: SourceLocation;
+}
+
 /** Top-level metric definition: text fields, structured references, and standard refs. */
 export interface MetricDef {
   name: string;
@@ -130,6 +142,7 @@ export interface AolDocument {
   relationships: Record<string, RelationshipDef>;
   metrics: Record<string, MetricDef>;
   standards: Record<string, StandardDef>;
+  individuals: Record<string, IndividualDef>;
   location?: SourceLocation;
   rawData: Record<string, unknown>;
 }

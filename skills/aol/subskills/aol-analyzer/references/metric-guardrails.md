@@ -31,7 +31,7 @@
 
 ### 2.2 即席类聚合模式（Ad-hoc Class Aggregation Mode）
 
-当 `.aol.yaml` 未声明顶层 `metrics`（如 `erp.aol.yaml` 仅定义 `PurchaseOrder`、`ActiveOrder`、`Supplier`、`SupplierOrderSummary`、`Material` 与关系 `suppliedBy`），或用户提出跨类统计问题（如「各采购组织的紧急订单金额占比与头部供应商分布」）时：
+当 `.aol.yaml` 未声明顶层 `metrics`（如 `erp.aol.yaml` 含 `PurchaseOrder`、`ActiveOrder`、`Supplier`、`SupplierOrderSummary`、`Material`、`OrderStatus` 等类与 `suppliedBy`、`hasStatus` 等关系及命名个体），或用户提出跨类统计问题（如「各采购组织的紧急订单金额占比与头部供应商分布」）时：
 
 1. **禁止因无 `metrics` 而拒绝分析**：只要相关业务类与关系在 `.aol.binding.yaml` 中已绑定（通过 V1/V2/V5/V6），即可基于类属性与关系绑定构造聚合 SQL。
 2. **优先复用已绑定的视图与查询资源**：例如绑定中已有 `ActiveOrder`（绑定到 `erp.views.active_orders`）或 `SupplierOrderSummary`（绑定到 `erp.queries.supplier_order_summary`），先核对 V4（不含 `${LAST_SYNC_TIME}`），直接按 R1a/R1c 复用或与主表联立，避免重复手写复杂底层聚合。

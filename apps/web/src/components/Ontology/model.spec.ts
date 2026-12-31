@@ -4,12 +4,14 @@ import {
   addOntologyDataProperty,
   addOntologyDataProperties,
   addOntologyFunction,
+  addOntologyIndividual,
   addOntologyLabelToClasses,
   addOntologyMetric,
   addOntologyRelationship,
   addOntologyStandard,
   deleteOntologyDataProperty,
   deleteOntologyClass,
+  deleteOntologyIndividual,
   deleteOntologyRelationship,
   formatOntologyYaml,
   parseEditableDocument,
@@ -22,6 +24,7 @@ import {
   updateOntologyClass,
   updateOntologyDataProperty,
   updateOntologyFunction,
+  updateOntologyIndividual,
   updateOntologyMetadata,
   updateOntologyMetric,
   updateOntologyRelationship,
@@ -242,6 +245,34 @@ relationships:
     );
   });
 
+  it('reports an individual whose name collides with a class or is not a term name', () => {
+    const collision = validateOntology(`ontology: demo
+version: "1"
+displayName: Demo
+classes:
+  Pending:
+    displayName: Pending
+individuals:
+  Pending:
+    type: Pending
+`);
+    expect(collision.some((issue) => issue.includes('Pending'))).toBe(true);
+
+    const invalid = validateOntology(`ontology: demo
+version: "1"
+displayName: Demo
+classes:
+  OrderStatus:
+    displayName: Order status
+individuals:
+  "1Pending":
+    type: OrderStatus
+`);
+    expect(invalid).toEqual(
+      expect.arrayContaining(['Individual name “1Pending” is not a valid term name.']),
+    );
+  });
+
   it('adds classes and relationships and edits relationship metadata', () => {
     const withClass = addOntologyClass(source);
     const withRelationship = addOntologyRelationship(withClass.source, withClass.name, 'Agent');
@@ -355,6 +386,66 @@ relationships:
     const deleted = deleteOntologyDataProperty(updated, 'Agent', 'aliases');
     expect(parseOntology(deleted).properties).toHaveLength(0);
     expect(parseOntology(deleted).classes.some((item) => item.name === 'Agent')).toBe(true);
+  });
+
+  it('renames individual property keys when a class property is renamed', () => {
+    const withIndividuals = `ontology: example
+classes:
+  Agent:
+    properties:
+      score: { type: number }
+  Person:
+    properties:
+      score: { type: number }
+individuals:
+  Alice:
+    type: Person
+    properties:
+      score: 9
+  Bob:
+    type: Agent
+    properties:
+      score: 4.5
+`;
+    const updated = updateOntologyDataProperty(withIndividuals, 'Agent', 'score', {
+      name: 'rating',
+      datatype: 'number',
+      values: [],
+      description: '',
+      required: false,
+    }).source;
+    const model = parseOntology(updated);
+
+    expect(model.individuals.find((item) => item.name === 'Bob')?.properties).toEqual({
+      rating: 4.5,
+    });
+    expect(model.individuals.find((item) => item.name === 'Alice')?.properties).toEqual({
+      score: 9,
+    });
+  });
+
+  it('keeps the old individual key when the rename target already exists there', () => {
+    const withIndividuals = `ontology: example
+classes:
+  Agent:
+    properties:
+      score: { type: number }
+individuals:
+  Bob:
+    type: Agent
+    properties:
+      score: 4.5
+      rating: 7
+`;
+    const updated = updateOntologyDataProperty(withIndividuals, 'Agent', 'score', {
+      name: 'rating',
+      datatype: 'number',
+      values: [],
+      description: '',
+      required: false,
+    }).source;
+
+    expect(parseOntology(updated).individuals[0]?.properties).toEqual({ score: 4.5, rating: 7 });
   });
 
   it('parses the current AOL metadata, display fields, functions, metrics, standards, and enums', () => {
@@ -828,6 +919,161 @@ standards:
       'target',
     ]);
     expect(validateOntology(dropped)).toEqual([]);
+  });
+
+  it('parses named individuals and falls displayName back to the individual name', () => {
+    const model = parseOntology(`ontology: statuses
+version: "1"
+displayName: Statuses
+classes:
+  OrderStatus:
+    displayName: Order status
+individuals:
+  Pending:
+    type: OrderStatus
+    aliases: [Wait]
+    labels: [ops]
+    properties:
+      code: pending
+      meta:
+        rank: 1
+        tags: [open, wait]
+  Shipped:
+    type: OrderStatus
+    displayName: Shipped
+    description: Left the warehouse
+`);
+
+    expect(model.error).toBeNull();
+    expect(model.individuals).toEqual([
+      {
+        id: 'individual:Pending',
+        name: 'Pending',
+        displayName: 'Pending',
+        typeRef: 'OrderStatus',
+        description: '',
+        aliases: ['Wait'],
+        labels: ['ops'],
+        properties: { code: 'pending', meta: { rank: 1, tags: ['open', 'wait'] } },
+      },
+      {
+        id: 'individual:Shipped',
+        name: 'Shipped',
+        displayName: 'Shipped',
+        typeRef: 'OrderStatus',
+        description: 'Left the warehouse',
+        aliases: [],
+        labels: [],
+        properties: {},
+      },
+    ]);
+  });
+
+  it('adds, updates, renames, and deletes individuals in YAML', () => {
+    const base = `ontology: statuses
+version: "1"
+displayName: Statuses
+classes:
+  OrderStatus:
+    displayName: Order status
+`;
+    const created = addOntologyIndividual(base, 'OrderStatus');
+    expect(created.name).toBe('newIndividual');
+    expect(parseOntology(created.source).individuals).toEqual([
+      expect.objectContaining({
+        name: 'newIndividual',
+        typeRef: 'OrderStatus',
+        displayName: 'newIndividual',
+        aliases: [],
+        labels: [],
+        properties: {},
+      }),
+    ]);
+    expect(created.source).toContain('type: OrderStatus');
+
+    const updated = updateOntologyIndividual(created.source, created.name, {
+      name: 'Pending',
+      displayName: 'Pending',
+      typeRef: 'OrderStatus',
+      description: 'Waiting to ship',
+      aliases: [' Wait ', 'Wait', ''],
+      labels: [' ops ', 'ops'],
+      properties: { code: 'pending', meta: { rank: 1, tags: ['open'] } },
+    });
+    expect(updated.name).toBe('Pending');
+    const model = parseOntology(updated.source);
+    expect(model.individuals).toEqual([
+      {
+        id: 'individual:Pending',
+        name: 'Pending',
+        displayName: 'Pending',
+        typeRef: 'OrderStatus',
+        description: 'Waiting to ship',
+        aliases: ['Wait'],
+        labels: ['ops'],
+        properties: { code: 'pending', meta: { rank: 1, tags: ['open'] } },
+      },
+    ]);
+    expect(updated.source).toContain('type: OrderStatus');
+    expect(updated.source).toContain('aliases:');
+    expect(updated.source).toContain('labels:');
+    expect(updated.source).toContain('code: pending');
+
+    const deleted = deleteOntologyIndividual(updated.source, 'Pending');
+    expect(parseOntology(deleted).individuals).toEqual([]);
+    expect(deleted).not.toContain('Pending:');
+  });
+
+  it('rejects an individual name already used by a class, relationship, metric, or standard', () => {
+    const named = `ontology: demo
+version: "1"
+displayName: Demo
+classes:
+  Person:
+    displayName: Person
+  Organization:
+    displayName: Organization
+relationships:
+  worksFor:
+    displayName: Works for
+    from: Person
+    to: Organization
+metrics:
+  headcount:
+    displayName: Headcount
+    description: Headcount
+    guidance: Count people
+    facts: [Person]
+standards:
+  grade:
+    displayName: Grade
+    description: Grade
+    definition: Pass
+individuals:
+  Pending:
+    type: Person
+`;
+    const update = {
+      displayName: 'Pending',
+      typeRef: 'Person',
+      description: '',
+      aliases: [],
+      labels: [],
+      properties: {},
+    };
+
+    expect(() => updateOntologyIndividual(named, 'Pending', { ...update, name: 'Person' })).toThrow(
+      'Name “Person” is already used in classes.',
+    );
+    expect(() => updateOntologyIndividual(named, 'Pending', { ...update, name: 'worksFor' })).toThrow(
+      'Name “worksFor” is already used in relationships.',
+    );
+    expect(() => updateOntologyIndividual(named, 'Pending', { ...update, name: 'headcount' })).toThrow(
+      'Name “headcount” is already used in metrics.',
+    );
+    expect(() => updateOntologyIndividual(named, 'Pending', { ...update, name: 'grade' })).toThrow(
+      'Name “grade” is already used in standards.',
+    );
   });
 });
 

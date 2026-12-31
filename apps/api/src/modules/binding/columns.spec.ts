@@ -297,6 +297,84 @@ relationshipBindings:
   });
 });
 
+describe('value-map endpoint live columns (B36 mirror)', () => {
+  const valueMapOntology = `
+relationships:
+  hasStatus: {from: Order, to: OrderStatus}
+`;
+  const valueMapBinding = `
+datasources:
+  db: {connection: production}
+relationshipBindings:
+  hasStatus:
+    source:
+      class: Order
+      datasource: db.tables.orders
+      keys: [rid]
+      joinOn: [status]
+    target:
+      class: OrderStatus
+      datasource: db.tables.statuses
+      keys: [status]
+      toValueMap:
+        ok: Approved
+`;
+  const columns = async (_connection: string, table: string): Promise<ColumnLookup> => ({
+    columns: table === 'orders'
+      ? [{ name: 'rid', type: 'integer' }, { name: 'status', type: 'string' }]
+      : [{ name: 'name', type: 'string' }, { name: 'label', type: 'string' }],
+  });
+
+  it('accepts a value-map target whose placeholder table lacks the mapped FK column', async () => {
+    expect(await collectBindingColumnIssues(valueMapBinding, valueMapOntology, columns)).toEqual([]);
+  });
+
+  it('accepts a value-map target pointing at the source table itself', async () => {
+    expect(await collectBindingColumnIssues(
+      valueMapBinding.replace('db.tables.statuses', 'db.tables.orders'),
+      valueMapOntology, columns,
+    )).toEqual([]);
+  });
+
+  it('still rejects a source missing the FK column', async () => {
+    const noFk = async (_connection: string, table: string): Promise<ColumnLookup> => ({
+      columns: table === 'orders'
+        ? [{ name: 'rid', type: 'integer' }]
+        : [{ name: 'name', type: 'string' }],
+    });
+    expect(await collectBindingColumnIssues(valueMapBinding, valueMapOntology, noFk))
+      .toContain('Binding relationship “hasStatus” has invalid join columns.');
+  });
+
+  it('accepts a symmetric source fromValueMap endpoint', async () => {
+    const flipped = `
+datasources:
+  db: {connection: production}
+relationshipBindings:
+  hasStatus:
+    source:
+      class: Order
+      datasource: db.tables.statuses
+      keys: [status]
+      fromValueMap:
+        ok: Approved
+    target:
+      class: OrderStatus
+      datasource: db.tables.orders
+      keys: [rid]
+      joinOn: [status]
+`;
+    expect(await collectBindingColumnIssues(flipped, valueMapOntology, columns)).toEqual([]);
+  });
+
+  it('treats an empty value map as absent', async () => {
+    expect(await collectBindingColumnIssues(
+      valueMapBinding.replace('      toValueMap:\n        ok: Approved\n', '      toValueMap: {}\n'),
+      valueMapOntology, columns,
+    )).toContain('Binding relationship “hasStatus” has invalid join columns.');
+  });
+});
+
 describe('AOL v0.9 relationship property validation', () => {
   const ontologyWithProps = `
 relationships:

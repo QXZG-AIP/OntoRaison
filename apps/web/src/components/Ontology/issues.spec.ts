@@ -149,4 +149,119 @@ describe('formatLocatedIssue', () => {
       ),
     ).toBe('com_ui_ontology_issue_schema_enum');
   });
+
+  it('anchors B34 on the value map and names the undeclared individual', () => {
+    expect(
+      formatLocatedIssue(localize, {
+        severity: 'error',
+        targetKind: 'individual',
+        targetName: 'Ghost',
+        message: '',
+        ruleId: 'B34',
+        context: {
+          relationship: 'categorized',
+          side: 'target',
+          source_value: 'p',
+          individual: 'Ghost',
+        },
+      }),
+    ).toBe(
+      'relationshipBindings.categorized.target.toValueMap: com_ui_ontology_diagnostic_reference:{"ref":"Ghost"}',
+    );
+    expect(
+      formatLocatedIssue(localize, {
+        severity: 'error',
+        targetKind: 'individual',
+        targetName: 'Ghost',
+        message: '',
+        ruleId: 'B34',
+        context: {
+          relationship: 'categorized',
+          side: 'source',
+          source_value: 'p',
+          individual: 'Ghost',
+        },
+      }),
+    ).toContain('relationshipBindings.categorized.source.fromValueMap');
+  });
+
+  it('anchors B36 on the value-map endpoint and lists its problems', () => {
+    expect(
+      formatLocatedIssue(localize, {
+        severity: 'error',
+        targetKind: 'relationship',
+        targetName: 'categorized',
+        message: '',
+        ruleId: 'B36',
+        context: {
+          relationship: 'categorized',
+          side: 'target',
+          problems: ['must not declare joinOn', 'keys must be a single column'],
+        },
+      }),
+    ).toBe(
+      'relationshipBindings.categorized.target: com_ui_ontology_diagnostic_value_map_keys:{"problems":"must not declare joinOn; keys must be a single column"}',
+    );
+  });
+
+  it('anchors bridge or dual value-map B36 on the relationship binding', () => {
+    expect(
+      formatLocatedIssue(localize, {
+        severity: 'error',
+        targetKind: 'relationship',
+        targetName: 'categorized',
+        message: '',
+        ruleId: 'B36',
+        context: { relationship: 'categorized' },
+      }),
+    ).toBe('relationshipBindings.categorized: com_ui_ontology_diagnostic_value_map_mode');
+  });
+
+  it('anchors B37 on the class binding primary key', () => {
+    expect(
+      formatLocatedIssue(localize, {
+        severity: 'error',
+        targetKind: 'individual',
+        targetName: 'Main',
+        message: '',
+        ruleId: 'B37',
+        context: { individual: 'Main', class: 'Warehouse', primary: ['id', 'code'] },
+      }),
+    ).toBe(
+      'classBindings.Warehouse.keys.primary: com_ui_ontology_diagnostic_individual_composite_key:{"individual":"Main","keys":"id, code"}',
+    );
+  });
+
+  it('keeps the R60 violation reason instead of the generic fallback', () => {
+    expect(
+      formatLocatedIssue(localize, {
+        severity: 'error',
+        targetKind: 'individual',
+        targetName: 'Pending',
+        message: '',
+        ruleId: 'R60',
+        context: {
+          individual: 'Pending',
+          property: 'code',
+          reason: "value 'x' not in enum values ['a', 'b']",
+        },
+      }),
+    ).toBe(
+      `individuals.Pending.properties.code: com_ui_ontology_diagnostic_individual_value:{"reason":"value 'x' not in enum values ['a', 'b']"}`,
+    );
+  });
+
+  it.each([['en', en], ['zh', zh]] as const)(
+    'defines the individual and value-map diagnostics in %s',
+    (_language, dict) => {
+      for (const key of [
+        'com_ui_ontology_diagnostic_value_map_mode',
+        'com_ui_ontology_diagnostic_value_map_keys',
+        'com_ui_ontology_diagnostic_individual_composite_key',
+        'com_ui_ontology_diagnostic_individual_value',
+      ]) {
+        expect((dict as Record<string, string>)[key]).toBeTruthy();
+      }
+    },
+  );
 });

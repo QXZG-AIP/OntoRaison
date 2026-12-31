@@ -1,25 +1,12 @@
 import { bindingTypeFamily } from '@ontology/shared';
 import { isValidOntologyIdentifier } from '../issues';
-import { isTypeMismatch, type ClassBindingMapping, type DatabaseSchemaTable } from './model';
+import { inferType, isTypeMismatch, type ClassBindingMapping, type DatabaseSchemaTable } from './model';
 
 export function suggestClassName(table: string): string {
   const name = table.replace(/ies$/i, 'y').replace(/(?<!s)s$/i, '');
   return (name.match(/[a-z0-9]+/gi) ?? [])
     .map((word) => word[0].toUpperCase() + word.slice(1).toLowerCase())
     .join('').replace(/^\d+/, '');
-}
-
-function inferType(raw: string): string | undefined {
-  const type = raw.trim().toLowerCase();
-  if (/bool|\bbit\b/.test(type)) return 'boolean';
-  if (/date|time/.test(type)) return type === 'date' ? 'date' : 'datetime';
-  if (/json/.test(type)) return 'object';
-  if (/decimal|numeric|float|double|real/.test(type)) return 'number';
-  if (/\b(?:tinyint|smallint|mediumint|int|integer|bigint|serial|bigserial|u?int(?:32|64))\b/.test(type)) return 'integer';
-  if (type === 'string' || /char|text|uuid|enum/.test(type)) return 'string';
-  const family = bindingTypeFamily(raw);
-  if (family === 'text') return 'string';
-  if (family === 'number') return 'number';
 }
 
 type ImportConflict = { key: string; params?: Record<string, string> };

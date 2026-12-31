@@ -51,7 +51,7 @@ ORDER BY po.billno
 LIMIT 20 OFFSET 0;
 ```
 
-结果解读：每行 → instance.json；身份 = `qxzg.erp@1.0.0:PurchaseOrder/billno=<billno>`；`tags` 未映射 → properties.tags = null（注记：非 required，正常）。
+结果解读：每行 → instance.json；身份 = `qxzg.erp@1.1.0:PurchaseOrder/billno=<billno>`；`tags` 未映射 → properties.tags = null（注记：非 required，正常）。
 
 反例（禁止）：`WHERE orgName = '华东采购'`——属性名不是列名（V5 拦截）。
 
@@ -141,9 +141,10 @@ WHERE <意图条件>;
 走查正向（某订单的供应商）：
 
 ```sql
-SELECT po.billno       AS po_billno,
-       s.supplier_code AS s_supplier_code,
-       s.name          AS s_name
+SELECT po.billno              AS po_billno,
+       s.supplier_code        AS s_supplier_code,
+       s.name                 AS s_name,
+       po.supplier_valid_from AS po_prop_supply_since
 FROM purchase_orders po
 JOIN suppliers s ON po.supplier_code = s.supplier_code
 WHERE po.billno = 'PO-001';
@@ -152,10 +153,11 @@ WHERE po.billno = 'PO-001';
 走查反向（某供应商的全部订单——JOIN 条件对称可用，spec §4.2）：
 
 ```sql
-SELECT s.supplier_code AS s_supplier_code,
-       po.billno       AS po_billno,
-       po.order_date   AS po_order_date,
-       po.total_amount AS po_total_amount
+SELECT s.supplier_code        AS s_supplier_code,
+       po.billno              AS po_billno,
+       po.order_date          AS po_order_date,
+       po.total_amount        AS po_total_amount,
+       po.supplier_valid_from AS po_prop_supply_since
 FROM suppliers s
 JOIN purchase_orders po ON po.supplier_code = s.supplier_code
 WHERE s.supplier_code = 'S001'
@@ -163,7 +165,7 @@ ORDER BY po.billno
 LIMIT 200;
 ```
 
-解读：一对多时父实例按身份去重，子实例聚合进 `relationships` 列表（edgeset.json）。
+解读：一对多时父实例按身份去重，子实例聚合进 `relationships` 列表（edgeset.json）；props 投影列按 `suppliedBy.props.mappings` 写入边 `properties`（`po_prop_supply_since` → `supplySince`，edgeset.json 示例值 `2026-01-01`）。
 
 ## R2b bridge M2M 模板
 

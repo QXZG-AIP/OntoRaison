@@ -21,6 +21,7 @@ export interface OntologyEntityGroups {
   functions: OntologyEntityEntry[];
   metrics: OntologyEntityEntry[];
   standards: OntologyEntityEntry[];
+  individuals: OntologyEntityEntry[];
 }
 
 export interface OntologyEntityCounts {
@@ -30,6 +31,7 @@ export interface OntologyEntityCounts {
   functions: number;
   metrics: number;
   standards: number;
+  individuals: number;
 }
 
 export interface OntologyClassBranch {
@@ -38,10 +40,12 @@ export interface OntologyClassBranch {
   properties: OntologyEntityEntry[];
   functions: OntologyEntityEntry[];
   relationships: OntologyEntityEntry[];
+  individuals: OntologyEntityEntry[];
   totals: {
     properties: number;
     functions: number;
     relationships: number;
+    individuals: number;
   };
 }
 
@@ -55,6 +59,7 @@ export interface OntologyEntityHierarchy {
   classBranches: OntologyClassBranch[];
   metricBranches: OntologyMetricBranch[];
   unlinkedStandards: OntologyEntityEntry[];
+  unlinkedIndividuals: OntologyEntityEntry[];
 }
 
 function compareEntries(left: OntologyEntityEntry, right: OntologyEntityEntry): number {
@@ -128,6 +133,15 @@ export function buildEntityGroups(model: OntologyModel): OntologyEntityGroups {
     target: { kind: 'standard', name: item.name },
   }));
 
+  const individuals: OntologyEntityEntry[] = model.individuals.map((item) => ({
+    id: item.id,
+    label: item.displayName || item.name,
+    detail: item.typeRef,
+    keywords: [item.name, item.description, item.typeRef],
+    aliases: item.aliases ?? [],
+    target: { kind: 'individual', name: item.name },
+  }));
+
   return {
     classes: classes.sort(compareEntries),
     properties: properties.sort(compareEntries),
@@ -135,6 +149,7 @@ export function buildEntityGroups(model: OntologyModel): OntologyEntityGroups {
     functions: functions.sort(compareEntries),
     metrics: metrics.sort(compareEntries),
     standards: standards.sort(compareEntries),
+    individuals: individuals.sort(compareEntries),
   };
 }
 
@@ -146,6 +161,7 @@ export function countEntityGroups(groups: OntologyEntityGroups): OntologyEntityC
     functions: groups.functions.length,
     metrics: groups.metrics.length,
     standards: groups.standards.length,
+    individuals: groups.individuals.length,
   };
 }
 
@@ -174,6 +190,7 @@ export function filterEntityGroups(
     functions: groups.functions.filter((entry) => matches(entry, normalized)),
     metrics: groups.metrics.filter((entry) => matches(entry, normalized)),
     standards: groups.standards.filter((entry) => matches(entry, normalized)),
+    individuals: groups.individuals.filter((entry) => matches(entry, normalized)),
   };
 }
 
@@ -213,6 +230,16 @@ export function buildEntityHierarchy(
       matchingOwners.add(relationship.from);
     }
   }
+  const typeByIndividual = new Map(model.individuals.map((item) => [item.name, item.typeRef]));
+  for (const entry of filtered.individuals) {
+    if (entry.target.kind !== 'individual') {
+      continue;
+    }
+    const typeRef = typeByIndividual.get(entry.target.name);
+    if (typeRef) {
+      matchingOwners.add(typeRef);
+    }
+  }
 
   const matchedClassIds = new Set(filtered.classes.map((entry) => entry.id));
   const classBranches = groups.classes.flatMap((classEntry): OntologyClassBranch[] => {
@@ -239,6 +266,13 @@ export function buildEntityHierarchy(
         }
         return relationshipById.get(entry.target.id)?.from === owner;
       });
+    const individualsFor = (entries: OntologyEntityEntry[]) =>
+      entries.filter((entry) => {
+        if (entry.target.kind !== 'individual') {
+          return false;
+        }
+        return typeByIndividual.get(entry.target.name) === owner;
+      });
     return [
       {
         classEntry,
@@ -246,10 +280,12 @@ export function buildEntityHierarchy(
         properties: owned(source.properties),
         functions: owned(source.functions),
         relationships: relationshipsFor(source.relationships),
+        individuals: individualsFor(source.individuals),
         totals: {
           properties: owned(groups.properties).length,
           functions: owned(groups.functions).length,
           relationships: relationshipsFor(groups.relationships).length,
+          individuals: individualsFor(groups.individuals).length,
         },
       },
     ];
@@ -309,10 +345,28 @@ export function buildEntityHierarchy(
     return !searching || matchedStandardNames.has(entry.target.name);
   });
 
+  const classNames = new Set(model.classes.map((item) => item.name));
+  const matchedIndividualNames = new Set(
+    filtered.individuals
+      .filter((entry) => entry.target.kind === 'individual')
+      .map((entry) => entryName(entry)),
+  );
+  const unlinkedIndividuals = groups.individuals.filter((entry) => {
+    if (entry.target.kind !== 'individual') {
+      return false;
+    }
+    const typeRef = typeByIndividual.get(entry.target.name);
+    if (typeRef && classNames.has(typeRef)) {
+      return false;
+    }
+    return !searching || matchedIndividualNames.has(entry.target.name);
+  });
+
   return {
     classBranches,
     metricBranches,
     unlinkedStandards,
+    unlinkedIndividuals,
   };
 }
 
@@ -342,6 +396,9 @@ export function isSameEntityTarget(
     return left.name === right.name;
   }
   if (left.kind === 'standard' && right.kind === 'standard') {
+    return left.name === right.name;
+  }
+  if (left.kind === 'individual' && right.kind === 'individual') {
     return left.name === right.name;
   }
   if (left.kind === 'class' && right.kind === 'class') {

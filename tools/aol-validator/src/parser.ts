@@ -15,6 +15,7 @@ import type {
   ClassDef,
   FunctionDef,
   ImportDef,
+  IndividualDef,
   MetricDef,
   PropertyConstraint,
   RelationshipDef,
@@ -168,6 +169,7 @@ export function parseAolDocument(
   const relationshipsRaw = dictGet(raw, 'relationships', {});
   const metricsRaw = dictGet(raw, 'metrics', {});
   const standardsRaw = dictGet(raw, 'standards', {});
+  const individualsRaw = dictGet(raw, 'individuals', {});
 
   const doc: AolDocument = {
     ontology: dictStr(raw, 'ontology'),
@@ -188,6 +190,12 @@ export function parseAolDocument(
       filePath,
       map,
       ['standards'],
+    ),
+    individuals: parseIndividuals(
+      isRecord(individualsRaw) ? individualsRaw : {},
+      filePath,
+      map,
+      ['individuals'],
     ),
     location: { filePath, line: 1, column: 0, endLine: -1, key: '(root)' },
     rawData: raw,
@@ -398,6 +406,33 @@ function parseStandards(
     };
   }
   return standards;
+}
+
+/** Parse the top-level `individuals` registry. */
+function parseIndividuals(
+  rawIndividuals: Record<string, unknown>,
+  filePath: string,
+  lineMap: LineInfoMap,
+  basePath: string[],
+): Record<string, IndividualDef> {
+  const individuals = newDict<IndividualDef>();
+  for (const [name, raw] of Object.entries(rawIndividuals)) {
+    if (!isRecord(raw)) continue;
+    const indPath = [...basePath, name];
+    const loc = lineMap.locate(...indPath) ?? fallbackLocation(filePath, indPath.join('.'));
+    const propsRaw = dictGet(raw, 'properties', {});
+    individuals[name] = {
+      name,
+      typeRef: dictStr(raw, 'type'),
+      displayName: dictOpt<string>(raw, 'displayName'),
+      description: dictOpt<string>(raw, 'description'),
+      aliases: dictList(raw, 'aliases'),
+      labels: dictList(raw, 'labels'),
+      properties: isRecord(propsRaw) ? propsRaw : {},
+      location: loc,
+    };
+  }
+  return individuals;
 }
 
 /** Parse the top-level `metrics` block (`_parse_metrics`). */

@@ -9,8 +9,8 @@
  */
 
 // Registration order must match rules/__init__.py:7-16 (Python inserts
-// binding_crossref, binding_intra, cardinality, cross_reference, metrics,
-// naming, relationships_, type_consistency) — findings are emitted in this
+// binding_crossref, binding_intra, cardinality, cross_reference, individuals,
+// metrics, naming, relationships_, type_consistency) — findings are emitted in this
 // order with no downstream sort (M6/M10). Tasks 8/9 mounted their binding
 // modules BEFORE ./cardinality.js below, in Python's order: first
 // ./bindingCrossref.js (Task 9), then ./bindingIntra.js (Task 8).
@@ -18,6 +18,7 @@ import './bindingCrossref.js';
 import './bindingIntra.js';
 import './cardinality.js';
 import './crossReference.js';
+import './individuals.js';
 import './metrics.js';
 import './naming.js';
 import './relationships.js';

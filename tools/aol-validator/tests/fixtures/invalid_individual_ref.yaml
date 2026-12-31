@@ -1,4 +1,4 @@
-# Invalid: individual property value references non-existent individual
+# Invalid: individual type references an undeclared class
 ontology: test.invalid
 
 classes:
@@ -7,13 +7,6 @@ classes:
       name:
         type: string
 
-relationships:
-  worksFor:
-    from: Person
-    to: Person
-
 individuals:
   alice:
-    type: Person
-    name: Alice
-    worksFor: nonexistent_org
+    type: Undeclared

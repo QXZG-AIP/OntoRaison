@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
@@ -46,4 +47,45 @@ test('ecom-channel-review case.yaml is a loadable guide case', () => {
   }
   assert.equal(doc.answer, undefined);
   assert.equal(doc.expected, undefined);
+});
+
+test('ecom-channel-review e2e fixture declares individuals and a toValueMap that leaves cancelled unmapped', () => {
+  const ontologyPath = path.join(root, 'examples/ecom-channel-review/e2e/ecom.channel.review.aol.yaml');
+  const bindingPath = path.join(root, 'examples/ecom-channel-review/e2e/ecom.channel.review.sqlite.aol.binding.yaml');
+  assert.ok(existsSync(ontologyPath), ontologyPath);
+  assert.ok(existsSync(bindingPath), bindingPath);
+
+  const ontology = parse(readFileSync(ontologyPath, 'utf8'));
+  const binding = parse(readFileSync(bindingPath, 'utf8'));
+  assert.equal(typeof ontology.individuals, 'object');
+  assert.ok(ontology.individuals && Object.keys(ontology.individuals).length > 0);
+  const toValueMap = binding.relationshipBindings?.hasStatus?.target?.toValueMap;
+  assert.equal(typeof toValueMap, 'object');
+  assert.ok(toValueMap && Object.keys(toValueMap).length > 0);
+  assert.equal(Object.hasOwn(toValueMap, 'cancelled'), false);
+  assert.equal(Object.values(toValueMap).includes('cancelled'), false);
+
+  assert.equal(binding.boundOntologyVersion, ontology.version);
+  assert.deepEqual(Object.keys(toValueMap).sort(), ['created', 'done', 'paid', 'refunded', 'shipped']);
+
+  const targetClass = binding.relationshipBindings.hasStatus.target.class;
+  for (const individualName of Object.values(toValueMap)) {
+    const individual = ontology.individuals[individualName];
+    assert.ok(individual, `toValueMap value ${individualName} is not a declared individual`);
+    assert.equal(individual.type, targetClass, `${individualName} is not a ${targetClass}`);
+  }
+
+  for (const [name, individual] of Object.entries(ontology.individuals)) {
+    assert.ok(Array.isArray(individual.aliases) && individual.aliases.length > 0, `${name} aliases`);
+    assert.ok(Array.isArray(individual.labels) && individual.labels.length > 0, `${name} labels`);
+    assert.ok(individual.properties && typeof individual.properties === 'object' && Object.keys(individual.properties).length > 0, `${name} properties`);
+  }
+});
+
+const validatorBin = path.join(root, 'tools/aol-validator/dist/bin.js');
+
+test('ecom-channel-review e2e fixture passes the AOL validator (schema + R59/R60/B34/B36/B37)', { skip: existsSync(validatorBin) ? false : 'validator dist missing; run npm run build:validator first' }, () => {
+  const e2eDir = path.join(root, 'examples/ecom-channel-review/e2e');
+  // execFileSync throws on non-zero exit, failing the test on any error finding.
+  execFileSync('node', [validatorBin, e2eDir], { stdio: 'pipe' });
 });

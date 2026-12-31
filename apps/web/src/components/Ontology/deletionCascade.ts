@@ -1,21 +1,34 @@
 import type { GraphSelection } from './Inspector';
 import {
   cascadeRemoveClassFromBinding,
+  parseBinding,
   planClassDeletionImpact,
   planPropertyDeletionImpact,
   removeClassBindingMapping,
   type ClassDeletionImpact,
   type PropertyDeletionImpact,
+  type RelationshipBindingEnd,
 } from './binding/model';
-import { deleteOntologyClass, deleteOntologyDataProperty, parseOntology } from './model';
+import {
+  deleteOntologyClass,
+  deleteOntologyDataProperty,
+  deleteOntologyIndividual,
+  parseOntology,
+} from './model';
 
 export type OntologyDeletionPlan =
   | { kind: 'unsupported' }
   | { kind: 'blocked'; messageKey: 'com_ui_ontology_delete_property_pk_blocked' }
   | {
       kind: 'confirm';
-      titleKey: 'com_ui_ontology_cascade_delete_class_title' | 'com_ui_ontology_cascade_delete_property_title';
-      introKey: 'com_ui_ontology_cascade_delete_class_intro' | 'com_ui_ontology_cascade_delete_property_intro';
+      titleKey:
+        | 'com_ui_ontology_cascade_delete_class_title'
+        | 'com_ui_ontology_cascade_delete_property_title'
+        | 'com_ui_ontology_cascade_delete_individual_title';
+      introKey:
+        | 'com_ui_ontology_cascade_delete_class_intro'
+        | 'com_ui_ontology_cascade_delete_property_intro'
+        | 'com_ui_ontology_cascade_delete_individual_intro';
       descriptionLines: string[];
       emptyMappingNote: boolean;
       apply: () => { nextOntology: string; nextBinding?: string };
@@ -66,11 +79,19 @@ export function planOntologyDeletion(
           ),
       ),
     ].map((name) => `relationships.${name}`);
+    const removedIndividuals = before.individuals.filter(
+      (item) => item.typeRef === selection.value.name,
+    );
     return {
       kind: 'confirm',
       titleKey: 'com_ui_ontology_cascade_delete_class_title',
       introKey: 'com_ui_ontology_cascade_delete_class_intro',
-      descriptionLines: [...removedOntologyRelationships, ...classDeletionImpactPaths(impact)],
+      descriptionLines: [
+        ...removedOntologyRelationships,
+        ...removedIndividuals.map((item) => `individuals.${item.name}`),
+        ...removedIndividuals.flatMap((item) => individualValueMapPaths(bindingContent, item.name)),
+        ...classDeletionImpactPaths(impact),
+      ],
       emptyMappingNote: false,
       apply: () => ({
         nextOntology,
@@ -90,13 +111,22 @@ export function planOntologyDeletion(
     if (propertyImpact.blocked) {
       return { kind: 'blocked', messageKey: 'com_ui_ontology_delete_property_pk_blocked' };
     }
-    const paths = propertyDeletionImpactPaths(propertyImpact);
+    const model = parseOntology(ontologySource);
+    const individualPaths = model.individuals
+      .filter(
+        (item) =>
+          item.typeRef === selection.value.owner &&
+          Object.prototype.hasOwnProperty.call(item.properties, selection.value.name),
+      )
+      .map((item) => `individuals.${item.name}.properties.${selection.value.name}`);
+    const mappingPaths = propertyDeletionImpactPaths(propertyImpact);
+    const paths = [...mappingPaths, ...individualPaths];
     return {
       kind: 'confirm',
       titleKey: 'com_ui_ontology_cascade_delete_property_title',
       introKey: 'com_ui_ontology_cascade_delete_property_intro',
       descriptionLines: paths,
-      emptyMappingNote: paths.length === 0,
+      emptyMappingNote: mappingPaths.length === 0,
       apply: () => {
         const nextOntology = deleteOntologyDataProperty(
           ontologySource,
@@ -104,7 +134,7 @@ export function planOntologyDeletion(
           selection.value.name,
         );
         const nextBinding =
-          bindingContent.trim() && paths.length > 0
+          bindingContent.trim() && mappingPaths.length > 0
             ? removeClassBindingMapping(bindingContent, selection.value.owner, selection.value.name)
             : undefined;
         return { nextOntology, nextBinding };
@@ -112,11 +142,45 @@ export function planOntologyDeletion(
     };
   }
 
+  if (selection.kind === 'individual') {
+    return {
+      kind: 'confirm',
+      titleKey: 'com_ui_ontology_cascade_delete_individual_title',
+      introKey: 'com_ui_ontology_cascade_delete_individual_intro',
+      descriptionLines: individualValueMapPaths(bindingContent, selection.value.name),
+      emptyMappingNote: false,
+      apply: () => ({
+        nextOntology: deleteOntologyIndividual(ontologySource, selection.value.name),
+      }),
+    };
+  }
+
   return { kind: 'unsupported' };
+}
+
+function valueMapPaths(
+  bindingName: string,
+  side: 'source' | 'target',
+  field: 'toValueMap' | 'fromValueMap',
+  end: RelationshipBindingEnd,
+  individualName: string,
+): string[] {
+  return Object.entries(end[field] ?? {})
+    .filter(([, mapped]) => mapped === individualName)
+    .map(([sourceValue]) => `relationshipBindings.${bindingName}.${side}.${field}.${sourceValue}=${individualName}`);
+}
+
+export function individualValueMapPaths(bindingContent: string, individualName: string): string[] {
+  if (!bindingContent.trim()) return [];
+  return parseBinding(bindingContent).relationshipBindings.flatMap((binding) => [
+    ...valueMapPaths(binding.name, 'source', 'fromValueMap', binding.source, individualName),
+    ...valueMapPaths(binding.name, 'target', 'toValueMap', binding.target, individualName),
+  ]);
 }
 
 export type DeletionImpactSectionKey =
   | 'relationships'
+  | 'individuals'
   | 'classBindings'
   | 'relationshipBindings'
   | 'datasources'
@@ -126,6 +190,7 @@ export type DeletionImpactSection = {
   key: DeletionImpactSectionKey;
   labelKey:
     | 'com_ui_ontology_cascade_impact_relationships'
+    | 'com_ui_ontology_cascade_impact_individuals'
     | 'com_ui_ontology_cascade_impact_class_bindings'
     | 'com_ui_ontology_cascade_impact_relationship_bindings'
     | 'com_ui_ontology_cascade_impact_datasources'
@@ -135,6 +200,7 @@ export type DeletionImpactSection = {
 
 const SECTION_ORDER: DeletionImpactSectionKey[] = [
   'relationships',
+  'individuals',
   'classBindings',
   'relationshipBindings',
   'datasources',
@@ -143,6 +209,7 @@ const SECTION_ORDER: DeletionImpactSectionKey[] = [
 
 const SECTION_LABEL: Record<DeletionImpactSectionKey, DeletionImpactSection['labelKey']> = {
   relationships: 'com_ui_ontology_cascade_impact_relationships',
+  individuals: 'com_ui_ontology_cascade_impact_individuals',
   classBindings: 'com_ui_ontology_cascade_impact_class_bindings',
   relationshipBindings: 'com_ui_ontology_cascade_impact_relationship_bindings',
   datasources: 'com_ui_ontology_cascade_impact_datasources',
@@ -153,6 +220,7 @@ const SECTION_LABEL: Record<DeletionImpactSectionKey, DeletionImpactSection['lab
 export function groupOntologyDeletionImpact(lines: string[]): DeletionImpactSection[] {
   const buckets: Record<DeletionImpactSectionKey, string[]> = {
     relationships: [],
+    individuals: [],
     classBindings: [],
     relationshipBindings: [],
     datasources: [],
@@ -162,6 +230,10 @@ export function groupOntologyDeletionImpact(lines: string[]): DeletionImpactSect
   for (const line of lines) {
     if (line.startsWith('relationships.')) {
       buckets.relationships.push(line.slice('relationships.'.length));
+      continue;
+    }
+    if (line.startsWith('individuals.')) {
+      buckets.individuals.push(line.slice('individuals.'.length));
       continue;
     }
     if (line.startsWith('classBindings.') && line.includes('.mappings.')) {

@@ -45,6 +45,18 @@ function strList(value: unknown): string[] {
   return Array.isArray(value) ? value.map((v) => String(v)) : [];
 }
 
+/** `{str(k): str(v)}` for a mapping; absent/non-mapping stays omitted. */
+function strMap(value: unknown): Record<string, string> | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const out = newDict<string>();
+  for (const [k, v] of Object.entries(value)) {
+    out[String(k)] = String(v);
+  }
+  return out;
+}
+
 // ── Public API ──────────────────────────────────────────────────────────────
 
 /**
@@ -418,13 +430,18 @@ function parseSourceTarget(
 
   const loc = lineMap.locate(...basePath) ?? fallbackLocation(filePath, basePath.join('.'));
 
-  return {
+  const parsed: SourceTargetDef = {
     className: dictGet(rawSt, 'class', ''),
     datasource: dictGet(rawSt, 'datasource', ''),
     keys: strList(dictGet<unknown>(rawSt, 'keys', [])),
     joinOn: strList(dictGet<unknown>(rawSt, 'joinOn', [])),
     location: loc,
   };
+  const toValueMap = strMap(dictGet<unknown>(rawSt, 'toValueMap', undefined));
+  const fromValueMap = strMap(dictGet<unknown>(rawSt, 'fromValueMap', undefined));
+  if (toValueMap !== undefined) parsed.toValueMap = toValueMap;
+  if (fromValueMap !== undefined) parsed.fromValueMap = fromValueMap;
+  return parsed;
 }
 
 /** Parse a `bridge` block in a relationship binding (`_parse_bridge`). */

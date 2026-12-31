@@ -55,6 +55,7 @@ describe('ontology entity sidebar model', () => {
       functions: 0,
       metrics: 0,
       standards: 0,
+      individuals: 0,
     });
   });
 
@@ -221,7 +222,99 @@ metrics:
       functions: 0,
       metrics: 0,
       standards: 0,
+      individuals: 0,
     });
     expect(filterEntityGroups(groups, 'asset').classes).toHaveLength(0);
+  });
+
+  it('groups named individuals and counts them', () => {
+    const groups = buildEntityGroups(
+      parseOntology(`classes:
+  OrderStatus:
+    displayName: Order status
+individuals:
+  Pending:
+    type: OrderStatus
+    displayName: 待处理
+    aliases: [Wait]
+`),
+    );
+
+    expect(groups.individuals.map((entry) => entry.target)).toEqual([
+      { kind: 'individual', name: 'Pending' },
+    ]);
+    expect(groups.individuals[0]?.label).toBe('待处理');
+    expect(groups.individuals[0]?.aliases).toEqual(['Wait']);
+    expect(groups.individuals[0]?.detail).toBe('OrderStatus');
+    expect(countEntityGroups(groups)).toEqual(
+      expect.objectContaining({ individuals: 1 }),
+    );
+  });
+
+  it('lets search match individual name, displayName, and aliases', () => {
+    const groups = buildEntityGroups(
+      parseOntology(`classes:
+  OrderStatus: {}
+individuals:
+  Pending:
+    type: OrderStatus
+    displayName: 待处理
+    aliases: [Wait, 等待]
+`),
+    );
+
+    expect(filterEntityGroups(groups, 'pending').individuals).toHaveLength(1);
+    expect(filterEntityGroups(groups, '待处理').individuals).toHaveLength(1);
+    expect(filterEntityGroups(groups, 'wait').individuals).toHaveLength(1);
+    expect(filterEntityGroups(groups, '等待').individuals).toHaveLength(1);
+    expect(filterEntityGroups(groups, 'nomatch').individuals).toHaveLength(0);
+  });
+
+  it('nests individuals under their type class and keeps missing types visible', () => {
+    const model = parseOntology(`classes:
+  OrderStatus:
+    displayName: Order status
+  Line:
+    displayName: Line
+individuals:
+  Pending:
+    type: OrderStatus
+    displayName: 待处理
+  Ghost:
+    type: MissingClass
+    displayName: 幽灵
+`);
+    const groups = buildEntityGroups(model);
+    const hierarchy = buildEntityHierarchy(model, groups, groups, false);
+
+    expect(
+      hierarchy.classBranches.find((branch) => branch.owner === 'OrderStatus')?.individuals.map(
+        (entry) => entry.label,
+      ),
+    ).toEqual(['待处理']);
+    expect(
+      hierarchy.classBranches.find((branch) => branch.owner === 'Line')?.individuals,
+    ).toEqual([]);
+    expect(hierarchy.unlinkedIndividuals.map((entry) => entry.label)).toEqual(['幽灵']);
+  });
+
+  it('keeps the parent class visible when searching for a nested individual', () => {
+    const model = parseOntology(`classes:
+  OrderStatus:
+    displayName: Order status
+individuals:
+  Pending:
+    type: OrderStatus
+    displayName: 待处理
+`);
+    const groups = buildEntityGroups(model);
+    const filtered = filterEntityGroups(groups, '待处理');
+    const hierarchy = buildEntityHierarchy(model, groups, filtered, true);
+
+    expect(hierarchy.classBranches).toHaveLength(1);
+    expect(hierarchy.classBranches[0]?.owner).toBe('OrderStatus');
+    expect(hierarchy.classBranches[0]?.individuals.map((entry) => entry.label)).toEqual([
+      '待处理',
+    ]);
   });
 });

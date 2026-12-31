@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { validatePairContentBrowser } from '@ontology/aol-validator/browser';
 import { deleteOntologyClass, parseOntology } from '../model';
 import {
   applyClassDeletionToBinding,
@@ -167,7 +168,7 @@ describe('generateClassBindingTemplate', () => {
     );
     const model = parseBinding(yaml);
     expect(model.error).toBeNull();
-    expect(model.datasources[0]).toMatchObject({ alias: 'mes', type: 'mysql', connection: 'mes' });
+    expect(model.datasources[0]).toMatchObject({ alias: 'mes', type: 'rdbms', connection: 'mes' });
     const binding = model.classBindings.get('Weld');
     expect(binding?.source).toBe('mes.tables.Weld');
     expect(binding?.primaryKeys).toEqual(['id']);
@@ -510,7 +511,7 @@ classBindings:
         ...before.datasources.warehouse.tables.welds,
         columns: {
           ...before.datasources.warehouse.tables.welds.columns,
-          length: { type: 'numeric' },
+          length: { type: 'number' },
         },
       } },
     });
@@ -993,5 +994,250 @@ describe('formatBindingYaml', () => {
   it('returns invalid YAML unchanged', () => {
     const bad = 'binding: [\n';
     expect(formatBindingYaml(bad)).toBe(bad);
+  });
+});
+
+describe('relationship value maps', () => {
+  const valueMapBinding = `
+binding: shop.default
+boundOntology: shop
+boundOntologyVersion: '1'
+datasources:
+  warehouse:
+    connection: Warehouse
+    type: rdbms
+    tables:
+      products:
+        keys: { primary: [id] }
+        columns: { id: integer, status: string }
+relationshipBindings:
+  categorized:
+    source:
+      class: Product
+      datasource: warehouse.tables.products
+      keys: [id]
+      joinOn: [status]
+    target:
+      class: Category
+      datasource: warehouse.tables.products
+      keys: [status]
+      toValueMap:
+        approved: Retail
+        2: Wholesale
+`;
+
+  it('parses target toValueMap and source fromValueMap', () => {
+    const targetMapped = parseBinding(valueMapBinding).relationshipBindings[0];
+    expect(targetMapped?.target.toValueMap).toEqual({ approved: 'Retail', '2': 'Wholesale' });
+    expect(targetMapped?.source.fromValueMap).toBeUndefined();
+
+    const sourceMapped = parseBinding(`
+relationshipBindings:
+  categorized:
+    source:
+      class: Product
+      datasource: warehouse.tables.products
+      keys: [status]
+      fromValueMap: { open: Retail }
+    target:
+      class: Category
+      datasource: warehouse.tables.products
+      keys: [id]
+      joinOn: [status]
+`).relationshipBindings[0];
+    expect(sourceMapped?.source.fromValueMap).toEqual({ open: 'Retail' });
+    expect(sourceMapped?.target.toValueMap).toBeUndefined();
+  });
+
+  it('writes value maps and deletes the YAML key when the map is empty', () => {
+    const datasource = { name: 'Warehouse', dbtype: 'postgresql' };
+    const tables = {
+      source: {
+        datasource,
+        table: {
+          name: 'products',
+          columns: [
+            { name: 'id', type: 'integer', primary: true },
+            { name: 'status', type: 'string' },
+          ],
+        },
+      },
+      target: {
+        datasource,
+        table: {
+          name: 'products',
+          columns: [
+            { name: 'id', type: 'integer', primary: true },
+            { name: 'status', type: 'string' },
+          ],
+        },
+      },
+    };
+    const written = setRelationshipBinding(valueMapBinding, metadata, {
+      name: 'categorized',
+      source: { className: 'Product', datasource: '', keys: ['id'], joinOn: ['status'] },
+      target: {
+        className: 'Category',
+        datasource: '',
+        keys: ['status'],
+        joinOn: [],
+        toValueMap: { approved: 'Retail', pending: 'Wholesale' },
+      },
+    }, tables);
+    const parsed = parseBinding(written).relationshipBindings.find((item) => item.name === 'categorized');
+    expect(parsed?.target.toValueMap).toEqual({ approved: 'Retail', pending: 'Wholesale' });
+    expect(written).toContain('toValueMap:');
+    expect(parse(written).relationshipBindings.categorized.target.joinOn).toBeUndefined();
+
+    const cleared = setRelationshipBinding(written, metadata, {
+      name: 'categorized',
+      source: { className: 'Product', datasource: '', keys: ['id'], joinOn: ['status'] },
+      target: {
+        className: 'Category',
+        datasource: '',
+        keys: ['id'],
+        joinOn: ['id'],
+        toValueMap: {},
+      },
+    }, tables);
+    expect(cleared).not.toContain('toValueMap');
+    expect(parseBinding(cleared).relationshipBindings.find((item) => item.name === 'categorized')?.target.toValueMap)
+      .toBeUndefined();
+  });
+});
+
+describe('writers normalize live database types to binding types', () => {
+  const sqlite = { name: 'ecom-channel-review', dbtype: 'sqlite' };
+  const orders = {
+    name: 'orders',
+    columns: [
+      { name: 'order_id', type: 'text', primary: true },
+      { name: 'status', type: 'text' },
+      { name: 'created_at', type: 'timestamp' },
+      { name: 'gmv', type: 'integer' },
+      { name: 'is_gift', type: 'boolean' },
+    ],
+  };
+  const columnTypes = (yaml: string, path: string) =>
+    parseBinding(yaml).sourcesByPath.get(path)?.columns.map(({ name, type }) => [name, type]);
+  const prop = (name: string, owner: string, datatype: string, required = false) => ({
+    id: `${owner}.${name}`, name, owner, datatype, values: [], description: '', required,
+  });
+
+  it('setRelationshipBinding writes rdbms and AOL column types', () => {
+    const written = setRelationshipBinding('', metadata, {
+      name: 'hasStatus',
+      source: { className: 'Order', datasource: '', keys: ['order_id'], joinOn: ['status'] },
+      target: { className: 'OrderStatus', datasource: '', keys: ['status'], joinOn: [], toValueMap: { paid: 'Paid' } },
+    }, {
+      source: { datasource: sqlite, table: orders },
+      target: { datasource: sqlite, table: orders },
+    });
+    expect(parseBinding(written).datasources.map(({ type }) => type)).toEqual(['rdbms']);
+    expect(columnTypes(written, 'ecom_channel_review.tables.orders')).toEqual([
+      ['order_id', 'string'],
+      ['status', 'string'],
+    ]);
+  });
+
+  it('class binding writers write rdbms and AOL column types', () => {
+    const template = generateClassBindingTemplate('', metadata, 'Order', [
+      prop('orderId', 'Order', 'string', true),
+    ], sqlite);
+    expect(parseBinding(template).datasources.map(({ type }) => type)).toEqual(['rdbms']);
+
+    const merged = mergeClassBindingFromTable('', metadata, 'Order', sqlite, orders, [
+      { property: 'orderId', column: 'order_id' },
+      { property: 'status', column: 'status' },
+    ]);
+    expect(parseBinding(merged).datasources.map(({ type }) => type)).toEqual(['rdbms']);
+    expect(columnTypes(merged, 'ecom_channel_review.tables.orders')).toEqual([
+      ['order_id', 'string'],
+      ['status', 'string'],
+    ]);
+
+    const generated = generateOntologyBinding(metadata, [
+      { name: 'Orders', external: false },
+    ], [
+      prop('orderId', 'Orders', 'string', true),
+      prop('createdAt', 'Orders', 'datetime'),
+      prop('gmv', 'Orders', 'integer'),
+      prop('isGift', 'Orders', 'boolean'),
+    ], [], sqlite, [orders]);
+    expect(parseBinding(generated.yaml).datasources.map(({ type }) => type)).toEqual(['rdbms']);
+    expect(columnTypes(generated.yaml, 'ecom_channel_review.tables.orders')).toEqual([
+      ['order_id', 'string'],
+      ['created_at', 'datetime'],
+      ['gmv', 'integer'],
+      ['is_gift', 'boolean'],
+    ]);
+  });
+
+  it('keeps a non-relational dbtype so the binding schema still rejects it', () => {
+    const written = generateClassBindingTemplate('', metadata, 'Order', [
+      prop('orderId', 'Order', 'string', true),
+    ], { name: 'mongo', dbtype: 'mongodb' });
+    expect(parseBinding(written).datasources.map(({ type }) => type)).toEqual(['mongodb']);
+  });
+
+  it('produces a binding the schema accepts for a sqlite datasource', () => {
+    const ontology = `ontology: plant
+version: 1.0.0
+displayName: Plant
+classes:
+  Order:
+    displayName: Order
+    properties:
+      orderId: { type: string, required: true }
+      status: { type: string }
+  OrderStatus:
+    displayName: OrderStatus
+relationships:
+  hasStatus:
+    from: Order
+    to: OrderStatus
+    cardinality: many-to-one
+individuals:
+  Paid:
+    type: OrderStatus
+    displayName: Paid
+`;
+    const content = `binding: plant.default
+boundOntology: plant
+boundOntologyVersion: 1.0.0
+datasources:
+  ecom:
+    type: rdbms
+    connection: ecom-channel-review
+    tables:
+      orders:
+        keys: { primary: [order_id] }
+        columns: { order_id: { type: string }, status: { type: string } }
+classBindings:
+  Order:
+    source: ecom.tables.orders
+    keys: { primary: [order_id] }
+    mappings: { orderId: order_id, status: status }
+`;
+    const written = setRelationshipBinding(content, metadata, {
+      name: 'hasStatus',
+      source: { className: 'Order', datasource: '', keys: ['order_id'], joinOn: ['status'] },
+      target: { className: 'OrderStatus', datasource: '', keys: ['status'], joinOn: [], toValueMap: { paid: 'Paid' } },
+    }, {
+      source: { datasource: sqlite, table: orders },
+      target: { datasource: sqlite, table: orders },
+    });
+    const report = validatePairContentBrowser(ontology, written);
+    expect(report.allFindings.filter((finding) => finding.severity === 'error')).toEqual([]);
+
+    const mongo = setRelationshipBinding(content, metadata, {
+      name: 'hasStatus',
+      source: { className: 'Order', datasource: '', keys: ['order_id'], joinOn: ['status'] },
+      target: { className: 'OrderStatus', datasource: '', keys: ['status'], joinOn: [] },
+    }, {
+      source: { datasource: { name: 'mongo', dbtype: 'mongodb' }, table: orders },
+      target: { datasource: { name: 'mongo', dbtype: 'mongodb' }, table: orders },
+    });
+    expect(validatePairContentBrowser(ontology, mongo).errorCount).toBeGreaterThan(0);
   });
 });

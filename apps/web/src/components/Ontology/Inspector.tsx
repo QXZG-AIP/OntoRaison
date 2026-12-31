@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import EntitySelect from './EntitySelect';
 import AliasInput from './AliasInput';
+import SearchableSelect from './SearchableSelect';
 import { ChevronLeft, CircleCheck, CircleHelp, Plus, Trash2, X } from 'lucide-react';
 import { useToastContext } from '@librechat/client';
 import { ONTOLOGY_PRIMITIVE_TYPES } from 'librechat-data-provider';
@@ -35,6 +36,7 @@ import type {
   OntologyDataProperty,
   OntologyFunction,
   OntologyMetadata,
+  OntologyIndividual,
   OntologyMetric,
   OntologyMetricReferenceField,
   OntologyModel,
@@ -56,6 +58,7 @@ import {
   deleteOntologyMetric,
   deleteOntologyRelationship,
   deleteOntologyStandard,
+  deleteOntologyIndividual,
   updateOntologyClass,
   updateOntologyDataProperty,
   updateOntologyFunction,
@@ -63,9 +66,10 @@ import {
   updateOntologyMetric,
   updateOntologyRelationship,
   updateOntologyStandard,
+  updateOntologyIndividual,
 } from './model';
 import { isSameEntityTarget } from './entities';
-import { buildDomains, DOMAIN_DOT_COLORS, type OntologyDomain } from './domain';
+import { buildDomains, domainMemberCount, DOMAIN_DOT_COLORS } from './domain';
 import { ClassBindingPanel } from './binding';
 import { MentionTextarea } from './mention';
 import ClassBindingEditor from './binding/ClassBindingEditor';
@@ -81,7 +85,7 @@ import {
 } from './metric';
 import OntologyConfirm from './Confirm';
 import OntologyDeletionDescription from './DeletionDescription';
-import { planOntologyDeletion } from './deletionCascade';
+import { individualValueMapPaths, planOntologyDeletion } from './deletionCascade';
 import { useLocalize } from '~/hooks';
 
 export type GraphSelection =
@@ -91,7 +95,8 @@ export type GraphSelection =
   | { kind: 'relationship'; value: OntologyRelationship }
   | { kind: 'function'; value: OntologyFunction }
   | { kind: 'metric'; value: OntologyMetric }
-  | { kind: 'standard'; value: OntologyStandard };
+  | { kind: 'standard'; value: OntologyStandard }
+  | { kind: 'individual'; value: OntologyIndividual };
 
 const NEW_CHILD_TITLE_KEYS = {
   property: 'com_ui_ontology_class_add_property',
@@ -110,6 +115,7 @@ const TITLE_KEYS = {
   function: 'com_ui_ontology_function_details',
   metric: 'com_ui_ontology_metric_details',
   standard: 'com_ui_ontology_standard_details',
+  individual: 'com_ui_ontology_individual_details',
 } as const;
 
 /** Links the panel footer Add button to the relationship form in the body. */
@@ -135,6 +141,10 @@ export const DELETE_CONFIRM_KEYS = {
   standard: {
     title: 'com_ui_ontology_delete_standard',
     description: 'com_ui_ontology_delete_standard_confirm',
+  },
+  individual: {
+    title: 'com_ui_ontology_delete_individual',
+    description: 'com_ui_ontology_delete_individual_confirm',
   },
 } as const;
 
@@ -758,12 +768,6 @@ function DomainTabContent({
     });
     return map;
   }, [domains]);
-  const memberCount = (domain: OntologyDomain): number =>
-    domain.classNames.length +
-    domain.relationshipNames.length +
-    domain.metricNames.length +
-    domain.standardNames.length;
-
   const [draftName, setDraftName] = useState('');
   const [picked, setPicked] = useState('');
   /** A picked domain that has since been joined elsewhere must not stay selected. */
@@ -897,7 +901,7 @@ function DomainTabContent({
                       </span>
                       <span className="shrink-0 font-mono text-[10px] text-text-tertiary">
                         {localize('com_ui_ontology_domain_member_count', {
-                          count: memberCount(domain),
+                          count: domainMemberCount(domain),
                         })}
                       </span>
                       {!disabled && (
@@ -930,7 +934,7 @@ function selectionDisplayName(selection: GraphSelection): string {
 }
 
 function selectionAliases(selection: GraphSelection): string[] {
-  return selection.kind === 'class' || selection.kind === 'metric'
+  return selection.kind === 'class' || selection.kind === 'metric' || selection.kind === 'individual'
     ? [...(selection.value.aliases ?? [])]
     : [];
 }
@@ -939,7 +943,8 @@ function selectionLabels(selection: GraphSelection): string[] {
   return selection.kind === 'class' ||
     selection.kind === 'relationship' ||
     selection.kind === 'metric' ||
-    selection.kind === 'standard'
+    selection.kind === 'standard' ||
+    selection.kind === 'individual'
     ? [...(selection.value.labels ?? [])]
     : [];
 }
@@ -962,7 +967,56 @@ function formForSelection(target: GraphSelection): InspectorFormValues {
     required: target.kind === 'property' && target.value.required,
     definition: target.kind === 'function' || target.kind === 'standard' ? target.value.definition : '',
     guidance: target.kind === 'metric' ? target.value.guidance : '',
+    typeRef: target.kind === 'individual' ? target.value.typeRef : '',
+    properties: target.kind === 'individual' ? { ...target.value.properties } : {},
   };
+}
+
+function individualPropertyText(value: unknown): string {
+  if (value == null) {
+    return '';
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  return JSON.stringify(value);
+}
+
+function coerceIndividualProperty(raw: string, datatype: string | undefined): unknown {
+  const type = (datatype ?? 'string').trim().toLowerCase();
+  if (type === 'integer' || type === 'float' || type === 'double' || type === 'number') {
+    const trimmed = raw.trim();
+    // "1." is a typing intermediate; coercing it snaps the field back and swallows the next digit.
+    if (trimmed.endsWith('.')) {
+      return raw;
+    }
+    const parsed = Number(raw);
+    return trimmed !== '' && Number.isFinite(parsed) ? parsed : raw;
+  }
+  if (type === 'boolean') {
+    if (raw === 'true') {
+      return true;
+    }
+    if (raw === 'false') {
+      return false;
+    }
+    return raw;
+  }
+  const trimmed = raw.trim();
+  if (
+    (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+    (trimmed.startsWith('[') && trimmed.endsWith(']'))
+  ) {
+    try {
+      return JSON.parse(trimmed) as unknown;
+    } catch {
+      return raw;
+    }
+  }
+  return raw;
 }
 
 /** The graph target that points back at a panel selection. */
@@ -982,6 +1036,8 @@ function targetForSelection(selection: GraphSelection): OntologyEntityTarget {
       return { kind: 'metric', name: selection.value.name };
     case 'standard':
       return { kind: 'standard', name: selection.value.name };
+    case 'individual':
+      return { kind: 'individual', name: selection.value.name };
   }
 }
 
@@ -1115,7 +1171,7 @@ export default function OntologyInspector({
   const [newRelationshipError, setNewRelationshipError] = useState('');
   const [form, setForm] = useState(() => formForSelection(selection));
   const { name, displayName, aliases, labels, description, version, instantiable, cardinality,
-    from, to, datatype, values, required, definition, guidance } = form;
+    from, to, datatype, values, required, definition, guidance, typeRef, properties } = form;
   const [error, setError] = useState('');
   const [fieldBlocked, setFieldBlocked] = useState(false);
   // Preserve raw input (including trailing spaces) across our own YAML updates.
@@ -1341,9 +1397,16 @@ export default function OntologyInspector({
   const functionItem = selection.kind === 'function' ? selection.value : null;
   const metric = selection.kind === 'metric' ? selection.value : null;
   const standard = selection.kind === 'standard' ? selection.value : null;
+  const individual = selection.kind === 'individual' ? selection.value : null;
+  const individualValueMaps = individual
+    ? individualValueMapPaths(bindingContent ?? '', individual.name)
+    : [];
   const legacyLocked = needsMetricMigration(model);
   const canEdit =
-    !readOnly && !legacyLocked && !classItem?.external && relationship?.kind !== 'inheritance';
+    !readOnly &&
+    !legacyLocked &&
+    !classItem?.external &&
+    relationship?.kind !== 'inheritance';
   const newRelationshipOpen = canEdit && !relationshipCreationDisabled &&
     newRelationshipSource != null && newRelationshipSource === classItem?.name;
   // The relationship creator occupies the whole panel, like the add-property and
@@ -1368,7 +1431,10 @@ export default function OntologyInspector({
     }
   };
   const canRemove =
-    !readOnly && !legacyLocked && selection.kind !== 'ontology' && !classItem?.external;
+    !readOnly &&
+    !legacyLocked &&
+    selection.kind !== 'ontology' &&
+    !classItem?.external;
   const relationshipEntities = relationship
     ? model.classes.filter((item) => !item.external || item.name === from || item.name === to)
     : [];
@@ -1509,6 +1575,20 @@ export default function OntologyInspector({
             target = { kind: 'standard', name: result.name };
             break;
           }
+          case 'individual': {
+            const result = updateOntologyIndividual(base, original.value.name, {
+              name: next.name,
+              displayName: next.displayName,
+              typeRef: next.typeRef,
+              description: next.description,
+              aliases: next.aliases,
+              labels: next.labels,
+              properties: next.properties,
+            });
+            edited = result.source;
+            target = { kind: 'individual', name: result.name };
+            break;
+          }
         }
       }
       fieldEdit.current = { ...origin, source: edited, target };
@@ -1534,13 +1614,15 @@ export default function OntologyInspector({
       nextSource = deleteOntologyMetric(source, metric.name);
     } else if (standard) {
       nextSource = deleteOntologyStandard(source, standard.name);
+    } else if (individual) {
+      nextSource = deleteOntologyIndividual(source, individual.name);
     }
     onChange(nextSource);
     onClose();
   };
 
   const openDeleteSelection = () => {
-    if (selection.kind === 'class' || selection.kind === 'property') {
+    if (selection.kind === 'class' || selection.kind === 'property' || selection.kind === 'individual') {
       const plan = planOntologyDeletion(source, bindingContent ?? '', selection);
       if (plan.kind === 'blocked') {
         showToast({ status: 'error', message: localize(plan.messageKey) });
@@ -2110,7 +2192,7 @@ export default function OntologyInspector({
                 required={Boolean(functionItem || metric || standard)}
               />
             )}
-            {(classItem || metric) && (
+            {(classItem || metric || individual) && (
               <AliasInput
                 label={localize('com_ui_ontology_aliases')}
                 hint={localize('com_ui_ontology_aliases_hint')}
@@ -2127,6 +2209,89 @@ export default function OntologyInspector({
                 disabled={!canEdit}
                 onChangeLabels={(value) => editField('labels', value)}
               />
+            )}
+            {individual && (
+              <AliasInput
+                label={localize('com_ui_ontology_labels')}
+                value={labels}
+                onChange={(value) => editField('labels', value)}
+                disabled={!canEdit}
+              />
+            )}
+            {individual && (
+              <div className="space-y-1.5 text-xs font-medium text-text-secondary">
+                <span>{localize('com_ui_ontology_individual_type')}</span>
+                <SearchableSelect
+                  value={typeRef}
+                  options={[
+                    ...model.classes
+                      .filter((item) => !item.external)
+                      .map((item) => ({
+                        value: item.name,
+                        label:
+                          item.displayName && item.displayName !== item.name
+                            ? `${item.displayName} (${item.name})`
+                            : item.name,
+                      })),
+                    ...(typeRef &&
+                    !model.classes.some((item) => item.name === typeRef)
+                      ? [{ value: typeRef, label: typeRef }]
+                      : []),
+                  ]}
+                  label={localize('com_ui_ontology_individual_type')}
+                  placeholder={localize('com_ui_select')}
+                  searchPlaceholder={localize('com_ui_ontology_search_options')}
+                  noResults={localize('com_ui_ontology_no_matching_options')}
+                  onValueChange={(value) => editField('typeRef', value)}
+                  disabled={!canEdit}
+                  required
+                />
+              </div>
+            )}
+            {individual &&
+              [
+                ...new Set([
+                  ...model.properties
+                    .filter((item) => item.owner === typeRef)
+                    .map((item) => item.name),
+                  ...Object.keys(properties),
+                ]),
+              ].map((propertyName) => {
+                const datatype = model.properties.find(
+                  (item) => item.owner === typeRef && item.name === propertyName,
+                )?.datatype;
+                return (
+                  <Field
+                    key={propertyName}
+                    label={propertyName}
+                    value={individualPropertyText(properties[propertyName])}
+                    onChange={(value) =>
+                      editField('properties', {
+                        ...properties,
+                        [propertyName]: coerceIndividualProperty(value, datatype),
+                      })
+                    }
+                    disabled={!canEdit}
+                  />
+                );
+              })}
+            {individual && (
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-text-secondary">
+                  {localize('com_ui_ontology_individual_value_maps')}
+                </p>
+                {individualValueMaps.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-border-medium p-3 text-xs text-text-secondary">
+                    {localize('com_ui_ontology_individual_value_maps_empty')}
+                  </p>
+                ) : (
+                  individualValueMaps.map((path) => (
+                    <p key={path} className="font-mono text-xs text-text-primary">
+                      {path}
+                    </p>
+                  ))
+                )}
+              </div>
             )}
             {property && (
               <>

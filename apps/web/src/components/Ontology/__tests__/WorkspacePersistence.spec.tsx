@@ -459,6 +459,54 @@ describe('Workspace draft persistence', () => {
     expect(loadWorkspaceView(id)).toMatchObject({ mode: 'products', activeProductId: 'p1' });
   });
 
+  it('falls back to the full graph when selecting an individual outside the active view', async () => {
+    const ontologyContent = `${content}  Other:
+    displayName: Other
+    description: Out of view
+individuals:
+  Outsider:
+    type: Other
+    displayName: Outsider
+`;
+    saveWorkspaceView(id, {
+      mode: 'products',
+      textTab: 'ontology',
+      graphLayer: 'product',
+      activeProductId: 'p1',
+      activeDomain: null,
+      metricLayer: false,
+    });
+    mockApi({ products: [product], ontologyContent });
+    renderWorkspace();
+    await screen.findByRole('button', { name: 'mock-graph-edit' });
+
+    const classRow = await waitFor(() => {
+      const row = document.querySelector('[data-entity-key="class:Other"]');
+      expect(row).toBeTruthy();
+      return row as HTMLElement;
+    });
+    fireEvent.click(
+      within(classRow.closest('section') as HTMLElement).getByRole('button', {
+        name: en.com_ui_expand,
+      }),
+    );
+    fireEvent.click(
+      await waitFor(() => {
+        const row = document.querySelector('[data-entity-key="individual:Outsider"]');
+        expect(row).toBeTruthy();
+        return row as HTMLElement;
+      }),
+    );
+
+    await waitFor(() =>
+      expect(loadWorkspaceView(id)).toMatchObject({
+        mode: 'graph',
+        graphLayer: 'full',
+        activeProductId: null,
+      }),
+    );
+  });
+
   it('expands the canvas add actions inline in the toolbar', async () => {
     mockApi();
     renderWorkspace();
@@ -473,7 +521,10 @@ describe('Workspace draft persistence', () => {
     expect(
       within(panel).getByRole('button', { name: en.com_ui_ontology_add_class }),
     ).toBeInTheDocument();
-    expect(within(panel).getAllByRole('button')).toHaveLength(3);
+    expect(
+      within(panel).getByRole('button', { name: en.com_ui_ontology_add_individual }),
+    ).toBeInTheDocument();
+    expect(within(panel).getAllByRole('button')).toHaveLength(4);
 
     fireEvent.click(toggle);
     expect(

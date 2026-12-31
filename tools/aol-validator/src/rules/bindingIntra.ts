@@ -2,7 +2,7 @@
  * Binding intra-document rules: checks that only need the binding file itself.
  *
  * Verbatim TypeScript port of $PY/src/aol_validator/rules/binding_intra.py
- * (B6, B8, B10, B14, B15, B17, B19, B20, B22, B28, B30, B32, B33). B8 and
+ * (B6, B8, B10, B14, B15, B17, B19, B20, B22, B28, B30, B32, B33, B36). B8 and
  * B32 read `ontologyDoc`; every other rule here ignores its second argument
  * exactly like the Python default `ontology_doc=None` path.
  *
@@ -629,7 +629,23 @@ register(
      */
     const findings: Finding[] = [];
 
+    // A value-map endpoint's `keys` names the mapped column in the OPPOSITE
+    // resource; its own datasource is a structural placeholder. The mapped
+    // column is validated on the opposite endpoint as its joinOn.
+    const valueMapRoles = new Set<string>();
+    for (const [relName, rb] of Object.entries(bindingDoc.relationshipBindings)) {
+      if (rb.target?.toValueMap && Object.keys(rb.target.toValueMap).length > 0) {
+        valueMapRoles.add(`${relName}\0target`);
+      }
+      if (rb.source?.fromValueMap && Object.keys(rb.source.fromValueMap).length > 0) {
+        valueMapRoles.add(`${relName}\0source`);
+      }
+    }
+
     for (const [relName, role, endpoint, loc] of iterRelEndpoints(bindingDoc)) {
+      if (valueMapRoles.has(`${relName}\0${role}`)) {
+        continue;
+      }
       const [, resType, res] = resolveResource(bindingDoc, endpoint.datasource);
       if (!res || Object.keys(res.columns).length === 0) {
         continue;
@@ -906,6 +922,87 @@ register(
       });
     }
 
+    return findings;
+  }) satisfies BindingRuleFn,
+  { ruleType: 'binding' },
+);
+
+// ── B36: value-map endpoint structural constraints ───────────────────────
+
+register(
+  'B36',
+  'value-map endpoint keys must be single column equal to opposite joinOn',
+  ((bindingDoc: BindingDocument): Finding[] => {
+    /** A value-map endpoint resolves source column values to individuals, not
+     * via JOIN. Its `keys` must be a single column equal to the opposite end's
+     * `joinOn`, and it must not declare its own `joinOn`. */
+    const findings: Finding[] = [];
+    const nonempty = (vm: Record<string, string> | undefined): boolean =>
+      vm !== undefined && Object.keys(vm).length > 0;
+
+    // Bridge bindings are skipped by iterRelSourceTarget; reject
+    // bridge + value map explicitly because the runtime silently ignores the
+    // bridge for value-map endpoints.
+    for (const [relName, rb] of Object.entries(bindingDoc.relationshipBindings)) {
+      if (rb.bridge === undefined) {
+        continue;
+      }
+      const hasVm = [rb.source, rb.target].some(
+        (end) => end !== undefined && (nonempty(end.toValueMap) || nonempty(end.fromValueMap)),
+      );
+      if (hasVm) {
+        findings.push({
+          ruleId: 'B36',
+          severity: Severity.ERROR,
+          message: `Relationship '${relName}' combines bridge with a value-map endpoint; value maps are only supported in FK mode.`,
+          location: rb.location,
+          context: { relationship: relName },
+        });
+      }
+    }
+
+    for (const [relName, src, tgt] of iterRelSourceTarget(bindingDoc)) {
+      if (nonempty(src.fromValueMap) && nonempty(tgt.toValueMap)) {
+        findings.push({
+          ruleId: 'B36',
+          severity: Severity.ERROR,
+          message: `Relationship '${relName}' declares both source.fromValueMap and target.toValueMap; at most one value-map side is allowed.`,
+          location: src.location ?? tgt.location,
+          context: { relationship: relName },
+        });
+      }
+      for (const [role, end, opposite] of [
+        ['target', tgt, src],
+        ['source', src, tgt],
+      ] as const) {
+        const vm = role === 'target' ? end.toValueMap : end.fromValueMap;
+        if (!nonempty(vm)) {
+          continue;
+        }
+        const oppJoin = [...opposite.joinOn];
+        const problems: string[] = [];
+        if (end.joinOn.length > 0) {
+          problems.push('must not declare joinOn');
+        }
+        if (end.keys.length !== 1) {
+          problems.push('keys must be a single column');
+        } else if (end.keys.length !== oppJoin.length || end.keys.some((k, i) => k !== oppJoin[i])) {
+          problems.push(`keys ${pyReprList(end.keys)} must equal opposite joinOn ${pyReprList(oppJoin)}`);
+        }
+        if (problems.length > 0) {
+          findings.push({
+            ruleId: 'B36',
+            severity: Severity.ERROR,
+            message:
+              `Value-map ${role} of relationship '${relName}': ` +
+              problems.join('; ') +
+              '.',
+            location: end.location,
+            context: { relationship: relName, side: role, problems },
+          });
+        }
+      }
+    }
     return findings;
   }) satisfies BindingRuleFn,
   { ruleType: 'binding' },

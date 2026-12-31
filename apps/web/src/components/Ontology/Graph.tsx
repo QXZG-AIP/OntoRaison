@@ -7,6 +7,7 @@ import type { TOntologyConfirmation, TOntologyConfirmationSummary, TOntologyProd
 import type { GraphSelection } from './Inspector';
 import type {
   OntologyClass,
+  OntologyIndividual,
   OntologyMetric,
   OntologyModel,
   OntologyRelationship,
@@ -40,7 +41,7 @@ import {
   relationshipRefsByModel,
   type TAnchorProgress,
 } from './confirmations';
-import { layoutOntologyGraph, placeBeside } from './layout';
+import { layoutOntologyGraph, placeBeside, staleIndividualIds } from './layout';
 import {
   BOX_SUMMARY_FONT_SIZE,
   BOX_TITLE_FONT_SIZE,
@@ -84,7 +85,7 @@ import {
   parseOntology,
 } from './model';
 import { countViewsByClass } from './product';
-import { buildDomains, domainGroupId } from './domain';
+import { buildDomains, domainGroupId, domainIndividualNames } from './domain';
 import { classNameFromNodeId, relationsAmongClasses } from './reuse';
 import { bindCanvasGestures } from './wheelGesture';
 import { useLocalize } from '~/hooks';
@@ -141,6 +142,8 @@ interface OntologyGraphProps {
   onMetricOpen?: (name: string) => void;
   /** Double-click on a standard node. */
   onStandardOpen?: (name: string) => void;
+  /** Double-click on an individual node. */
+  onIndividualOpen?: (name: string) => void;
   /** Two class nodes were connected. Host opens the relationship dialog. */
   onRelationshipConnect?: (from: string, to: string) => void;
   /** Double-click on an existing relationship edge. */
@@ -155,6 +158,8 @@ interface OntologyGraphProps {
   onAddMetric?: (at?: OntologyCanvasPoint) => void;
   /** Canvas menu: create a top-level standard. Shown only on the metric layer. */
   onAddStandard?: (at?: OntologyCanvasPoint) => void;
+  /** Canvas menu: create a top-level individual. */
+  onAddIndividual?: (at?: OntologyCanvasPoint) => void;
 }
 
 interface VisualGraph {
@@ -188,6 +193,11 @@ const METRIC_NODE_HEIGHT = 32;
 const STANDARD_FILL = '#ECECE8';
 const STANDARD_STROKE = '#7E8D98';
 const STANDARD_TEXT = '#4A4F55';
+const INDIVIDUAL_FILL = '#E4EFE8';
+const INDIVIDUAL_STROKE = '#5E8A6E';
+const INDIVIDUAL_TEXT = '#2F4F3C';
+/** Individuals are circles like classes, but smaller so the two read apart at a glance. */
+const INDIVIDUAL_NODE_SIZE = 56;
 const HIGHLIGHT_TEXT = '#363B42';
 const NODE_SIZE = 88;
 /**
@@ -217,8 +227,10 @@ function ownerName(target: OntologyEntityTarget): string | null {
 
 const METRIC_NODE_PREFIX = 'ontology-metric:';
 const STANDARD_NODE_PREFIX = 'ontology-standard:';
+const INDIVIDUAL_NODE_PREFIX = 'ontology-individual:';
 const METRIC_EDGE_PREFIX = 'ontology-metric-edge:';
 const STANDARD_EDGE_PREFIX = 'ontology-standard-edge:';
+const INDIVIDUAL_EDGE_PREFIX = 'ontology-individual-edge:';
 const DOUBLE_CLICK_MS = 400;
 
 function metricNodeId(name: string): string {
@@ -229,12 +241,19 @@ function standardNodeId(name: string): string {
   return `${STANDARD_NODE_PREFIX}${encodeURIComponent(name)}`;
 }
 
+function individualNodeId(name: string): string {
+  return `${INDIVIDUAL_NODE_PREFIX}${encodeURIComponent(name)}`;
+}
+
 function canvasEntityNodeId(kind: OntologyCanvasEntityKind, name: string): string {
   if (kind === 'class') {
     return classNodeId(name);
   }
   if (kind === 'metric') {
     return metricNodeId(name);
+  }
+  if (kind === 'individual') {
+    return individualNodeId(name);
   }
   return standardNodeId(name);
 }
@@ -251,6 +270,9 @@ export function entityCellId(target: OntologyEntityTarget): string {
   }
   if (target.kind === 'standard') {
     return standardNodeId(target.name);
+  }
+  if (target.kind === 'individual') {
+    return individualNodeId(target.name);
   }
   const owner = ownerName(target);
   return owner ? classNodeId(owner) : '';
@@ -364,6 +386,9 @@ function targetFromSelection(selection: GraphSelection): OntologyEntityTarget | 
   }
   if (selection.kind === 'standard') {
     return { kind: 'standard', name: selection.value.name };
+  }
+  if (selection.kind === 'individual') {
+    return { kind: 'individual', name: selection.value.name };
   }
   return null;
 }
@@ -932,8 +957,10 @@ function hideCollapsedCells(
     if (
       cell.id.startsWith(METRIC_NODE_PREFIX) ||
       cell.id.startsWith(STANDARD_NODE_PREFIX) ||
+      cell.id.startsWith(INDIVIDUAL_NODE_PREFIX) ||
       cell.id.startsWith(METRIC_EDGE_PREFIX) ||
-      cell.id.startsWith(STANDARD_EDGE_PREFIX)
+      cell.id.startsWith(STANDARD_EDGE_PREFIX) ||
+      cell.id.startsWith(INDIVIDUAL_EDGE_PREFIX)
     ) {
       cell.hide();
     }
@@ -1044,22 +1071,33 @@ function clearCellHighlight(cell: Cell, index: VisualIndex): void {
         ? METRIC_STROKE
         : data?.kind === 'standard'
           ? STANDARD_STROKE
-          : CLASS_STROKE;
+          : data?.kind === 'individual'
+            ? INDIVIDUAL_STROKE
+            : CLASS_STROKE;
     const kindText =
-      data?.kind === 'metric' ? '#7A3B2E' : data?.kind === 'standard' ? STANDARD_TEXT : CLASS_TEXT;
+      data?.kind === 'metric'
+        ? '#7A3B2E'
+        : data?.kind === 'standard'
+          ? STANDARD_TEXT
+          : data?.kind === 'individual'
+            ? INDIVIDUAL_TEXT
+            : CLASS_TEXT;
     cell.attr('body/stroke', kindStroke);
     cell.attr(
       'body/strokeWidth',
-      data?.kind === 'metric' || data?.kind === 'standard' ? 1.5 : CLASS_STROKE_WIDTH,
+      data?.kind === 'metric' || data?.kind === 'standard' || data?.kind === 'individual'
+        ? 1.5
+        : CLASS_STROKE_WIDTH,
     );
     cell.attr('body/strokeDasharray', '');
     cell.attr('body/opacity', 1);
     cell.attr('body/fill', data?.defaultFill ?? CLASS_FILL);
     cell.attr('title/fill', kindText);
+    const capsule = data?.kind === 'metric' || data?.kind === 'standard';
     const width =
-      data?.kind === 'metric' || data?.kind === 'standard' ? METRIC_NODE_WIDTH : NODE_SIZE;
+      data?.kind === 'individual' ? INDIVIDUAL_NODE_SIZE : capsule ? METRIC_NODE_WIDTH : NODE_SIZE;
     const height =
-      data?.kind === 'metric' || data?.kind === 'standard' ? METRIC_NODE_HEIGHT : NODE_SIZE;
+      data?.kind === 'individual' ? INDIVIDUAL_NODE_SIZE : capsule ? METRIC_NODE_HEIGHT : NODE_SIZE;
     cell.attr(
       'diagHalo',
       diagHaloAttrs(data?.diagnosticSeverity ?? null, width, height, data?.kind !== 'standard'),
@@ -1211,6 +1249,16 @@ function assignMetricPositions(input: {
       y: stored.y + node.height / 2,
     });
   }
+  for (const individual of model.individuals) {
+    const stored = positions.get(individualNodeId(individual.name));
+    if (!stored) {
+      continue;
+    }
+    occupiedCenters.push({
+      x: stored.x + INDIVIDUAL_NODE_SIZE / 2,
+      y: stored.y + INDIVIDUAL_NODE_SIZE / 2,
+    });
+  }
   const metricSize = { width: METRIC_NODE_WIDTH, height: METRIC_NODE_HEIGHT };
   const remember = (position: OntologyVisualPosition) => {
     occupiedCenters.push({
@@ -1273,6 +1321,45 @@ function assignMetricPositions(input: {
   return { layerMetrics, layerStandards };
 }
 
+/** Hang each individual beside its type class. Missing types stay at a fallback slot. */
+function assignIndividualPositions(input: {
+  positions: Map<string, OntologyVisualPosition>;
+  individuals: OntologyIndividual[];
+  classNodes: OntologyVisualNode[];
+}): void {
+  const { positions, individuals, classNodes } = input;
+  const occupiedCenters: OntologyVisualPosition[] = [];
+  for (const node of classNodes) {
+    const stored = positions.get(node.id);
+    if (!stored) {
+      continue;
+    }
+    occupiedCenters.push({
+      x: stored.x + node.width / 2,
+      y: stored.y + node.height / 2,
+    });
+  }
+  const size = { width: INDIVIDUAL_NODE_SIZE, height: INDIVIDUAL_NODE_SIZE };
+  for (const individual of individuals) {
+    const stored = positions.get(individualNodeId(individual.name));
+    const classPosition = positions.get(classNodeId(individual.typeRef));
+    const placed = stored
+      ? null
+      : placeBeside(
+          classPosition ?? { x: 72, y: 280 },
+          classPosition ? { width: NODE_SIZE, height: NODE_SIZE } : size,
+          size,
+          occupiedCenters,
+        );
+    const position = stored ?? placed?.position ?? { x: 72, y: 280 };
+    positions.set(individualNodeId(individual.name), position);
+    occupiedCenters.push({
+      x: position.x + INDIVIDUAL_NODE_SIZE / 2,
+      y: position.y + INDIVIDUAL_NODE_SIZE / 2,
+    });
+  }
+}
+
 export default function OntologyGraph({
   source,
   model: suppliedModel,
@@ -1299,12 +1386,14 @@ export default function OntologyGraph({
   readOnly = false,
   onMetricOpen,
   onStandardOpen,
+  onIndividualOpen,
   onRelationshipConnect,
   onRelationshipOpen,
   onViewOpen,
   onAddClass,
   onAddMetric,
   onAddStandard,
+  onAddIndividual,
   preserveViewportRef,
 }: OntologyGraphProps) {
   const localize = useLocalize();
@@ -1327,6 +1416,8 @@ export default function OntologyGraph({
     [activeDomain, activeProductId, graphLayer, ontologyId],
   );
   const positionsRef = useRef(new Map<string, OntologyVisualPosition>());
+  /** Last laid-out type class per individual; a change drops its cached position. */
+  const individualTypeRefsRef = useRef(new Map<string, string>());
   const layoutKeyRef = useRef(layoutKey);
   /** Grouping fingerprint of the last grouped layout; `null` = not yet known. */
   const viewSignatureRef = useRef<string | null>(null);
@@ -1398,6 +1489,14 @@ export default function OntologyGraph({
     }
     return names;
   }, [activeProductId, graphLayer, visualGraph]);
+
+  /** Individuals the active domain covers: own label or owning class label. */
+  const visibleDomainIndividuals = useMemo(() => {
+    if (graphLayer !== 'domain' || !activeDomain) {
+      return null;
+    }
+    return new Set(domainIndividualNames(model, activeDomain));
+  }, [activeDomain, graphLayer, model]);
 
   const persistPositions = useCallback(() => {
     if (!layoutKeyRef.current.ontologyId) {
@@ -1745,6 +1844,7 @@ export default function OntologyGraph({
   const readOnlyRef = useRef(readOnly);
   const metricOpenRef = useRef(onMetricOpen);
   const standardOpenRef = useRef(onStandardOpen);
+  const individualOpenRef = useRef(onIndividualOpen);
   const relationshipConnectRef = useRef(onRelationshipConnect);
   const relationshipOpenRef = useRef(onRelationshipOpen);
   const viewOpenRef = useRef(onViewOpen);
@@ -1753,7 +1853,7 @@ export default function OntologyGraph({
   >(() => {});
   /** Survives the graph rebuild the first click triggers, which drops X6's own dblclick. */
   const lastLayerClickRef = useRef<{
-    kind: 'metric' | 'standard' | 'relationship';
+    kind: 'metric' | 'standard' | 'individual' | 'relationship';
     name: string;
     at: number;
   } | null>(null);
@@ -1890,6 +1990,10 @@ export default function OntologyGraph({
   useEffect(() => {
     standardOpenRef.current = onStandardOpen;
   }, [onStandardOpen]);
+
+  useEffect(() => {
+    individualOpenRef.current = onIndividualOpen;
+  }, [onIndividualOpen]);
 
   useEffect(() => {
     relationshipConnectRef.current = onRelationshipConnect;
@@ -2122,8 +2226,22 @@ export default function OntologyGraph({
       layoutPrevious,
     );
     const positions = grouped.positions;
+    const staleIndividuals = staleIndividualIds(individualTypeRefsRef.current, model.individuals);
+    individualTypeRefsRef.current = new Map(
+      model.individuals.map((item) => [item.name, item.typeRef]),
+    );
     for (const [id, position] of positionsRef.current) {
-      if (id.startsWith(METRIC_NODE_PREFIX) || id.startsWith(STANDARD_NODE_PREFIX)) {
+      if (
+        id.startsWith(METRIC_NODE_PREFIX) ||
+        id.startsWith(STANDARD_NODE_PREFIX) ||
+        id.startsWith(INDIVIDUAL_NODE_PREFIX)
+      ) {
+        if (
+          id.startsWith(INDIVIDUAL_NODE_PREFIX) &&
+          staleIndividuals.has(id.slice(INDIVIDUAL_NODE_PREFIX.length))
+        ) {
+          continue;
+        }
         positions.set(id, position);
       }
     }
@@ -2245,6 +2363,86 @@ export default function OntologyGraph({
         },
       });
     }
+
+    const layerIndividuals = model.individuals.filter((item) => {
+      if (visibleDomainIndividuals && !visibleDomainIndividuals.has(item.name)) {
+        return false;
+      }
+      if (!visibleClassNames || visibleClassNames.has(item.typeRef)) {
+        return true;
+      }
+      return !model.classes.some((cls) => cls.name === item.typeRef);
+    });
+    assignIndividualPositions({
+      positions,
+      individuals: layerIndividuals,
+      classNodes: visualGraph.nodes,
+    });
+    layerIndividuals.forEach((individual) => {
+      const position = positions.get(individualNodeId(individual.name)) ?? { x: 72, y: 280 };
+      selectionByCellId.set(individualNodeId(individual.name), {
+        kind: 'individual',
+        value: individual,
+      });
+      const individualSeverity = diagnosticsIndex?.severityForIndividual(individual.name) ?? null;
+      graph.addNode({
+        id: individualNodeId(individual.name),
+        zIndex: 3,
+        ...position,
+        width: INDIVIDUAL_NODE_SIZE,
+        height: INDIVIDUAL_NODE_SIZE,
+        data: { defaultFill: INDIVIDUAL_FILL, kind: 'individual', diagnosticSeverity: individualSeverity },
+        markup: [
+          { tagName: 'rect', selector: 'diagHalo' },
+          { tagName: 'rect', selector: 'body' },
+          { tagName: 'text', selector: 'title' },
+        ],
+        attrs: {
+          diagHalo: diagHaloAttrs(individualSeverity, INDIVIDUAL_NODE_SIZE),
+          body: {
+            width: INDIVIDUAL_NODE_SIZE,
+            height: INDIVIDUAL_NODE_SIZE,
+            rx: INDIVIDUAL_NODE_SIZE / 2,
+            ry: INDIVIDUAL_NODE_SIZE / 2,
+            fill: INDIVIDUAL_FILL,
+            stroke: INDIVIDUAL_STROKE,
+            strokeWidth: 1.5,
+            cursor: 'pointer',
+          },
+          title: {
+            text: individual.displayName || individual.name,
+            refX: '50%',
+            refY: '50%',
+            textAnchor: 'middle',
+            textVerticalAnchor: 'middle',
+            fontSize: 11,
+            fontWeight: 600,
+            fill: INDIVIDUAL_TEXT,
+            textWrap: { width: INDIVIDUAL_NODE_SIZE - 16, height: INDIVIDUAL_NODE_SIZE - 16, ellipsis: true },
+            cursor: 'pointer',
+          },
+        },
+      });
+      const ownerId = classNodeId(individual.typeRef);
+      if (graph.getCellById(ownerId)) {
+        graph.addEdge({
+          id: `${INDIVIDUAL_EDGE_PREFIX}${individual.name}:${individual.typeRef}`,
+          zIndex: 0,
+          source: { cell: ownerId },
+          // Anchor at the center: the edge sits under the circle, so it reads as touching the rim.
+          target: { cell: individualNodeId(individual.name), connectionPoint: 'anchor' },
+          connector: { name: 'normal' },
+          attrs: {
+            line: {
+              stroke: INDIVIDUAL_STROKE,
+              strokeWidth: 1.2,
+              strokeDasharray: '4 3',
+              targetMarker: { name: 'block', width: 7, height: 5 },
+            },
+          },
+        });
+      }
+    });
 
     if (metricLayer) {
       const { layerMetrics, layerStandards } = assignMetricPositions({
@@ -2610,6 +2808,7 @@ export default function OntologyGraph({
           !readOnlyRef.current &&
           (nextSelection.kind === 'metric' ||
             nextSelection.kind === 'standard' ||
+            nextSelection.kind === 'individual' ||
             (nextSelection.kind === 'relationship' && nextSelection.value.kind === 'relationship'))
         ) {
           const now = Date.now();
@@ -2626,6 +2825,8 @@ export default function OntologyGraph({
               metricOpenRef.current?.(name);
             } else if (layerKind === 'standard') {
               standardOpenRef.current?.(name);
+            } else if (layerKind === 'individual') {
+              individualOpenRef.current?.(name);
             } else {
               relationshipOpenRef.current?.(name);
             }
@@ -2753,8 +2954,10 @@ export default function OntologyGraph({
         const cell = graph.getCellById(canvasEntityNodeId(place.kind, place.name));
         const local = graph.clientToLocal(place.clientX, place.clientY);
         if (cell?.isNode() && Number.isFinite(local.x) && Number.isFinite(local.y)) {
-          const width = place.kind === 'class' ? NODE_SIZE : METRIC_NODE_WIDTH;
-          const height = place.kind === 'class' ? NODE_SIZE : METRIC_NODE_HEIGHT;
+          const width =
+            place.kind === 'class' ? NODE_SIZE : place.kind === 'individual' ? INDIVIDUAL_NODE_SIZE : METRIC_NODE_WIDTH;
+          const height =
+            place.kind === 'class' ? NODE_SIZE : place.kind === 'individual' ? INDIVIDUAL_NODE_SIZE : METRIC_NODE_HEIGHT;
           const position = { x: local.x - width / 2, y: local.y - height / 2 };
           cell.position(position.x, position.y);
           positionsRef.current.set(cell.id, position);
@@ -2816,6 +3019,7 @@ export default function OntologyGraph({
     showConfirmations,
     source,
     viewGroups,
+    visibleDomainIndividuals,
     visualGraph,
     effectiveBlackBox,
   ]);
@@ -2922,7 +3126,7 @@ export default function OntologyGraph({
     }
     const width = 176;
     // header (text-xs + py-1.5 ≈ 28px) + three min-h-9 items (36px each) + container py-1 (8px)
-    const height = 28 + 36 * 3 + 8;
+    const height = 28 + 36 * 4 + 8;
     if (!graphRef.current) {
       return;
     }
@@ -3058,6 +3262,18 @@ export default function OntologyGraph({
               }}
             >
               {localize('com_ui_ontology_add_standard')}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex min-h-9 w-full items-center px-3 text-left text-text-primary hover:bg-surface-hover"
+              onClick={() => {
+                const at = canvasMenu.at;
+                setCanvasMenu(null);
+                onAddIndividual?.(at);
+              }}
+            >
+              {localize('com_ui_ontology_add_individual')}
             </button>
           </div>
         )}

@@ -1,6 +1,6 @@
 # AOL 数据绑定 — 校验规则速查
 
-23 条有效绑定规则（ID 保留 1–33；B3、B5、B24、B25 已删除，B26 随数据绑定 v0.7.0 删除，编号均不复用）。本体侧另有 19 条 `R` 规则，合计 42 条。级别说明：
+26 条有效绑定规则（ID 保留 1–37；B3、B5、B24、B25 已删除，B26 随数据绑定 v0.7.0 删除，编号均不复用；B35 为运行期告警，不计入静态校验）。本体侧另有 21 条 `R` 规则，合计 47 条。级别说明：
 
 - **Error**：阻塞绑定加载，工具链必须拒绝该文件
 - **Warning**：不阻塞，但应输出告警
@@ -24,7 +24,7 @@
 | 13 | `target.class` 与本体关系的 `to` 不匹配 | Error | 同上 |
 | 14 | `source.datasource` / `target.datasource` / `bridge.datasource` 路径在 `datasources` 中不存在 | Error | 三段路径各段都要存在 |
 | 15 | `source.keys` 或 `target.keys` 为空 | Error | ≥1 |
-| 16 | 无 `bridge` 时 `source.joinOn` 缺失或为空 | Error | FK 模式必填（静态校验器未单列编号，由结构层强制） |
+| 16 | 无 `bridge` 且无 `fromValueMap` 时 `source.joinOn` 缺失或为空 | Error | FK 模式必填；有 `fromValueMap` 时豁免（此时 `target.joinOn` 必填）。静态校验器未单列编号，由结构层强制 |
 | 17 | `source.joinOn` 与 `target.joinOn` 长度不一致 | Error | 按位置一一对应 |
 | 18 | `bridge` 存在时 `source.joinOn` 也出现 | Error | M2M 与 FK 互斥（由结构层强制） |
 | 19 | `bridge.sourceJoinOn` 与 `source.keys` 长度不一致 | Error | 按位置对应 |
@@ -49,6 +49,10 @@
 | 31 | 本体声明 `required: true` 的边属性未出现在 `props.mappings` 中 | Warning | 不阻断，但应提示 |
 | 32 | 边属性 `type` 与列声明 `type` 不兼容 | Warning | 仅当写 `columns` 类型时可校验 |
 | 33 | `props.datasource` 不等于该关系绑定的拓扑资源之一 | Error | 必须等于 `bridge` / `source` / `target` 的 datasource（同拓扑，零额外 JOIN） |
+| 34 | `toValueMap` / `fromValueMap` 的值须为对应端点类的已声明个体 | Error | 映射键值均为非空字符串；静态个体存在性由本规则承担 |
+| 35 | 值映射运行期未命中（源列值不在映射中） | Warning | **运行期告警，非静态校验**；该行不建边。静态检查归属 B34 / B36 |
+| 36 | 值映射端点 `keys` 须为单列且等于对端 `joinOn`；不得声明 `joinOn`；每条绑定至多一个值映射端点 | Error | target 值映射：`target.keys == source.joinOn`；source 值映射：`source.keys == target.joinOn` |
+| 37 | 个体所属类为复合主键（`keys.primary` 长度 > 1）时不可物化 | Error | 仅单主键类支持命名个体物化 |
 
 **B31 的边界**：B31 只在「本体声明 `required: true` 边属性、绑定未写 `props` 或未映射该属性」时报 **Warning**，不报 Error。不要把它升级成阻断。
 
@@ -67,5 +71,5 @@
 - `sourceTargetDef` 必填 `class` + `datasource` + `keys`
 - `bridge` 必填 `datasource` + `sourceJoinOn` + `targetJoinOn`
 - `props` 必填 `datasource` + `mappings`；`mappings` 的值必须是列名字符串，不允许 null
-- 关系绑定互斥：有 `bridge` → `source.joinOn` 禁止；无 `bridge` → `source.joinOn` 必填
+- 关系绑定互斥：有 `bridge` → `source.joinOn` 禁止；无 `bridge` 且无 `fromValueMap` → `source.joinOn` 必填；有 `fromValueMap` → `target.joinOn` 必填；值映射端点自身写 `joinOn` 由 B36（语义层）拒绝，schema 不拦
 - 命名正则：`binding` / `boundOntology` `^[A-Za-z_][A-Za-z0-9_.-]*$`；数据源名 `^[A-Za-z_][A-Za-z0-9_-]*$`

@@ -169,12 +169,14 @@ import {
   addOntologyMetric,
   addOntologyRelationship,
   addOntologyStandard,
+  addOntologyIndividual,
   deleteOntologyClass,
   deleteOntologyDataProperty,
   deleteOntologyFunction,
   deleteOntologyMetric,
   deleteOntologyRelationship,
   deleteOntologyStandard,
+  deleteOntologyIndividual,
   ONTOLOGY_METRIC_REFERENCE_FIELDS,
   OntologyModelError,
   parseOntology,
@@ -187,12 +189,15 @@ import {
   updateOntologyMetric,
   updateOntologyRelationship,
   updateOntologyStandard,
+  updateOntologyIndividual,
 } from './model';
 import type { MetricDraft } from './metric';
 import { MetricDialog, migrateLegacyMetrics, needsMetricMigration } from './metric';
 import { metricsWithinClasses } from './metric/refs';
 import type { StandardDraft } from './standard/dialog';
 import { StandardDialog } from './standard/dialog';
+import type { IndividualDraft } from './individual/dialog';
+import { IndividualDialog } from './individual/dialog';
 import type { RelationshipDraft } from './RelationshipDialog';
 import RelationshipDialog from './RelationshipDialog';
 import type { ImportParseResult } from './transfer';
@@ -410,6 +415,9 @@ function deleteSelectedEntity(source: string, selection: GraphSelection): string
   if (selection.kind === 'standard') {
     return deleteOntologyStandard(source, selection.value.name);
   }
+  if (selection.kind === 'individual') {
+    return deleteOntologyIndividual(source, selection.value.name);
+  }
   return null;
 }
 
@@ -535,6 +543,11 @@ export default function OntologyWorkspace({
     error: string;
   } | null>(null);
   const [standardDialog, setStandardDialog] = useState<{
+    name: string;
+    isNew: boolean;
+    error: string;
+  } | null>(null);
+  const [individualDialog, setIndividualDialog] = useState<{
     name: string;
     isNew: boolean;
     error: string;
@@ -1538,11 +1551,14 @@ export default function OntologyWorkspace({
     null,
   );
   const canvasDropRef = useRef<OntologyCanvasPoint | null>(null);
-  const canvasPlacedKindRef = useRef<'metric' | 'standard' | null>(null);
+  const canvasPlacedKindRef = useRef<'metric' | 'standard' | 'individual' | null>(null);
   const classDropSavingRef = useRef(false);
   const quietNewStandardRef = useRef(false);
+  const quietNewIndividualRef = useRef(false);
   const standardDialogRef = useRef(standardDialog);
   standardDialogRef.current = standardDialog;
+  const individualDialogRef = useRef(individualDialog);
+  individualDialogRef.current = individualDialog;
   /** A new edge is edited in the dialog; graph selection must not open the inspector. */
   const suppressNewRelationshipInspectorRef = useRef(false);
   const relationshipDialogRef = useRef(relationshipDialog);
@@ -1560,8 +1576,40 @@ export default function OntologyWorkspace({
   );
 
   const createTopLevelTerm = useCallback(
-    (kind: 'metric' | 'standard', at?: OntologyCanvasPoint) => {
+    (kind: 'metric' | 'standard' | 'individual', at?: OntologyCanvasPoint) => {
       try {
+        if (kind === 'individual') {
+          const typeRef =
+            activeEntity?.kind === 'class'
+              ? activeEntity.name
+              : activeEntity?.kind === 'individual'
+                ? model.individuals.find((item) => item.name === activeEntity.name)?.typeRef
+                : model.classes.find((item) => !item.external)?.name;
+          if (!typeRef) {
+            showToast({
+              status: 'error',
+              message: localize('com_ui_ontology_individual_needs_type'),
+            });
+            return;
+          }
+          const created = addOntologyIndividual(draft, typeRef);
+          if (at) {
+            graphControls.current?.pinEntity('individual', created.name, at);
+            preserveViewportRef.current = true;
+            canvasPlacedKindRef.current = 'individual';
+          }
+          changeDraft(created.source);
+          setActiveEntity({ kind: 'individual', name: created.name });
+          setInspectorSelection(null);
+          if (mode === 'graph' || mode === 'products') {
+            pendingGraphTargetRef.current = {
+              target: { kind: 'individual', name: created.name },
+              center: !at,
+            };
+          }
+          setIndividualDialog({ name: created.name, isNew: true, error: '' });
+          return;
+        }
         if (kind === 'standard') {
           const judgedByMetric = activeEntity?.kind === 'metric' ? activeEntity.name : undefined;
           const created = addOntologyStandard(draft, { judgedByMetric });
@@ -1613,7 +1661,7 @@ export default function OntologyWorkspace({
         });
       }
     },
-    [activeEntity, changeDraft, draft, focusTarget, mode, model, showToast],
+    [activeEntity, changeDraft, draft, focusTarget, localize, mode, model, showToast],
   );
 
   const openMetricDialog = useCallback(
@@ -1623,6 +1671,11 @@ export default function OntologyWorkspace({
 
   const openStandardDialog = useCallback(
     (name: string) => setStandardDialog({ name, isNew: false, error: '' }),
+    [],
+  );
+
+  const openIndividualDialog = useCallback(
+    (name: string) => setIndividualDialog({ name, isNew: false, error: '' }),
     [],
   );
 
@@ -1860,6 +1913,66 @@ export default function OntologyWorkspace({
       }
     },
     [changeDraft, draft, focusTarget, localize, standardDialog],
+  );
+
+  const cancelIndividualDialog = useCallback(() => {
+    if (canvasPlacedKindRef.current === 'individual') {
+      preserveViewportRef.current = true;
+      canvasPlacedKindRef.current = null;
+    }
+    if (individualDialog?.isNew) {
+      try {
+        changeDraft(deleteOntologyIndividual(draft, individualDialog.name));
+        setActiveEntity(null);
+        setInspectorSelection(null);
+      } catch {
+        // Already removed (e.g. via text edit) — nothing to roll back.
+      }
+    }
+    setIndividualDialog(null);
+  }, [changeDraft, draft, individualDialog]);
+
+  const saveIndividualDialog = useCallback(
+    (next: IndividualDraft) => {
+      if (!individualDialog) {
+        return;
+      }
+      try {
+        const current = model.individuals.find((item) => item.name === individualDialog.name);
+        const renamed = updateOntologyIndividual(draft, individualDialog.name, {
+          name: next.name || individualDialog.name,
+          displayName: next.displayName,
+          typeRef: next.typeRef,
+          description: next.description,
+          aliases: current?.aliases ?? [],
+          labels: current?.labels ?? [],
+          properties: current?.properties ?? {},
+        });
+        const placed = canvasPlacedKindRef.current === 'individual';
+        if (placed) {
+          if (renamed.name !== individualDialog.name) {
+            graphControls.current?.moveEntity('individual', individualDialog.name, renamed.name);
+          }
+          preserveViewportRef.current = true;
+          canvasPlacedKindRef.current = null;
+        }
+        changeDraft(renamed.source);
+        if (individualDialog.isNew) {
+          quietNewIndividualRef.current = true;
+          setActiveEntity({ kind: 'individual', name: renamed.name });
+          setInspectorSelection(null);
+        } else {
+          focusTarget({ kind: 'individual', name: renamed.name }, renamed.source, !placed);
+        }
+        setIndividualDialog(null);
+      } catch (error) {
+        setIndividualDialog({
+          ...individualDialog,
+          error: localizeOntologyMutationError(localize, error),
+        });
+      }
+    },
+    [changeDraft, draft, focusTarget, individualDialog, localize, model.individuals],
   );
 
   const connectRelationship = useCallback(
@@ -3694,8 +3807,8 @@ export default function OntologyWorkspace({
 
   /**
    * A view lists its members by class name, so a target belongs to it when its own
-   * class (or one of the classes it hangs off / connects) is a member. Metrics and
-   * standards follow the same rule the canvas uses to draw them.
+   * class (or one of the classes it hangs off / connects) is a member. Metrics,
+   * standards and individuals follow the same rule the canvas uses to draw them.
    */
   const viewContainsTarget = useCallback(
     (target: OntologyEntityTarget) => {
@@ -3708,6 +3821,13 @@ export default function OntologyWorkspace({
       }
       if (target.kind === 'property' || target.kind === 'function') {
         return members.has(target.owner);
+      }
+      if (target.kind === 'individual') {
+        const individual = model.individuals.find((item) => item.name === target.name);
+        if (individual && model.classes.some((cls) => cls.name === individual.typeRef)) {
+          return members.has(individual.typeRef);
+        }
+        return true;
       }
       if (target.kind === 'relationship') {
         const relationship = model.relationships.find((item) => item.id === target.id);
@@ -3839,7 +3959,7 @@ export default function OntologyWorkspace({
       const relationship = model.relationships.find((entry) => entry.definitionName === name || entry.id === name);
       return relationship ? { kind, id: relationship.id } : null;
     }
-    return kind === 'class' || kind === 'metric' || kind === 'standard' ? { kind, name } : null;
+    return kind === 'class' || kind === 'metric' || kind === 'standard' || kind === 'individual' ? { kind, name } : null;
   };
 
   const navigateDiagnostic = (issue: LocatedIssue) => {
@@ -3908,6 +4028,16 @@ export default function OntologyWorkspace({
       );
       return;
     }
+    if (individualDialogRef.current?.isNew || quietNewIndividualRef.current) {
+      quietNewIndividualRef.current = false;
+      setInspectorSelection(null);
+      setActiveEntity(
+        selection?.kind === 'individual'
+          ? { kind: 'individual', name: selection.value.name }
+          : null,
+      );
+      return;
+    }
     setInspectorSelection(selection);
     if (selection?.kind === 'class') {
       setActiveEntity({ kind: 'class', name: selection.value.name });
@@ -3943,6 +4073,10 @@ export default function OntologyWorkspace({
     }
     if (selection?.kind === 'standard') {
       setActiveEntity({ kind: 'standard', name: selection.value.name });
+      return;
+    }
+    if (selection?.kind === 'individual') {
+      setActiveEntity({ kind: 'individual', name: selection.value.name });
       return;
     }
     setActiveEntity(null);
@@ -4124,6 +4258,7 @@ export default function OntologyWorkspace({
         classDialogOpen ||
         metricDialog ||
         standardDialog ||
+        individualDialog ||
         relationshipDialog ||
         nameDialog ||
         confirmState ||
@@ -4303,6 +4438,7 @@ export default function OntologyWorkspace({
     showOntologyWorkspace,
     showToast,
     standardDialog,
+    individualDialog,
     viewingHistory,
     yamlError,
   ]);
@@ -4360,6 +4496,7 @@ export default function OntologyWorkspace({
       !reuseMode &&
       !domainCreating &&
       standardDialog == null &&
+      individualDialog == null &&
       relationshipDialog == null &&
       !classDialogOpen,
   );
@@ -5120,6 +5257,26 @@ export default function OntologyWorkspace({
                         {localize('com_ui_ontology_add_standard')}
                       </span>
                     </div>
+                    <div className="group relative shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddPanelOpen(false);
+                          createTopLevelTerm('individual');
+                        }}
+                        disabled={graphDisabled}
+                        className={cn(ICON_BUTTON, 'peer')}
+                        aria-label={localize('com_ui_ontology_add_individual')}
+                      >
+                        <span
+                          className="size-2.5 shrink-0 rounded-sm border border-[#5E8A6E] bg-[#E4EFE8]"
+                          aria-hidden="true"
+                        />
+                      </button>
+                      <span aria-hidden="true" className={cn(TOOLBAR_ACTION_TOOLTIP, 'left-0')}>
+                        {localize('com_ui_ontology_add_individual')}
+                      </span>
+                    </div>
                   </div>
                 )}
               </div>
@@ -5310,7 +5467,7 @@ export default function OntologyWorkspace({
                 issues={diagnosticsSession.issues}
                 canNavigate={(issue) => Boolean(
                   (issue.diagnostic?.line && issue.diagnostic.column) || issue.ownerClass ||
-                  (issue.targetName && ['class', 'relationship', 'metric', 'standard'].includes(issue.targetKind)),
+                  (issue.targetName && ['class', 'relationship', 'metric', 'standard', 'individual'].includes(issue.targetKind)),
                 )}
                 onNavigate={navigateDiagnostic}
               />
@@ -5701,6 +5858,7 @@ export default function OntologyWorkspace({
                   readOnly={needsMigration || viewingHistory || !canvasToolsEnabled}
                   onMetricOpen={openMetricDialog}
                   onStandardOpen={openStandardDialog}
+                  onIndividualOpen={openIndividualDialog}
                   onRelationshipConnect={connectRelationship}
                   onRelationshipOpen={openRelationshipDialog}
                   onViewOpen={openViewFromSidebar}
@@ -5708,6 +5866,7 @@ export default function OntologyWorkspace({
                   onAddClass={openClassDialog}
                   onAddMetric={(at) => createTopLevelTerm('metric', at)}
                   onAddStandard={(at) => createTopLevelTerm('standard', at)}
+                  onAddIndividual={(at) => createTopLevelTerm('individual', at)}
                 />
               </Suspense>
             )}
@@ -5882,6 +6041,21 @@ export default function OntologyWorkspace({
         onSave={saveStandardDialog}
         onErrorClear={() =>
           setStandardDialog((current) => (current?.error ? { ...current, error: '' } : current))
+        }
+      />
+
+      <IndividualDialog
+        open={individualDialog != null}
+        isNew={individualDialog?.isNew ?? false}
+        individual={model.individuals.find((item) => item.name === individualDialog?.name) ?? null}
+        classes={model.classes
+          .filter((item) => !item.external)
+          .map((item) => ({ name: item.name, displayName: item.displayName }))}
+        error={individualDialog?.error ?? ''}
+        onClose={cancelIndividualDialog}
+        onSave={saveIndividualDialog}
+        onErrorClear={() =>
+          setIndividualDialog((current) => (current?.error ? { ...current, error: '' } : current))
         }
       />
 

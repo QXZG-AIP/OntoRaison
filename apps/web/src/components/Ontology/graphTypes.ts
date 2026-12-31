@@ -5,11 +5,12 @@ export type OntologyEntityTarget =
   | { kind: 'relationship'; id: string }
   | { kind: 'function'; owner: string; name: string }
   | { kind: 'metric'; name: string }
-  | { kind: 'standard'; name: string };
+  | { kind: 'standard'; name: string }
+  | { kind: 'individual'; name: string };
 
 export type OntologyCanvasPoint = { clientX: number; clientY: number };
 
-export type OntologyCanvasEntityKind = 'class' | 'metric' | 'standard';
+export type OntologyCanvasEntityKind = 'class' | 'metric' | 'standard' | 'individual';
 
 export type OntologyGraphControls = {
   addClass: () => void;

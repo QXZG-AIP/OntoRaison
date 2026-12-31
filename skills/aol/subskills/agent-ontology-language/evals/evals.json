@@ -4,13 +4,13 @@
     {
       "id": 1,
       "prompt": "写一个最小 AOL 本体：只有 Customer 类、id/name 属性",
-      "expected_output": "输出合法的 .aol.yaml：ontology/version/classes.Customer.{displayName,properties.{id:{type:string,required:true},name:{type:string}}}。无 relationships/metrics/standards/functions。通过 aol-validate 校验（0 ERROR）。",
+      "expected_output": "输出合法的 .aol.yaml：ontology/version/classes.Customer.{displayName,properties.{id:{type:string,required:true},name:{type:string}}}。无 relationships/metrics/standards/individuals/functions。通过 aol-validate 校验（0 ERROR）。",
       "files": []
     },
     {
       "id": 2,
       "prompt": "类 Order 和 Customer 之间建 1:N 关系 placedBy，Customer 侧可为空",
-      "expected_output": "relationships.placedBy.{from:Order,to:Customer,cardinality:{from:{min:1,max:1},to:{min:0,max:N}},displayName:下单人}。单方向声明（不写逆关系）。R10 四方唯一：类/关系/指标/标准名不重复。",
+      "expected_output": "relationships.placedBy.{from:Order,to:Customer,cardinality:{from:{min:1,max:1},to:{min:0,max:N}},displayName:下单人}。单方向声明（不写逆关系）。R10 五方唯一：类/关系/指标/标准/个体名不重复。",
       "files": []
     },
     {

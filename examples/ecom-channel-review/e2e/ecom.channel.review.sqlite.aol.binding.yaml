@@ -1,0 +1,47 @@
+# Maintainer e2e fixture: Order rows map to OrderStatus individuals.
+# cancelled is intentionally unmapped so B35 has a real miss.
+
+binding: ecom.channel.review.sqlite
+boundOntology: ecom.channel.review
+boundOntologyVersion: 1.0.1
+description: 电商渠道复盘 SQLite 绑定，订单状态走 toValueMap
+
+datasources:
+  ecom:
+    type: rdbms
+    connection: ecom-channel-review
+    tables:
+      orders:
+        keys:
+          primary: [order_id]
+        columns:
+          order_id: { type: string }
+          status: { type: string }
+
+classBindings:
+  Order:
+    source: ecom.tables.orders
+    keys:
+      primary: [order_id]
+      display: orderId
+    mappings:
+      orderId: order_id
+      status: status
+
+relationshipBindings:
+  hasStatus:
+    source:
+      class: Order
+      datasource: ecom.tables.orders
+      keys: [order_id]
+      joinOn: [status]
+    target:
+      class: OrderStatus
+      datasource: ecom.tables.orders
+      keys: [status]
+      toValueMap:
+        created: Created
+        paid: Paid
+        shipped: Shipped
+        done: Done
+        refunded: Refunded

@@ -76,6 +76,8 @@ export interface RelationshipBindingEnd {
   datasource: string;
   keys: string[];
   joinOn: string[];
+  toValueMap?: Record<string, string>;
+  fromValueMap?: Record<string, string>;
 }
 
 /** AOL v0.9.0 M2M topology. */
@@ -165,6 +167,15 @@ function readStrings(value: unknown): string[] {
   return Array.isArray(value) ? value.map(readString).filter(Boolean) : [];
 }
 
+function readStringMap(value: unknown): Record<string, string> | undefined {
+  const map = asStringMap(value);
+  if (!map) return undefined;
+  const entries = Object.entries(map)
+    .map(([key, raw]) => [key, readString(raw)] as const)
+    .filter(([key, mapped]) => key && mapped);
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
 function readColumnType(value: unknown): string {
   return typeof value === 'string' ? value.trim() : readString(asStringMap(value)?.type);
 }
@@ -195,12 +206,17 @@ function parseSources(datasources: StringMap): BindingSource[] {
 
 function parseRelationshipEnd(value: unknown): RelationshipBindingEnd {
   const end = asStringMap(value) ?? {};
-  return {
+  const parsed: RelationshipBindingEnd = {
     className: readString(end.class),
     datasource: readString(end.datasource),
     keys: readStrings(end.keys),
     joinOn: readStrings(end.joinOn),
   };
+  const toValueMap = readStringMap(end.toValueMap);
+  const fromValueMap = readStringMap(end.fromValueMap);
+  if (toValueMap) parsed.toValueMap = toValueMap;
+  if (fromValueMap) parsed.fromValueMap = fromValueMap;
+  return parsed;
 }
 
 function parseRelationshipBridge(value: unknown): RelationshipBindingBridge | undefined {
@@ -480,6 +496,19 @@ export function relationshipBindingTable(
   return tables.length === 1 ? tables[0] : undefined;
 }
 
+function writeValueMap(
+  document: EditableDocument,
+  path: string[],
+  key: 'toValueMap' | 'fromValueMap',
+  map: Record<string, string> | undefined,
+): void {
+  if (map && Object.keys(map).length) {
+    document.setIn([...path, key], document.createNode(map));
+    return;
+  }
+  document.deleteIn([...path, key]);
+}
+
 function writeRelationshipEnd(
   document: EditableDocument,
   path: string[],
@@ -489,7 +518,13 @@ function writeRelationshipEnd(
   document.setIn([...path, 'class'], end.className);
   document.setIn([...path, 'datasource'], end.datasource);
   setFlowList(document, [...path, 'keys'], end.keys);
-  setFlowList(document, [...path, 'joinOn'], end.joinOn);
+  if (end.joinOn.length) {
+    setFlowList(document, [...path, 'joinOn'], end.joinOn);
+  } else {
+    document.deleteIn([...path, 'joinOn']);
+  }
+  writeValueMap(document, path, 'toValueMap', end.toValueMap);
+  writeValueMap(document, path, 'fromValueMap', end.fromValueMap);
 }
 
 export interface RelationshipTableSelection {
@@ -520,7 +555,7 @@ export function setRelationshipBinding(
     const datasourcePath = ['datasources', alias];
     const datasourceNode = ensureMap(document, datasourcePath);
     if (!datasourceNode.has('connection')) datasourceNode.set('connection', datasource.name);
-    if (!datasourceNode.has('type')) datasourceNode.set('type', datasource.dbtype);
+    if (!datasourceNode.has('type')) datasourceNode.set('type', bindingDatasourceType(datasource.dbtype));
     const tablePath = [...datasourcePath, 'tables', table.name];
     const tableNode = ensureMap(document, tablePath);
     const primary = table.columns.filter((column) => column.primary).map((column) => column.name);
@@ -531,7 +566,7 @@ export function setRelationshipBinding(
     const selectedColumns = new Set([...primary, ...end.keys, ...end.joinOn]);
     for (const column of table.columns) {
       if (selectedColumns.has(column.name) && !columns.has(column.name)) {
-        columns.set(column.name, document.createNode({ type: column.type || 'string' }));
+        columns.set(column.name, document.createNode({ type: inferType(column.type) ?? 'string' }));
       }
     }
     writeRelationshipEnd(document, [...path, side], {
@@ -956,6 +991,30 @@ function bindingTableName(className: string): string {
   return name || 'table';
 }
 
+/** Engines aol-db can query; the binding schema accepts only `rdbms` for them. */
+const BINDABLE_DB_TYPES: Record<string, true> = {
+  mysql: true, doris: true, hive: true, postgresql: true, clickhouse: true, sqlserver: true, sqlite: true,
+};
+
+/** Live dbtype is a dialect; unbindable engines keep their type so the schema rejects the binding. */
+function bindingDatasourceType(dbtype: string | undefined): string {
+  return dbtype && !BINDABLE_DB_TYPES[dbtype] ? dbtype : 'rdbms';
+}
+
+/** Maps a live column type onto an AOL datatype; callers fall back to string. */
+export function inferType(raw: string): string | undefined {
+  const type = raw.trim().toLowerCase();
+  if (/bool|\bbit\b/.test(type)) return 'boolean';
+  if (/date|time/.test(type)) return type === 'date' ? 'date' : 'datetime';
+  if (/json/.test(type)) return 'object';
+  if (/decimal|numeric|float|double|real/.test(type)) return 'number';
+  if (/\b(?:tinyint|smallint|mediumint|int|integer|bigint|serial|bigserial|u?int(?:32|64))\b/.test(type)) return 'integer';
+  if (type === 'string' || /char|text|uuid|enum/.test(type)) return 'string';
+  const family = bindingTypeFamily(raw);
+  if (family === 'text') return 'string';
+  if (family === 'number') return 'number';
+}
+
 /**
  * Fill a class binding from its properties and one platform datasource.
  * Existing mappings are kept. Missing properties become same-named columns.
@@ -973,7 +1032,7 @@ export function generateClassBindingTemplate(
   const table = bindingTableName(className);
   const datasourcePath = ['datasources', alias];
   ensureMap(document, datasourcePath);
-  document.setIn([...datasourcePath, 'type'], datasource.dbtype || 'mysql');
+  document.setIn([...datasourcePath, 'type'], bindingDatasourceType(datasource.dbtype));
   document.setIn([...datasourcePath, 'connection'], datasource.name);
   const tablePath = [...datasourcePath, 'tables', table];
   ensureMap(document, tablePath);
@@ -1115,7 +1174,7 @@ export function generateOntologyBinding(
   const alias = bindingAlias(datasource.name);
   const datasourcePath = ['datasources', alias];
   ensureMap(document, datasourcePath);
-  document.setIn([...datasourcePath, 'type'], datasource.dbtype || 'mysql');
+  document.setIn([...datasourcePath, 'type'], bindingDatasourceType(datasource.dbtype));
   document.setIn([...datasourcePath, 'connection'], datasource.name);
 
   const tablesByName = new Map<string, DatabaseSchemaTable>();
@@ -1151,14 +1210,14 @@ export function generateOntologyBinding(
     const columns = ensureMap(document, [...tablePath, 'columns']);
     const written = new Set<string>();
     for (const column of table.columns.filter((item) => keys.includes(item.name))) {
-      columns.set(column.name, document.createNode({ type: column.type || 'string' }));
+      columns.set(column.name, document.createNode({ type: inferType(column.type) ?? 'string' }));
       written.add(column.name);
     }
     for (const mapping of mappings) {
       if (written.has(mapping.column.name)) {
         continue;
       }
-      columns.set(mapping.column.name, document.createNode({ type: mapping.column.type || 'string' }));
+      columns.set(mapping.column.name, document.createNode({ type: inferType(mapping.column.type) ?? 'string' }));
       written.add(mapping.column.name);
     }
     const classPath = ['classBindings', classItem.name];
@@ -1203,7 +1262,7 @@ export function generateOntologyBinding(
     const targetColumns = ensureMap(document, ['datasources', alias, 'tables', targetMatch.table.name, 'columns']);
     for (const column of targetMatch.table.columns) {
       if (targetJoin.includes(column.name) && !targetColumns.has(column.name)) {
-        targetColumns.set(column.name, document.createNode({ type: column.type || 'string' }));
+        targetColumns.set(column.name, document.createNode({ type: inferType(column.type) ?? 'string' }));
       }
     }
     relationshipCount += 1;
@@ -1329,7 +1388,7 @@ function writeClassBindingFromTable(
     throw new BindingModelError('Existing binding points to a different table or datasource.');
   }
   const datasourceNode = ensureMap(document, datasourcePath);
-  if (!datasourceNode.has('type')) datasourceNode.set('type', datasource.dbtype || 'mysql');
+  if (!datasourceNode.has('type')) datasourceNode.set('type', bindingDatasourceType(datasource.dbtype));
   if (!datasourceNode.has('connection')) datasourceNode.set('connection', datasource.name);
 
   const tablePath = [...datasourcePath, 'tables', table.name];
@@ -1344,7 +1403,7 @@ function writeClassBindingFromTable(
   const selectedColumns = new Set([...primary, ...(replacement?.primaryKeys ?? []), ...mappings.map((mapping) => mapping.column)]);
   for (const column of table.columns) {
     if (selectedColumns.has(column.name) && !columns.has(column.name)) {
-      columns.set(column.name, document.createNode({ type: column.type || 'string' }));
+      columns.set(column.name, document.createNode({ type: inferType(column.type) ?? 'string' }));
     }
   }
 

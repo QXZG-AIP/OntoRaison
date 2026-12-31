@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@librechat/client';
 import OntologyInspector from './Inspector';
 import type { GraphSelection } from './Inspector';
@@ -317,6 +317,148 @@ standards:
 
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange.mock.calls[0][0]).toContain('响应时间不高于 4 小时');
+  });
+});
+
+describe('OntologyInspector individual panel', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function stubPickerLayout() {
+    HTMLElement.prototype.scrollIntoView ??= vi.fn();
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+  }
+
+  const individualSource = `ontology: factory
+version: "1"
+displayName: Factory
+classes:
+  OrderStatus:
+    displayName: Order status
+    properties:
+      code:
+        datatype: string
+      sortOrder:
+        type: number
+  Shipment:
+    displayName: Shipment
+individuals:
+  Pending:
+    type: OrderStatus
+    displayName: Pending
+    description: Waiting
+    aliases: [Wait]
+    labels: [ops]
+    properties:
+      code: pending
+  Shipped:
+    type: OrderStatus
+    displayName: Shipped
+    properties:
+      code: shipped
+`;
+
+  function renderIndividual(
+    options: { bindingContent?: string; individualName?: string } = {},
+  ) {
+    const onChange = vi.fn();
+    const individualModel = parseOntology(individualSource);
+    const individualName = options.individualName ?? 'Pending';
+    const selection: GraphSelection = {
+      kind: 'individual',
+      value: individualModel.individuals.find((item) => item.name === individualName)!,
+    };
+    render(
+      <ToastProvider>
+        <OntologyInspector
+          selection={selection}
+          model={individualModel}
+          source={individualSource}
+          bindingContent={options.bindingContent}
+          onChange={onChange}
+          onSelectTarget={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </ToastProvider>,
+    );
+    return onChange;
+  }
+
+  it('shows the type class and property values of the selected individual', () => {
+    renderIndividual();
+
+    expect(screen.getByLabelText('com_ui_ontology_individual_type')).toHaveTextContent('OrderStatus');
+    expect(screen.getByLabelText('code')).toHaveValue('pending');
+    expect(screen.getByLabelText('com_ui_ontology_display_name')).toHaveValue('Pending');
+    expect(screen.getByLabelText('com_ui_description')).toHaveValue('Waiting');
+    expect(screen.getByLabelText('com_ui_ontology_aliases')).toBeInTheDocument();
+    expect(screen.getByLabelText('com_ui_ontology_labels')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'com_ui_delete' })).toBeInTheDocument();
+  });
+
+  it('writes a type change into the draft YAML', async () => {
+    stubPickerLayout();
+    const onChange = renderIndividual();
+
+    fireEvent.click(screen.getByLabelText('com_ui_ontology_individual_type'));
+    fireEvent.click(await screen.findByText('Shipment'));
+
+    expect(onChange).toHaveBeenCalled();
+    expect(parseOntology(onChange.mock.calls.at(-1)?.[0] as string).individuals[0]?.typeRef).toBe(
+      'Shipment',
+    );
+  });
+
+  it('writes a property value change into the draft YAML', () => {
+    const onChange = renderIndividual();
+    fireEvent.change(screen.getByLabelText('code'), { target: { value: 'wait' } });
+
+    const updated = parseOntology(onChange.mock.calls.at(-1)?.[0] as string);
+    expect(updated.individuals[0]?.properties).toEqual({ code: 'wait' });
+  });
+
+  it('keeps the decimal point while typing a numeric property value', () => {
+    const onChange = renderIndividual();
+    const field = screen.getByLabelText('sortOrder') as HTMLInputElement;
+    for (const key of ['1', '.', '5']) {
+      fireEvent.change(field, { target: { value: field.value + key } });
+    }
+
+    const updated = parseOntology(onChange.mock.calls.at(-1)?.[0] as string);
+    expect(updated.individuals[0]?.properties.sortOrder).toBe(1.5);
+  });
+
+  const valueMapBinding = `
+relationshipBindings:
+  categorized:
+    source:
+      class: Shipment
+      datasource: warehouse.tables.shipments
+      keys: [id]
+      joinOn: [status]
+    target:
+      class: OrderStatus
+      datasource: warehouse.tables.shipments
+      keys: [status]
+      toValueMap:
+        pending: Pending
+`;
+  const pendingValueMapPath =
+    'relationshipBindings.categorized.target.toValueMap.pending=Pending';
+
+  it('shows value-map paths that name the selected individual', () => {
+    renderIndividual({ bindingContent: valueMapBinding });
+
+    expect(screen.getByText(pendingValueMapPath)).toBeInTheDocument();
+  });
+
+  it('does not show a value-map path that names a different individual', () => {
+    renderIndividual({ bindingContent: valueMapBinding, individualName: 'Shipped' });
+
+    expect(screen.queryByText(pendingValueMapPath)).toBeNull();
   });
 });
 

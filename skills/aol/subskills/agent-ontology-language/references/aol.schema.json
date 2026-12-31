@@ -43,6 +43,11 @@
       "type": "object",
       "additionalProperties": { "$ref": "#/$defs/standardDef" },
       "propertyNames": { "$ref": "#/$defs/termName" }
+    },
+    "individuals": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/individualDef" },
+      "propertyNames": { "$ref": "#/$defs/termName" }
     }
   },
   "$defs": {
@@ -195,6 +200,30 @@
           "uniqueItems": true,
           "items": { "type": "string", "minLength": 1 }
         }
+      }
+    },
+    "individualDef": {
+      "description": "命名个体：type（所属类引用，必填）+ 可选 displayName/description/aliases/labels/properties（取值 map）",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "$ref": "#/$defs/refString" },
+        "displayName": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "aliases": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "labels": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "properties": { "type": "object" }
       }
     },
     "relationshipDef": {

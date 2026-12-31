@@ -100,4 +100,28 @@ describe('buildDiagnosticsIndex', () => {
     expect(isInlineClassTabIssue(issues[0], 'Order', 'properties')).toBe(true);
     expect(isInlineClassTabIssue(issues[0], 'Order', 'basic')).toBe(false);
   });
+
+  it('records individual severity and bubbles it to the type class', () => {
+    const individualModel = parseOntology(`ontology: demo
+version: "1"
+displayName: Demo
+classes:
+  OrderStatus:
+    displayName: Order status
+individuals:
+  Pending:
+    type: OrderStatus
+`);
+    const issues: LocatedIssue[] = [
+      {
+        severity: 'error',
+        targetKind: 'individual',
+        targetName: 'Pending',
+        message: 'bad type',
+      },
+    ];
+    const index = buildDiagnosticsIndex(issues, individualModel);
+    expect(index.severityForIndividual('Pending')).toBe('error');
+    expect(index.severityForClass('OrderStatus')).toBe('error');
+  });
 });
