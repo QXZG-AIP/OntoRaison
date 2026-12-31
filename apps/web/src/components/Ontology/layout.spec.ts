@@ -1,10 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { freeSlotNear, layoutOntologyGraph, placeBeside } from './layout';
+import { freeSlotNear, layoutOntologyGraph, placeBeside, staleIndividualIds } from './layout';
 
 function classNode(id: string) {
   return { id, label: id, width: 88, height: 88 };
 }
 
+describe('staleIndividualIds', () => {
+  it('flags individuals whose type class changed', () => {
+    const prev = new Map([
+      ['Created', 'OrderStatus'],
+      ['Paid', 'OrderStatus'],
+    ]);
+    const individuals = [
+      { name: 'Created', typeRef: 'Order' },
+      { name: 'Paid', typeRef: 'OrderStatus' },
+    ];
+    expect([...staleIndividualIds(prev, individuals)]).toEqual(['Created']);
+  });
+
+  it('does not flag unchanged or newly added individuals', () => {
+    const prev = new Map([['Paid', 'OrderStatus']]);
+    const individuals = [
+      { name: 'Paid', typeRef: 'OrderStatus' },
+      { name: 'Fresh', typeRef: 'Order' },
+    ];
+    expect(staleIndividualIds(prev, individuals).size).toBe(0);
+  });
+});
 describe('freeSlotNear', () => {
   it('starts at the lower left when nothing else is placed', () => {
     const slot = freeSlotNear({ x: 0, y: 0 }, [], 100);

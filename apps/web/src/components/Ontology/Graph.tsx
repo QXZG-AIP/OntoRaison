@@ -41,7 +41,7 @@ import {
   relationshipRefsByModel,
   type TAnchorProgress,
 } from './confirmations';
-import { layoutOntologyGraph, placeBeside } from './layout';
+import { layoutOntologyGraph, placeBeside, staleIndividualIds } from './layout';
 import {
   BOX_SUMMARY_FONT_SIZE,
   BOX_TITLE_FONT_SIZE,
@@ -1416,6 +1416,8 @@ export default function OntologyGraph({
     [activeDomain, activeProductId, graphLayer, ontologyId],
   );
   const positionsRef = useRef(new Map<string, OntologyVisualPosition>());
+  /** Last laid-out type class per individual; a change drops its cached position. */
+  const individualTypeRefsRef = useRef(new Map<string, string>());
   const layoutKeyRef = useRef(layoutKey);
   /** Grouping fingerprint of the last grouped layout; `null` = not yet known. */
   const viewSignatureRef = useRef<string | null>(null);
@@ -2224,12 +2226,22 @@ export default function OntologyGraph({
       layoutPrevious,
     );
     const positions = grouped.positions;
+    const staleIndividuals = staleIndividualIds(individualTypeRefsRef.current, model.individuals);
+    individualTypeRefsRef.current = new Map(
+      model.individuals.map((item) => [item.name, item.typeRef]),
+    );
     for (const [id, position] of positionsRef.current) {
       if (
         id.startsWith(METRIC_NODE_PREFIX) ||
         id.startsWith(STANDARD_NODE_PREFIX) ||
         id.startsWith(INDIVIDUAL_NODE_PREFIX)
       ) {
+        if (
+          id.startsWith(INDIVIDUAL_NODE_PREFIX) &&
+          staleIndividuals.has(id.slice(INDIVIDUAL_NODE_PREFIX.length))
+        ) {
+          continue;
+        }
         positions.set(id, position);
       }
     }

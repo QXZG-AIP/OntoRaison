@@ -149,6 +149,26 @@ export function placeBeside(
 }
 
 /**
+ * Names of individuals whose type class changed since the last layout. Their
+ * cached position must be dropped so they re-place beside the new class instead
+ * of staying beside the old one. New individuals (no previous type) are not
+ * stale — they have no cached position to drop.
+ */
+export function staleIndividualIds(
+  previousTypeRefs: ReadonlyMap<string, string>,
+  individuals: readonly { name: string; typeRef: string }[],
+): Set<string> {
+  const stale = new Set<string>();
+  for (const individual of individuals) {
+    const previous = previousTypeRefs.get(individual.name);
+    if (previous !== undefined && previous !== individual.typeRef) {
+      stale.add(individual.name);
+    }
+  }
+  return stale;
+}
+
+/**
  * Keep existing node positions. A new node sits in a free slot beside a
  * neighbor that is already placed, instead of joining a vertical stack.
  */
