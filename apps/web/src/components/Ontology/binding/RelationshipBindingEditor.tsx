@@ -9,7 +9,7 @@ import { pairPrecheck, type PairIssue } from '../validationGate';
 import { useLocalize } from '~/hooks';
 import { localizeOntologyApiError, localizeOntologyMutationError } from '../issues';
 import { DiagnosticList } from '../diagnostics/DiagnosticsSummary';
-import type { OntologyMetadata, OntologyRelationship } from '../model';
+import { parseOntology, type OntologyIndividual, type OntologyMetadata, type OntologyRelationship } from '../model';
 import {
   isTypeMismatch,
   parseBinding,
@@ -28,6 +28,7 @@ type Side = 'source' | 'target';
 type Endpoint = { connection: string; alias?: string; table?: DatabaseSchemaTable; keys: string[] };
 type Datasource = { id: string; name: string; dbtype: string };
 type Join = Record<Side, string>;
+type ValueMapRow = { sourceValue: string; individual: string };
 
 const SIDES = ['source', 'target'] as const;
 const BUTTON = 'min-h-9 rounded-lg border border-border-light px-3 text-xs hover:bg-surface-hover disabled:opacity-40';
@@ -159,6 +160,73 @@ function EndpointEditor({ className, side, value, datasources, onChange }: {
   );
 }
 
+function rowsFromMap(map: Record<string, string> | undefined): ValueMapRow[] {
+  return Object.entries(map ?? {}).map(([sourceValue, individual]) => ({ sourceValue, individual }));
+}
+
+function mapFromRows(rows: ValueMapRow[]): Record<string, string> | undefined {
+  const entries = rows
+    .map((row) => [row.sourceValue.trim(), row.individual.trim()] as const)
+    .filter(([sourceValue, individual]) => sourceValue && individual);
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+function ValueMapEditor({ side, className, individuals, rows, disabled, onChange }: {
+  side: Side;
+  className: string;
+  individuals: OntologyIndividual[];
+  rows: ValueMapRow[];
+  disabled: boolean;
+  onChange: (rows: ValueMapRow[]) => void;
+}) {
+  const localize = useLocalize();
+  const candidates = individuals.filter((item) => item.typeRef === className);
+  const addLabel = localize('com_ui_ontology_relationship_binding_value_map_add');
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-medium text-text-primary">
+        {`${localize(side === 'source' ? 'com_ui_ontology_from' : 'com_ui_ontology_to')} · ${className}`}
+      </p>
+      {rows.map((row, index) => (
+        <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-1">
+          <input
+            aria-label={localize('com_ui_ontology_relationship_binding_value_map_source')}
+            className="h-9 min-w-0 rounded-lg border border-border-light bg-presentation px-2 text-xs"
+            value={row.sourceValue}
+            disabled={disabled}
+            onChange={(event) => onChange(rows.map((item, i) => i === index ? { ...item, sourceValue: event.target.value } : item))}
+          />
+          <BindingSelect
+            label={localize('com_ui_ontology_relationship_binding_value_map_individual')}
+            value={row.individual}
+            disabled={disabled}
+            options={candidates.map((item) => ({ value: item.name, label: item.name }))}
+            onChange={(individual) => onChange(rows.map((item, i) => i === index ? { ...item, individual } : item))}
+          />
+          <button
+            type="button"
+            aria-label={localize('com_ui_ontology_relationship_binding_value_map_remove')}
+            className="rounded p-1 hover:bg-surface-hover disabled:opacity-40"
+            disabled={disabled}
+            onClick={() => onChange(rows.filter((_, i) => i !== index))}
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        aria-label={`${addLabel} · ${className}`}
+        className={`${BUTTON} inline-flex items-center gap-1`}
+        disabled={disabled}
+        onClick={() => onChange([...rows, { sourceValue: '', individual: '' }])}
+      >
+        <Plus className="size-3.5" />{addLabel}
+      </button>
+    </div>
+  );
+}
+
 export default function RelationshipBindingEditor({ ontologyId, ontologyContent, content, metadata, relationship, disabled, saving, dirty, onChange, onCancel }: {
   ontologyId: string;
   ontologyContent: string;
@@ -224,6 +292,7 @@ export default function RelationshipBindingEditor({ ontologyId, ontologyContent,
           model={model}
           relationship={relationship}
           onCancel={() => setEditing(false)}
+          ontologyContent={ontologyContent}
           onApply={(next) => {
             onChange(next);
             setEditing(false);
@@ -255,11 +324,12 @@ export default function RelationshipBindingEditor({ ontologyId, ontologyContent,
   );
 }
 
-function RelationshipForm({ content, metadata, model, relationship, onApply, onCancel }: {
+function RelationshipForm({ content, metadata, model, relationship, ontologyContent, onApply, onCancel }: {
   content: string | null;
   metadata: OntologyMetadata;
   model: BindingModel | null;
   relationship: OntologyRelationship;
+  ontologyContent: string;
   onApply: (content: string) => void;
   onCancel: () => void;
 }) {
@@ -279,7 +349,12 @@ function RelationshipForm({ content, metadata, model, relationship, onApply, onC
       source: source[index] ?? '', target: target[index] ?? '',
     }));
   });
-  const fields = JSON.stringify({ joins, endpoints: SIDES.map((side) => {
+  const individuals = parseOntology(ontologyContent).individuals;
+  const [valueMaps, setValueMaps] = useState(() => ({
+    source: rowsFromMap(existing?.source.fromValueMap),
+    target: rowsFromMap(existing?.target.toValueMap),
+  }));
+  const fields = JSON.stringify({ joins, valueMaps, endpoints: SIDES.map((side) => {
     const { connection, table, keys } = endpoints[side];
     return [connection, table?.name, keys];
   }) });
@@ -296,13 +371,20 @@ function RelationshipForm({ content, metadata, model, relationship, onApply, onC
   };
 
   const columns = (side: Side) => endpoints[side].table?.columns ?? [];
-  const mismatch = joins.some((join) => isTypeMismatch(
+  const mappedSide: Side | null = valueMaps.target.length ? 'target' : valueMaps.source.length ? 'source' : null;
+  const mismatch = !mappedSide && joins.some((join) => isTypeMismatch(
     columns('source').find((column) => column.name === join.source)?.type,
     columns('target').find((column) => column.name === join.target)?.type,
   ));
-  const complete = SIDES.every((side) => {
+  const mapsComplete = SIDES.every((side) =>
+    valueMaps[side].every((row) => row.sourceValue.trim() && row.individual.trim()),
+  );
+  const complete = mapsComplete && (mappedSide == null || joins.length === 1) && SIDES.every((side) => {
     const endpoint = endpoints[side];
     const names = new Set(columns(side).map((column) => column.name));
+    if (mappedSide === side) {
+      return Boolean(endpoint.connection && endpoint.table);
+    }
     return endpoint.connection && endpoint.table && endpoint.keys.length &&
       endpoint.keys.every((key) => names.has(key)) &&
       joins.every((join) => names.has(join[side])) &&
@@ -347,12 +429,20 @@ function RelationshipForm({ content, metadata, model, relationship, onApply, onC
       alias: endpoint.alias,
       table,
     });
-    const end = (side: Side): RelationshipBindingEnd => ({
-      className: classNames[side],
-      datasource: '',
-      keys: endpoints[side].keys,
-      joinOn: joins.map((join) => join[side]),
-    });
+    const toValueMap = mapFromRows(valueMaps.target);
+    const fromValueMap = mapFromRows(valueMaps.source);
+    const end = (side: Side): RelationshipBindingEnd => {
+      const mapped = side === 'target' ? Boolean(toValueMap) : Boolean(fromValueMap);
+      const oppositeJoin = joins.map((join) => join[side === 'source' ? 'target' : 'source']).filter(Boolean);
+      return {
+        className: classNames[side],
+        datasource: '',
+        keys: mapped && oppositeJoin.length ? oppositeJoin : endpoints[side].keys,
+        joinOn: mapped ? [] : joins.map((join) => join[side]),
+        ...(side === 'target' && toValueMap ? { toValueMap } : {}),
+        ...(side === 'source' && fromValueMap ? { fromValueMap } : {}),
+      };
+    };
     try {
       onApply(setRelationshipBinding(content ?? '', metadata, { name, source: end('source'), target: end('target') }, {
         source: selection(source, source.table),
@@ -367,6 +457,28 @@ function RelationshipForm({ content, metadata, model, relationship, onApply, onC
     <div className="space-y-3">
       {SIDES.map((side) => (
         <EndpointEditor key={side} side={side} className={classNames[side]} value={endpoints[side]} datasources={datasources} onChange={(value) => changeEndpoint(side, value)} />
+      ))}
+      {SIDES.map((side) => (
+        <ValueMapEditor
+          key={`${side}-map`}
+          side={side}
+          className={classNames[side]}
+          individuals={individuals}
+          rows={valueMaps[side]}
+          disabled={mappedSide != null && mappedSide !== side}
+          onChange={(rows) => {
+            setValueMaps((current) => ({ ...current, [side]: rows }));
+            if (valueMaps[side].length && !rows.length) {
+              const table = endpoints[side].table;
+              const keys = table?.columns.filter((column) => column.primary).map((column) => column.name) ?? [];
+              setEndpoints((current) => ({
+                ...current,
+                [side]: { ...current[side], keys },
+              }));
+              setJoins((items) => items.map((item) => ({ ...item, [side]: keys[0] ?? '' })));
+            }
+          }}
+        />
       ))}
       <div className="space-y-2">
         <p className="text-xs font-medium text-text-primary">{localize('com_ui_ontology_relationship_binding_join')}</p>
@@ -389,7 +501,7 @@ function RelationshipForm({ content, metadata, model, relationship, onApply, onC
             </button>
           </div>
         ))}
-        <button type="button" className={`${BUTTON} inline-flex items-center gap-1`} onClick={() => setJoins((items) => [...items, { source: '', target: '' }])}>
+        <button type="button" className={`${BUTTON} inline-flex items-center gap-1`} disabled={mappedSide != null} onClick={() => setJoins((items) => [...items, { source: '', target: '' }])}>
           <Plus className="size-3.5" />{localize('com_ui_ontology_relationship_binding_add_pair')}
         </button>
         {suggested.length > 0 && joins.every((join) => !join.source && !join.target) && (

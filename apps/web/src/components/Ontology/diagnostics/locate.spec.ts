@@ -43,4 +43,40 @@ describe('locateFinding', () => {
       classTab: 'properties',
     });
   });
+
+  it('maps R59 and R60 findings onto the individual YAML path', () => {
+    const typeIssue = locateFinding({
+      ruleId: 'R59',
+      severity: 'error',
+      message: "Individual 'Pending' type 'Missing' does not reference a declared class.",
+      context: { individual: 'Pending', ref: 'Missing', field: 'type' },
+    });
+    expect(typeIssue).toMatchObject({
+      targetKind: 'individual',
+      targetName: 'Pending',
+    });
+
+    const propertyIssue = locateFinding({
+      ruleId: 'R60',
+      severity: 'error',
+      message: "Individual 'Pending' property 'code' is not declared on class 'OrderStatus'.",
+      context: { individual: 'Pending', property: 'code' },
+    });
+    expect(propertyIssue).toMatchObject({
+      targetKind: 'individual',
+      targetName: 'Pending',
+    });
+
+    const schemaIssue = locateFinding({
+      ruleId: 'SCHEMA',
+      severity: 'error',
+      message: 'must have required property \'type\'',
+      location: { key: 'individuals.Pending' },
+      context: {},
+    });
+    expect(schemaIssue).toMatchObject({
+      targetKind: 'individual',
+      targetName: 'Pending',
+    });
+  });
 });

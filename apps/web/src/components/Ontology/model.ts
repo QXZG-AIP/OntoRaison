@@ -114,6 +114,18 @@ export interface OntologyStandard {
   labels?: string[];
 }
 
+/** Top-level AOL named individual (v0.10.0). `properties` is a value map, not constraints. */
+export interface OntologyIndividual {
+  id: string;
+  name: string;
+  displayName: string;
+  typeRef: string;
+  description: string;
+  aliases: string[];
+  labels: string[];
+  properties: Record<string, unknown>;
+}
+
 /** Counts of pre-v0.7.0 layouts (class-level metrics, metric-embedded standards). */
 export interface OntologyLegacyMetrics {
   classMetrics: number;
@@ -128,6 +140,7 @@ export interface OntologyModel {
   functions: OntologyFunction[];
   metrics: OntologyMetric[];
   standards: OntologyStandard[];
+  individuals: OntologyIndividual[];
   legacyMetrics: OntologyLegacyMetrics;
   error: string | null;
 }
@@ -175,6 +188,16 @@ export interface OntologyDefinitionUpdate {
 export interface OntologyStandardUpdate extends OntologyDefinitionUpdate {
   /** Omit to leave the existing labels untouched; an empty list removes them. */
   labels?: readonly string[];
+}
+
+export interface OntologyIndividualUpdate {
+  name: string;
+  displayName: string;
+  typeRef: string;
+  description: string;
+  aliases: readonly string[];
+  labels: readonly string[];
+  properties: Record<string, unknown>;
 }
 
 export interface OntologyMetricUpdate {
@@ -320,6 +343,7 @@ function emptyOntologyModel(error: string): OntologyModel {
     functions: [],
     metrics: [],
     standards: [],
+    individuals: [],
     legacyMetrics: { classMetrics: 0, embeddedStandards: 0 },
     error,
   };
@@ -354,6 +378,22 @@ function parseStandards(rawStandards: StringMap): OntologyStandard[] {
       description: readString(definition.description),
       definition: readString(definition.definition),
       labels: readStrings(definition.labels),
+    };
+  });
+}
+
+function parseIndividuals(rawIndividuals: StringMap): OntologyIndividual[] {
+  return Object.entries(rawIndividuals).map(([name, rawIndividual]) => {
+    const definition = asStringMap(rawIndividual) ?? {};
+    return {
+      id: `individual:${name}`,
+      name,
+      displayName: readString(definition.displayName) || name,
+      typeRef: readString(definition.type),
+      description: readString(definition.description),
+      aliases: readStrings(definition.aliases),
+      labels: readStrings(definition.labels),
+      properties: asStringMap(definition.properties) ?? {},
     };
   });
 }
@@ -481,6 +521,7 @@ export function parseOntology(source: string): OntologyModel {
     functions,
     metrics: parseMetrics(rawMetrics),
     standards: parseStandards(asStringMap(root.standards) ?? {}),
+    individuals: parseIndividuals(asStringMap(root.individuals) ?? {}),
     legacyMetrics,
     error: null,
   };
@@ -617,11 +658,11 @@ function renameClassReferences(
   });
 }
 
-const TERM_SECTIONS = ['classes', 'relationships', 'metrics', 'standards'] as const;
+const TERM_SECTIONS = ['classes', 'relationships', 'metrics', 'standards', 'individuals'] as const;
 
 export type OntologyTermSection = (typeof TERM_SECTIONS)[number];
 
-/** R10: classes, relationships, metrics and standards share one namespace. */
+/** R10: classes, relationships, metrics, standards and individuals share one namespace. */
 function termSectionOf(
   document: Document.Parsed<ParsedNode, true>,
   name: string,
@@ -1059,6 +1100,19 @@ export function updateOntologyDataProperty(
       ['dimensions'],
       renameExact(`${owner}.${originalName}`, `${owner}.${name}`),
     );
+    const individuals = getMap(document, ['individuals']);
+    if (individuals) {
+      for (const { value } of individuals.items) {
+        if (!isMap(value)) continue;
+        const type = value.get('type', true);
+        if (!isScalar(type) || type.value !== owner) continue;
+        const values = value.get('properties', true);
+        // Skip when a stale key already uses the target name; renaming would duplicate it.
+        if (!isMap(values) || values.has(name)) continue;
+        const pair = findPair(values, originalName);
+        if (pair && isScalar(pair.key)) pair.key.value = name;
+      }
+    }
   }
   if (!isMap(propertyPair.value)) {
     document.setIn(['classes', owner, 'properties', name], {});
@@ -1135,6 +1189,17 @@ export function deleteOntologyDataProperty(
     throw new OntologyModelError('The selected property no longer exists.');
   }
   rewriteMetricReferences(document, ['dimensions'], dropExact(`${owner}.${propertyName}`));
+  const individuals = getMap(document, ['individuals']);
+  if (individuals) {
+    for (const { value } of individuals.items) {
+      if (!isMap(value)) continue;
+      const type = value.get('type', true);
+      if (!isScalar(type) || type.value !== owner) continue;
+      const values = value.get('properties', true);
+      if (!isMap(values) || !values.delete(propertyName)) continue;
+      if (values.items.length === 0) value.delete('properties');
+    }
+  }
   return serialize(document);
 }
 
@@ -1270,6 +1335,14 @@ export function deleteOntologyClass(source: string, className: string): string {
   rewriteMetricReferences(document, ['dimensions'], (value) =>
     value === className || value.startsWith(`${className}.`) ? null : value,
   );
+  const individuals = getMap(document, ['individuals']);
+  if (individuals) {
+    for (const { key, value } of [...individuals.items]) {
+      if (!isScalar(key) || typeof key.value !== 'string') continue;
+      const type = isMap(value) ? value.get('type', true) : null;
+      if (isScalar(type) && type.value === className) individuals.delete(key.value);
+    }
+  }
   return serialize(document);
 }
 
@@ -1429,31 +1502,38 @@ export function deleteOntologyFunction(source: string, owner: string, name: stri
   return serialize(document);
 }
 
+function termEntryLabel(section: 'metrics' | 'standards' | 'individuals'): string {
+  if (section === 'metrics') {
+    return 'metric';
+  }
+  return section === 'standards' ? 'standard' : 'individual';
+}
+
 function requireTermEntry(
   document: Document.Parsed<ParsedNode, true>,
-  section: 'metrics' | 'standards',
+  section: 'metrics' | 'standards' | 'individuals',
   name: string,
 ): YAMLMap {
   const entry = getMap(document, [section, name]);
   if (!entry) {
-    const label = section === 'metrics' ? 'metric' : 'standard';
-    throw new OntologyModelError(`The selected ${label} no longer exists.`);
+    throw new OntologyModelError(`The selected ${termEntryLabel(section)} no longer exists.`);
   }
   return entry;
 }
 
 function renameTermEntry(
   document: Document.Parsed<ParsedNode, true>,
-  section: 'metrics' | 'standards',
+  section: 'metrics' | 'standards' | 'individuals',
   originalName: string,
   nextName: string,
 ): string {
-  const label = section === 'metrics' ? 'Metric' : 'Standard';
-  const name = requireTermName(nextName, `${label} name`);
+  const label = termEntryLabel(section);
+  const titled = `${label[0].toUpperCase()}${label.slice(1)}`;
+  const name = requireTermName(nextName, `${titled} name`);
   if (name !== originalName) {
     assertTermNameAvailable(document, name, section);
   }
-  return renameMapEntry(document, [section], originalName, name, label);
+  return renameMapEntry(document, [section], originalName, name, titled);
 }
 
 function setMetricReferences(
@@ -1631,6 +1711,54 @@ export function deleteOntologyStandard(source: string, name: string): string {
   return serialize(document);
 }
 
+function setIndividualProperties(
+  document: Document.Parsed<ParsedNode, true>,
+  path: string[],
+  properties: Record<string, unknown>,
+): void {
+  if (Object.keys(properties).length === 0) {
+    document.deleteIn(path);
+    return;
+  }
+  document.setIn(path, document.createNode(properties));
+}
+
+/** Creates a top-level individual of `typeRef`; the schema requires `type`. */
+export function addOntologyIndividual(source: string, typeRef: string): OntologyMutationResult {
+  const document = parseEditableDocument(source);
+  const type = requireName(typeRef, 'Individual type');
+  ensureMap(document, ['individuals']);
+  const name = uniqueTermName(document, 'newIndividual');
+  document.setIn(['individuals', name], document.createNode({ type }));
+  return { source: serialize(document), name };
+}
+
+export function updateOntologyIndividual(
+  source: string,
+  originalName: string,
+  update: OntologyIndividualUpdate,
+): OntologyMutationResult {
+  const document = parseEditableDocument(source);
+  requireTermEntry(document, 'individuals', originalName);
+  const name = renameTermEntry(document, 'individuals', originalName, update.name);
+  const path = ['individuals', name];
+  document.setIn([...path, 'type'], requireName(update.typeRef, 'Individual type'));
+  setDisplayName(document, [...path, 'displayName'], update.displayName);
+  setOptionalString(document, [...path, 'description'], update.description);
+  setOptionalAliases(document, [...path, 'aliases'], update.aliases);
+  setOptionalAliases(document, [...path, 'labels'], update.labels);
+  setIndividualProperties(document, [...path, 'properties'], update.properties);
+  return { source: serialize(document), name };
+}
+
+export function deleteOntologyIndividual(source: string, name: string): string {
+  const document = parseEditableDocument(source);
+  if (!getMap(document, ['individuals'])?.delete(name)) {
+    throw new OntologyModelError('The selected individual no longer exists.');
+  }
+  return serialize(document);
+}
+
 const PRIMITIVE_TYPES = ONTOLOGY_PRIMITIVE_TYPE_SET;
 const CARDINALITIES = ONTOLOGY_CARDINALITY_SET;
 
@@ -1731,6 +1859,11 @@ export function validateOntology(source: string): string[] {
   for (const item of model.standards) {
     if (!isValidOntologyIdentifier(item.name)) {
       issues.push(`Standard name “${item.name}” is not a valid term name.`);
+    }
+  }
+  for (const item of model.individuals) {
+    if (!isValidOntologyIdentifier(item.name)) {
+      issues.push(`Individual name “${item.name}” is not a valid term name.`);
     }
   }
   for (const item of metricIssues(model)) {

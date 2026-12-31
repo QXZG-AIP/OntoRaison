@@ -203,10 +203,22 @@
           "minItems": 1
         },
         "joinOn": {
-          "description": "FK 列（参与 join 的列）。无 bridge 时必填，有 bridge 时不可出现。target.joinOn 可省略，默认 = keys",
+          "description": "FK 列（参与 join 的列）。无 bridge 时必填，有 bridge 时不可出现。target.joinOn 可省略，默认 = keys。值映射端点不得声明 joinOn：toValueMap（target 端）时 FK 列由 source.joinOn 承载，fromValueMap（source 端）时 FK 列由 target.joinOn 承载。",
           "type": "array",
           "items": { "type": "string" },
           "minItems": 1
+        },
+        "toValueMap": {
+          "description": "target 端值映射：源列值 → 个体名（仅 target 可用）",
+          "type": "object",
+          "propertyNames": { "minLength": 1 },
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        },
+        "fromValueMap": {
+          "description": "source 端值映射：源列值 → 个体名（仅 source 可用）",
+          "type": "object",
+          "propertyNames": { "minLength": 1 },
+          "additionalProperties": { "type": "string", "minLength": 1 }
         }
       }
     },
@@ -255,17 +267,45 @@
           "if": { "required": ["bridge"] },
           "then": {
             "properties": {
-              "source": { "properties": { "joinOn": false } }
+              "source": {
+                "properties": { "joinOn": false },
+                "not": {
+                  "anyOf": [
+                    { "required": ["toValueMap"] },
+                    { "required": ["fromValueMap"] }
+                  ]
+                }
+              },
+              "target": {
+                "not": {
+                  "anyOf": [
+                    { "required": ["toValueMap"] },
+                    { "required": ["fromValueMap"] }
+                  ]
+                }
+              }
             }
           }
         },
         {
-          "if": { "not": { "required": ["bridge"] } },
-          "then": {
-            "properties": {
-              "source": { "required": ["joinOn"] }
-            }
+          "properties": {
+            "source": { "not": { "required": ["toValueMap"] } },
+            "target": { "not": { "required": ["fromValueMap"] } }
           }
+        },
+        {
+          "if": {
+            "not": { "required": ["bridge"] },
+            "properties": { "source": { "not": { "required": ["fromValueMap"] } } }
+          },
+          "then": { "properties": { "source": { "required": ["joinOn"] } } }
+        },
+        {
+          "if": {
+            "not": { "required": ["bridge"] },
+            "properties": { "source": { "required": ["fromValueMap"] } }
+          },
+          "then": { "properties": { "target": { "required": ["joinOn"] } } }
         }
       ]
     },

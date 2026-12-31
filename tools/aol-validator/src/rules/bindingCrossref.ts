@@ -4,7 +4,7 @@
  * Verbatim TypeScript port of $PY/src/aol_validator/rules/binding_crossref.py
  * (resolveOntology ← `_resolve_ontology` :29-90, collectProperties ←
  * `_collect_properties` :93-97, B1, B27 [after B1], B2, B4, B7, B11, B12,
- * B13, B29, B31). Python `None` maps to `null` for the resolution `doc`; the
+ * B13, B29, B31, B34, B37). Python `None` maps to `null` for the resolution `doc`; the
  * `_`-prefix on the Python discovery helper is dropped for the export that
  * semanticValidator.ts's file-path branch consumes.
  *
@@ -629,6 +629,142 @@ register(
       }
     }
 
+    return findings;
+  }) satisfies BindingRuleFn,
+  { ruleType: 'binding' },
+);
+
+/** Python list repr for the term strings embedded in B37 messages. */
+function pyReprList(items: string[]): string {
+  return (
+    '[' +
+    items
+      .map((value) =>
+        value.includes("'") && !value.includes('"')
+          ? `"${value}"`
+          : `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`,
+      )
+      .join(', ') +
+    ']'
+  );
+}
+
+function hasValueMap(vm: Record<string, string> | undefined): vm is Record<string, string> {
+  return vm !== undefined && Object.keys(vm).length > 0;
+}
+
+// ── B34: value-map values must be declared individuals of the endpoint class ─
+
+register(
+  'B34',
+  'value-map values must be declared individuals of the endpoint class',
+  ((bindingDoc: BindingDocument, ontologyDoc: AolDocument | null): Finding[] => {
+    const findings: Finding[] = [];
+    if (!bindingDoc.ontologyResolution) return findings; // M8 memory signal
+    if (!ontologyDoc) {
+      return findings;
+    }
+
+    for (const [relName, rb] of Object.entries(bindingDoc.relationshipBindings)) {
+      for (const role of ['target', 'source'] as const) {
+        const end = role === 'target' ? rb.target : rb.source;
+        if (end === undefined) {
+          continue;
+        }
+        const vm = role === 'target' ? end.toValueMap : end.fromValueMap;
+        if (!hasValueMap(vm)) {
+          continue;
+        }
+        const valid = new Set(
+          Object.entries(ontologyDoc.individuals)
+            .filter(([, ind]) => ind.typeRef === end.className)
+            .map(([name]) => name),
+        );
+        for (const [srcVal, indName] of Object.entries(vm)) {
+          if (!valid.has(indName)) {
+            findings.push({
+              ruleId: 'B34',
+              severity: Severity.ERROR,
+              message:
+                `Value-map ${role} of relationship '${relName}': ` +
+                `'${indName}' is not a declared individual of class ` +
+                `'${end.className}'.`,
+              location: end.location ?? rb.location,
+              context: {
+                relationship: relName,
+                side: role,
+                source_value: srcVal,
+                individual: indName,
+              },
+            });
+          }
+        }
+      }
+    }
+    return findings;
+  }) satisfies BindingRuleFn,
+  { ruleType: 'binding' },
+);
+
+// ── B37: individuals of composite-primary-key classes cannot materialize ─────
+
+register(
+  'B37',
+  'individuals of composite-primary-key classes cannot be materialized',
+  ((bindingDoc: BindingDocument, ontologyDoc: AolDocument | null): Finding[] => {
+    const findings: Finding[] = [];
+    if (!bindingDoc.ontologyResolution) return findings; // M8 memory signal
+    if (!ontologyDoc) {
+      return findings;
+    }
+
+    for (const [indName, ind] of Object.entries(ontologyDoc.individuals)) {
+      const cls = getOwn(ontologyDoc.classes, ind.typeRef);
+      if (cls === undefined || !cls.instantiable) {
+        continue; // undeclared type → R59; concept class → not materialized, ok
+      }
+      const cb = getOwn(bindingDoc.classBindings, ind.typeRef);
+      if (cb === undefined) {
+        continue;
+      }
+      let primary = cb.keys?.primary && cb.keys.primary.length > 0 ? [...cb.keys.primary] : [];
+      if (primary.length === 0 && cb.source) {
+        const first = cb.source.indexOf('.');
+        const second = first === -1 ? -1 : cb.source.indexOf('.', first + 1);
+        if (first !== -1 && second !== -1) {
+          const dsName = cb.source.slice(0, first);
+          const rtype = cb.source.slice(first + 1, second);
+          const rname = cb.source.slice(second + 1);
+          const ds = getOwn(bindingDoc.datasources, dsName);
+          const bucket =
+            ds === undefined
+              ? undefined
+              : rtype === 'tables'
+                ? ds.tables
+                : rtype === 'views'
+                  ? ds.views
+                  : rtype === 'queries'
+                    ? ds.queries
+                    : undefined;
+          const res = bucket !== undefined ? getOwn(bucket, rname) : undefined;
+          if (res?.keys?.primary && res.keys.primary.length > 0) {
+            primary = [...res.keys.primary];
+          }
+        }
+      }
+      if (primary.length >= 2) {
+        findings.push({
+          ruleId: 'B37',
+          severity: Severity.ERROR,
+          message:
+            `Individual '${indName}' belongs to class '${ind.typeRef}' ` +
+            `with composite primary key ${pyReprList(primary)}; individuals require ` +
+            `a single primary key (v1 limitation).`,
+          location: ind.location,
+          context: { individual: indName, class: ind.typeRef, primary: [...primary] },
+        });
+      }
+    }
     return findings;
   }) satisfies BindingRuleFn,
   { ruleType: 'binding' },

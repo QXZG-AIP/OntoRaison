@@ -5,7 +5,7 @@
  * entities.
  *
  * Verbatim TypeScript port of $PY/src/aol_validator/rules/cross_reference.py
- * (R9, R30). Python's `_collect_declared_names` (and the unused `declared`
+ * (R9, R30, R59). Python's `_collect_declared_names` (and the unused `declared`
  * local in R9) is dead code in the source — omitted.
  */
 
@@ -84,5 +84,28 @@ register('R30', 'from/to in relationships must reference declared classes', (doc
     }
   }
 
+  return findings;
+});
+
+// ── R59: individual type must reference a declared class ────────────────────────
+
+register('R59', 'Individual type must reference a declared class', (doc: AolDocument): Finding[] => {
+  const findings: Finding[] = [];
+  const classNames = collectClassNames(doc);
+  for (const indName of Object.keys(doc.individuals)) {
+    const indDef = doc.individuals[indName];
+    const val = indDef.typeRef;
+    if (val && !isQualified(val) && !classNames.has(val)) {
+      findings.push({
+        ruleId: 'R59',
+        severity: Severity.ERROR,
+        message:
+          `Individual '${indName}' type '${val}' ` +
+          `does not reference a declared class.`,
+        location: indDef.location,
+        context: { individual: indName, ref: val, field: 'type' },
+      });
+    }
+  }
   return findings;
 });

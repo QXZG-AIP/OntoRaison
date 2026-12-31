@@ -61,6 +61,7 @@ const SCHEMA_PATH_LABEL_KEYS: Record<string, string> = {
   relationships: 'com_ui_ontology_entity_relationship',
   metrics: 'com_ui_ontology_entity_metric',
   standards: 'com_ui_ontology_entity_standard',
+  individuals: 'com_ui_ontology_entity_individual',
 };
 
 type SchemaPathTarget = { label: string; name: string; isOntology: boolean };
@@ -140,6 +141,7 @@ const TARGET_LABEL_KEYS: Record<LocatedIssue['targetKind'], string | null> = {
   relationship: 'com_ui_ontology_entity_relationship',
   metric: 'com_ui_ontology_entity_metric',
   standard: 'com_ui_ontology_entity_standard',
+  individual: 'com_ui_ontology_entity_individual',
   binding: null,
 };
 
@@ -205,7 +207,14 @@ function formatDiagnostic(localize: Localize, issue: LocatedIssue): string {
     const ref = typeof context.ref === 'string' ? context.ref : null;
     const field = typeof context.field === 'string' ? context.field : context.endpoint;
     if (!path && typeof field === 'string' && issue.targetName) {
-      const section = issue.targetKind === 'metric' ? 'metrics' : 'relationships';
+      const section =
+        issue.targetKind === 'metric'
+          ? 'metrics'
+          : issue.targetKind === 'individual'
+            ? 'individuals'
+            : issue.targetKind === 'standard'
+              ? 'standards'
+              : 'relationships';
       path = diagnosticPath([section, issue.targetName, field]);
     }
     if (ref && issue.ruleId && /^(R9|R30|R53|R54|R55|R58)$/.test(issue.ruleId)) {
@@ -261,6 +270,16 @@ function formatDiagnostic(localize: Localize, issue: LocatedIssue): string {
       case 'R57':
         setPath('metrics', context.metric, 'facts');
         detail = text('metric_facts', { missing: Array.isArray(context.missing) ? context.missing.join(', ') : value(context.missing) });
+        break;
+      case 'R59':
+        setPath('individuals', context.individual, 'type');
+        detail = text('reference', { ref: value(ref) });
+        break;
+      case 'R60':
+        setPath('individuals', context.individual, 'properties', context.property);
+        detail = typeof context.reason === 'string'
+          ? text('individual_value', { reason: context.reason })
+          : text('fallback', { rule: issue.ruleId });
         break;
       case 'B1':
         setPath('boundOntology');
@@ -346,6 +365,23 @@ function formatDiagnostic(localize: Localize, issue: LocatedIssue): string {
         detail = text('choices', {
           actual: value(context.datasource),
           values: Array.isArray(context.allowed) ? context.allowed.join(', ') : value(context.allowed),
+        });
+        break;
+      case 'B34':
+        setPath('relationshipBindings', rel, context.side, context.side === 'source' ? 'fromValueMap' : 'toValueMap');
+        detail = text('reference', { ref: value(context.individual) });
+        break;
+      case 'B36':
+        setPath('relationshipBindings', rel, context.side);
+        detail = Array.isArray(context.problems)
+          ? text('value_map_keys', { problems: context.problems.join('; ') })
+          : text('value_map_mode');
+        break;
+      case 'B37':
+        setPath('classBindings', context.class, 'keys', 'primary');
+        detail = text('individual_composite_key', {
+          individual: value(context.individual),
+          keys: Array.isArray(context.primary) ? context.primary.join(', ') : value(context.primary),
         });
         break;
     }

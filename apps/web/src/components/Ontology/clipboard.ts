@@ -42,6 +42,9 @@ function takenNames(model: OntologyModel): Set<string> {
   for (const item of model.standards) {
     taken.add(item.name);
   }
+  for (const item of model.individuals) {
+    taken.add(item.name);
+  }
   return taken;
 }
 
@@ -109,7 +112,7 @@ function pasteClass(source: string, clipboard: Extract<OntologyClipboard, { kind
   }
   const document = parseEditableDocument(source);
   if (!getMap(document, ['classes'])) {
-    document.set('classes', {});
+    document.set('classes', document.createNode({}));
   }
   const name = availableName(source, clipboard.name);
   document.setIn(['classes', name], document.createNode(snippet.contents.toJS(snippet)));

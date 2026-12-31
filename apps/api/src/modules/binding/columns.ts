@@ -292,13 +292,19 @@ export async function collectBindingColumnIssues(
     const source = await loadColumns(sourceTable);
     const target = await loadColumns(targetTable);
     if (!source || !target) continue;
-    if (sourceKeys.some((key) => !findColumn(source.columns, key)) ||
-      targetKeys.some((key) => !findColumn(target.columns, key))) {
+    // B36: a non-empty value map marks an endpoint whose keys name the OPPOSITE
+    // resource's column; its own datasource is only a structural placeholder.
+    const fromValueMap = asStringMap(from?.fromValueMap);
+    const toValueMap = asStringMap(to?.toValueMap);
+    const sourceColumns = fromValueMap && Object.keys(fromValueMap).length > 0 ? target.columns : source.columns;
+    const targetColumns = toValueMap && Object.keys(toValueMap).length > 0 ? source.columns : target.columns;
+    if (sourceKeys.some((key) => !findColumn(sourceColumns, key)) ||
+      targetKeys.some((key) => !findColumn(targetColumns, key))) {
       issues.push(invalidJoin);
       continue;
     }
     if (!hasBridge) {
-      if (!validJoin(source.columns, left, target.columns, right)) issues.push(invalidJoin);
+      if (!validJoin(sourceColumns, left, targetColumns, right)) issues.push(invalidJoin);
       continue;
     }
 

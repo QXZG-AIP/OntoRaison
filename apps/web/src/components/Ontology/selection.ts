@@ -37,6 +37,10 @@ export function selectionForTarget(
     const value = model.standards.find((item) => item.name === target.name);
     return value ? { kind: 'standard', value } : null;
   }
+  if (target.kind === 'individual') {
+    const value = model.individuals.find((item) => item.name === target.name);
+    return value ? { kind: 'individual', value } : null;
+  }
   return null;
 }
 

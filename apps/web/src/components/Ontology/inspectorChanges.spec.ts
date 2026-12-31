@@ -19,6 +19,8 @@ const cleanForm: InspectorFormValues = {
   required: false,
   definition: '',
   guidance: '',
+  typeRef: '',
+  properties: {},
 };
 
 function form(overrides: Partial<InspectorFormValues>): InspectorFormValues {
@@ -203,6 +205,36 @@ describe('hasUnsavedInspectorChanges', () => {
         metric,
         form({ name: 'output', displayName: 'Output', aliases: ['Yield', 'Throughput'] }),
       ),
+    ).toBe(true);
+  });
+
+  it('treats individual type, labels and property values as editable fields', () => {
+    const individual: InspectorSelection = {
+      kind: 'individual',
+      value: {
+        name: 'Pending',
+        displayName: 'Pending',
+        aliases: ['Wait'],
+        description: 'Waiting',
+        typeRef: 'OrderStatus',
+        labels: ['ops'],
+        properties: { code: 'pending' },
+      },
+    };
+    const clean = form({
+      name: 'Pending',
+      displayName: 'Pending',
+      aliases: ['Wait'],
+      description: 'Waiting',
+      typeRef: 'OrderStatus',
+      labels: ['ops'],
+      properties: { code: 'pending' },
+    });
+    expect(hasUnsavedInspectorChanges(individual, clean)).toBe(false);
+    expect(hasUnsavedInspectorChanges(individual, { ...clean, typeRef: 'Shipment' })).toBe(true);
+    expect(hasUnsavedInspectorChanges(individual, { ...clean, labels: ['ops', 'qa'] })).toBe(true);
+    expect(
+      hasUnsavedInspectorChanges(individual, { ...clean, properties: { code: 'wait' } }),
     ).toBe(true);
   });
 });

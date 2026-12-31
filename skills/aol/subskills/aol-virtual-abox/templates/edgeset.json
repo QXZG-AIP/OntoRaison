@@ -4,18 +4,18 @@
   "binding": "qxzg.erp.pg",
   "edges": [
     {
-      "source": "qxzg.erp@1.0.0:PurchaseOrder/billno=PO-001",
-      "target": "qxzg.erp@1.0.0:Supplier/supplier_code=S001",
-      "properties": {}
+      "source": "qxzg.erp@1.1.0:PurchaseOrder/billno=PO-001",
+      "target": "qxzg.erp@1.1.0:Supplier/supplier_code=S001",
+      "properties": { "supplySince": "2026-01-01" }
     },
     {
-      "source": "qxzg.erp@1.0.0:PurchaseOrder/billno=PO-002",
-      "target": "qxzg.erp@1.0.0:Supplier/supplier_code=S001",
-      "properties": {}
+      "source": "qxzg.erp@1.1.0:PurchaseOrder/billno=PO-002",
+      "target": "qxzg.erp@1.1.0:Supplier/supplier_code=S001",
+      "properties": { "supplySince": "2026-01-01" }
     }
   ],
   "notes": [
     "PO-003 的 supplier_code 为 NULL，不产生边（spec §4.2）",
-    "properties 为空对象 = 关系绑定未声明 props（边属性为空）；声明了 props 时按 mappings 从 props 资源列取值写入"
+    "supplySince 按 suppliedBy.props.mappings 从 props 资源列 supplier_valid_from 取值写入（date）；未声明 props 的关系边 properties 为空对象"
   ]
 }

@@ -144,7 +144,7 @@ platforms: [linux, macos, windows]
    - **V3** 多绑定已显式选定
    - **V4** `queries` 资源不含 `${LAST_SYNC_TIME}`（含则拒绝内联并改查底层表/视图；含 `${ENV_VAR}` 须先解析真实值）
    - **V5** 过滤与分组属性均在 `mappings` 中（反查为物理列名）
-   - **V6** 下钻路径上的关系均在 `relationshipBindings` 中（或走 R3b 声明探查来源）
+   - **V6** 下钻路径上的关系均在 `relationshipBindings` 中（或走 R3b 声明探查来源）；值映射端点的映射值须指向端点类已声明个体
 2. **八条数据分析口径铁律（G1–G8）**：
    - **G1 Guidance 权威与语义边选择**：区分结构包含边（`containsStations`）与业务计件边（`hasStationPaypoint`），严格按 `guidance` 指定路径汇总。
    - **G2 不可加指标守卫**：均值（`avgCycleSeconds`）与比率（达成率、紧急订单占比、毛利率）上卷到粗粒度或计算全局总计行时，**严禁对下层均值/比率再取 `AVG` 或 `SUM`**，必须回事实表或按 `SUM(分子) / NULLIF(SUM(分母), 0)` 重算；SQLite 还必须把分子转为 `REAL`，否则整数除法会截断。

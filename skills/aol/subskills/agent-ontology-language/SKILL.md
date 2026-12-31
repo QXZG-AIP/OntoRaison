@@ -1,6 +1,6 @@
 ---
 name: agent-ontology-language
-description: Reference for AOL (Agent Ontology Language) syntax and rules — classes, relationships, cardinality, functions, top-level metrics and standards, naming, YAML/JSON format, and JSON Schema validation. Use when AOL syntax, data types, constraints, or validation rules are needed.
+description: Reference for AOL (Agent Ontology Language) syntax and rules — classes, relationships, cardinality, functions, top-level metrics, standards and named individuals, naming, YAML/JSON format, and JSON Schema validation. Use when AOL syntax, data types, constraints, or validation rules are needed.
 version: 1.0.0
 author: QXZG
 license: Apache-2.0
@@ -29,13 +29,13 @@ AOL 是面向 AI 智能体的轻量级本体语言，简化 OWL2/RDF/RDFS，以 
 - **可互操作**：与 RDF/Turtle/OWL2 双向映射
 - **动作感知**：一等 Action/Tool/Goal/State 支持（P2，当前未定义）
 
-**当前范围**：P1 核心覆盖 **类（Classes）**、**属性（Properties）**。AOL 为纯 TBox 语言（v0.3.0+），不包含 ABox/实例语义。P2 智能体扩展（Actions/Rules/Goals/States）见 `agent-ext.md`，不在本技能范围。
+**当前范围**：P1 核心覆盖 **类（Classes）**、**属性（Properties）**、**关系（Relationships）**、**指标（Metrics）**、**评判标准（Standards）** 与 **命名个体（Individuals）**。业务数据实例不写进本体文件；命名个体是本体显式命名的参考知识实例（见 §11），不是随业务数据同步的 ABox。P2 智能体扩展（Actions/Rules/Goals/States）见 `agent-ext.md`，不在本技能范围。
 
 ---
 
 ## 2. 文件结构与顶层字段
 
-一个 AOL 文件描述一个本体，只有以下 10 个顶层字段：
+一个 AOL 文件描述一个本体，只有以下 11 个顶层字段：
 
 | 字段 | 必填 | 类型 | 说明 |
 |---|---|---|---|
@@ -49,6 +49,7 @@ AOL 是面向 AI 智能体的轻量级本体语言，简化 OWL2/RDF/RDFS，以 
 | `relationships` | ❌ | map | 关系定义 |
 | `metrics` | ❌ | map | 指标定义（见 §10） |
 | `standards` | ❌ | map | 评判标准定义（见 §10） |
+| `individuals` | ❌ | map | 命名个体定义（见 §11） |
 
 > ⚠️ **严格模式**：未声明的顶层字段视为错误（`additionalProperties: false`）。
 
@@ -68,11 +69,11 @@ classes:
 
 `description` 为可选描述字段，不参与推理。接受任意长度的字符串——短至一行提示，长至多行正式文档。
 
-出现位置：顶层（head）、类、函数定义、指标定义（见 §10）、评判标准定义（见 §10）、关系、类内属性约束。
+出现位置：顶层（head）、类、函数定义、指标定义（见 §10）、评判标准定义（见 §10）、命名个体（见 §11）、关系、类内属性约束。
 
 ### 2.2 `displayName`（显示名称）
 
-`displayName` 为术语的人类可读显示名（如「采购订单」），供 UI / 智能体对话呈现；术语名（`PurchaseOrder`）是机器规范身份，用于引用，**不可被替代**。可中文、不参与推理；顶层 / 类 / 关系为可选，函数定义（见 §9）、指标定义与指标评判标准定义（见 §10）内为**必填**（`minLength: 1`）；属性不可用（属性用 `description`）。
+`displayName` 为术语的人类可读显示名（如「采购订单」），供 UI / 智能体对话呈现；术语名（`PurchaseOrder`）是机器规范身份，用于引用，**不可被替代**。可中文、不参与推理；顶层 / 类 / 关系 / 命名个体为可选，函数定义（见 §9）、指标定义与指标评判标准定义（见 §10）内为**必填**（`minLength: 1`）；属性不可用（属性用 `description`）。
 
 **回退规则**：声明了 `displayName` → 用它显示；未声明 → 用术语名（key）显示。
 
@@ -80,10 +81,10 @@ classes:
 
 `aliases` 为术语的**别名 / 同义词列表**（同义词 / 简称 / 行话），供检索命中与呈现层同义词提示；对标 SKOS 的 `skos:altLabel`（`displayName` 对标 `rdfs:label`，见 §2.2）。
 
-- **出现位置**：仅类（§6）与指标（§10）可用；关系、函数定义、评判标准定义、属性约束与顶层写了即被 schema 报未知属性。
+- **出现位置**：仅类（§6）、指标（§10）与命名个体（§11）可用；关系、函数定义、评判标准定义、属性约束与顶层写了即被 schema 报未知属性。
 - **约束**：可选；`string[]`、`minItems: 1`、`uniqueItems: true`，元素 `minLength: 1`；无 pattern（任意 UTF-8，中文可用）；`aliases: []` 不合法（写了至少 1 项）。
 - **不可作引用名**：任何引用位置（`facts` / `dimensions` / `derivedFrom` / `judgedBy` / `from` / `to`）写别名即未定义术语，照旧报错；引用一律写规范术语名或 `Prefix:Term`。
-- **不进术语命名空间**：别名不是术语名，不参与类 / 关系 / 指标 / 标准的四方唯一命名空间（R10）；不同术语共用同一别名合法。
+- **不进术语命名空间**：别名不是术语名，不参与类 / 关系 / 指标 / 标准 / 个体的五方唯一命名空间（R10）；不同术语共用同一别名合法。
 - **不参与推理，不进 `displayName` 回退链**：显示名解析规则（§2.2）不受别名影响。
 
 ### 2.4 版本字段（`version` / `aolVersion`）
@@ -104,10 +105,10 @@ classes:
 
 `labels` 为术语的**分类标签列表**（业务域归类是典型用法，如 `Product → [商品]`、`PaymentMethod → [支付]`），供按域分组浏览与精确过滤；对标 LPG tag 惯例，**刻意区别于 `aliases`（同义词，见 §2.3）**。
 
-- **出现位置**：类（§6）、关系（§7）、指标与评判标准（§10）可用；函数定义（§9）、属性约束（§8）与顶层写了即被 schema 报未知属性。
+- **出现位置**：类（§6）、关系（§7）、指标与评判标准（§10）、命名个体（§11）可用；函数定义（§9）、属性约束（§8）与顶层写了即被 schema 报未知属性。
 - **约束**：可选；`string[]`、`minItems: 1`、`uniqueItems: true`，元素 `minLength: 1`；无 pattern（任意 UTF-8，中文可用）；`labels: []` 不合法（写了至少 1 项）。不写完全合法。
 - **不可作引用名**：任何引用位置（`facts` / `dimensions` / `derivedFrom` / `judgedBy` / `from` / `to`）写标签值即未定义术语，照旧报错。
-- **不进术语命名空间**：不参与 R10 四方唯一；不同术语共用同一标签合法。
+- **不进术语命名空间**：不参与 R10 五方唯一；不同术语共用同一标签合法。
 - **不参与推理，不进 `displayName` 回退链，不进全文索引**：按域取术语走精确过滤（如 `MATCH (c:Class) WHERE '支付' IN c.labels RETURN c.name`）。
 - **与图 Label 区分**：labels 是图节点属性，不是节点 Label（元类名）。
 
@@ -134,7 +135,7 @@ AOL 采用模块化命名空间：每个本体文件就是一个模块，`ontolo
 
 ### 4.1 `ontology` 即模块命名空间
 
-`ontology` 值是本体在世界中的唯一标识，同时充当本模块内所有术语（类、关系）的命名空间。模块内术语的规范身份为 `<ontology>:<localName>`。
+`ontology` 值是本体在世界中的唯一标识，同时充当本模块内所有术语（类、关系、指标、评判标准、命名个体）的命名空间。模块内术语的规范身份为 `<ontology>:<localName>`。
 
 ### 4.2 引用形态
 
@@ -448,7 +449,7 @@ classes:
 
 ## 10. 指标（metrics）与评判标准（standards）
 
-`metrics` 是本体顶层字段：指标名 → 指标定义。指标是模块级术语，规范身份为 `<ontology>:<metricName>`，与类、关系、评判标准同一命名空间（四者不得重名）。指标描述「能回答什么量、从哪些业务过程算、能按什么切」；真正调用外部库仍走类的 `functions`。
+`metrics` 是本体顶层字段：指标名 → 指标定义。指标是模块级术语，规范身份为 `<ontology>:<metricName>`，与类、关系、评判标准、命名个体同一命名空间（五者不得重名）。指标描述「能回答什么量、从哪些业务过程算、能按什么切」；真正调用外部库仍走类的 `functions`。
 
 指标名遵循术语名规则（§3），不得为数据类型关键字（§5），建议用名词。
 
@@ -549,7 +550,45 @@ metrics:
 
 ---
 
-## 11. YAML 简写规则
+## 11. 命名个体（individuals）
+
+`individuals` 是本体顶层字段：个体名 → 个体定义。命名个体是**由本体显式命名、具有稳定语义身份的参考知识实例**（如订单状态 `Pending` / `Approved` / `Closed`、币种 `CNY` / `USD`），不是类定义，也不是随业务数据同步的 ABox 实例。个体的规范身份为 `<ontology>:<individualName>`。
+
+个体名遵循术语名规则（§3），不得为数据类型关键字，建议用大驼峰（`Approved`）。
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `type` | string（refString） | 是 | 所属类引用（本体内类名或 `Prefix:Class`），**单值**——一个个体恰属一个类 |
+| `displayName` | string | 否 | 人类可读显示名（`minLength: 1`，缺省回退个体名，见 §2.2） |
+| `description` | string | 否 | 描述，不参与推理（见 §2.1） |
+| `aliases` | string[] | 否 | 别名，仅检索与呈现，不可作引用名（见 §2.3） |
+| `labels` | string[] | 否 | 分类标签，仅分组与精确过滤，不进全文索引（见 §2.5） |
+| `properties` | map | 否 | 数据属性**取值** map：键须为所属类已声明的数据属性名，值须符合该属性约束 |
+
+`properties` 是取值 map，不是约束 map。结构校验只查形状（map + 任意值）；键存在性与值合规由语义校验器承担（R60）。`required` 属性必须给出取值。
+
+- **五方唯一**：个体名与类 / 关系 / 指标 / 标准处于同一命名空间，两两不得重名（R10）。
+- **禁 punning**：同一个名字不能既是类又是个体（`classes.Approved` 与 `individuals.Approved` 不可共存）。
+- **类型引用**：未限定 `type` 须解析到本模块已声明类（R59）；限定引用 `Prefix:Class` 在 v1 跳过校验与 `individualType` 边。`type` 原文恒落 `Individual.type`。
+- **v1 关系端点仍只引用类**；个体通过绑定值映射连接业务值（见 `aol-data-binding`）。
+- **物化**：`instantiable: true`（默认）类的个体物化为该类 ABox 实例；ABox 身份为 `<ontology>@<version>:<Class>/name=<individualName>`，合并键是保留属性 `name`，值恒为个体名。`instantiable: false` 类的个体合法但不物化。复合主键类不可物化（B37）。本地不落库路径按 `aol-virtual-abox` 的值映射把业务值解读为同身份的虚拟实例。
+- **R60 v1 范围**：只校验标量约束（`type` / `min` / `max` / `minLength` / `maxLength` / `pattern` / `enum`）与 `required` 存在性；数组 `items`、数组长度 / 唯一性、对象嵌套以及 `minCount` / `maxCount` 在 v1 **不校验**。
+
+```yaml
+individuals:
+  Approved:
+    type: OrderStatus
+    displayName: 已审批
+    aliases: [已通过]
+    labels: [采购]
+    properties:
+      code: APPROVED
+      sortOrder: 2
+```
+
+---
+
+## 12. YAML 简写规则
 
 | 场景 | 完整写法 | 简写 |
 |---|---|---|
@@ -564,7 +603,7 @@ YAML 文件约定：
 
 ---
 
-## 12. JSON 格式要点
+## 13. JSON 格式要点
 
 JSON 与 YAML 语义完全一致，仅语法差异：
 
@@ -579,10 +618,10 @@ JSON 与 YAML 语义完全一致，仅语法差异：
 
 ---
 
-## 13. 保留关键字清单
+## 14. 保留关键字清单
 
-**顶层**（9 个）：
-`ontology`、`version`、`displayName`、`description`、`imports`、`classes`、`relationships`、`metrics`、`standards`
+**顶层**（11 个）：
+`ontology`、`version`、`aolVersion`、`displayName`、`description`、`imports`、`classes`、`relationships`、`metrics`、`standards`、`individuals`
 
 **类专属**（3 个）：
 `instantiable`、`properties`、`functions`
@@ -590,11 +629,11 @@ JSON 与 YAML 语义完全一致，仅语法差异：
 **类/关系通用**：
 `displayName`
 
-**类/指标通用字段**（可选）：
-`aliases`（仅类与指标可用，不可作引用名；见 §2.3）
+**类/指标/个体通用字段**（可选）：
+`aliases`（类、指标与命名个体可用，不可作引用名；见 §2.3）
 
-**类/关系/指标/标准通用字段**（可选）：
-`labels`（四类术语可用，不可作引用名、不进全文索引；见 §2.5）
+**类/关系/指标/标准/个体通用字段**（可选）：
+`labels`（五类术语可用，不可作引用名、不进全文索引；见 §2.5）
 
 **函数定义专属**（3 个，均必填）：
 `displayName`、`description`、`definition`
@@ -604,6 +643,9 @@ JSON 与 YAML 语义完全一致，仅语法差异：
 
 **评判标准定义专属**（本体顶层 `standards`，3 个均必填）：
 `displayName`、`description`、`definition`
+
+**命名个体定义专属**（本体顶层 `individuals`，`type` 必填）：
+`type`、`properties`
 
 **关系专属**（3 个）：
 `from`、`to`、`properties`
@@ -624,7 +666,7 @@ JSON 与 YAML 语义完全一致，仅语法差异：
 
 ---
 
-## 14. 校验规则
+## 15. 校验规则
 
 基于 `references/aol.schema.json`（JSON Schema 2020-12）：
 
@@ -635,17 +677,18 @@ JSON 与 YAML 语义完全一致，仅语法差异：
 3. 类定义 `classDef`：`additionalProperties: false`，只有 7 个允许字段：`instantiable` / `description` / `displayName` / `aliases` / `labels` / `properties` / `functions`
 4. 函数定义 `functionDef`：`additionalProperties: false`，`required: [displayName, description, definition]`——三个字段均必填
 5. 指标定义 `metricDef`：`additionalProperties: false`，`required: [displayName, description, guidance, facts]`——`facts` 至少 1 项；`dimensions` 项可写 `Class.prop`；可选 `dimensions` / `derivedFrom` / `judgedBy` / `aliases` / `labels`（五者均为 array，`uniqueItems`；`dimensions` 用 `dimensionRef`，`derivedFrom` / `judgedBy` 用 `refString`，`aliases` 与 `labels` 为普通字符串且带 `minItems: 1`、item `minLength: 1`）。顶层 `standards`：`additionalProperties: standardDef`、`propertyNames: termName`；`standardDef` 为 `additionalProperties: false`、`required: [displayName, description, definition]`，可选 `labels`
-6. 关系 `relationshipDef`：`additionalProperties: false`，`required: [from, to]`，允许 `from`/`to`/`cardinality`/`displayName`/`description`/`labels`/`properties`（共 7 个字段）。`from` / `to` 均为单值 refString——不接受数组，`pairs` 键会被 `additionalProperties` 判为未知属性
-7. 属性约束 `propertyConstraint`：`additionalProperties: false`，包含数据约束 + 关系特性 + 基数
-8. 所有术语名（类名、属性名、函数名、指标名、评判标准名）必须匹配 `^[A-Za-z_][A-Za-z0-9_-]*$`
-9. 数据类型必须为 10 种枚举值之一
-10. 基数必须为 4 种枚举值之一
+6. 个体定义 `individualDef`：`additionalProperties: false`，`required: [type]`；`type` 为单值 `refString`；可选 `displayName` / `description` / `aliases` / `labels` / `properties`（取值 map，结构层只查 object）。顶层 `individuals`：`additionalProperties: individualDef`、`propertyNames: termName`。语义规则 R59（`type` 引用已声明类）与 R60（`properties` 键与值合规；v1 只校验标量子集）
+7. 关系 `relationshipDef`：`additionalProperties: false`，`required: [from, to]`，允许 `from`/`to`/`cardinality`/`displayName`/`description`/`labels`/`properties`（共 7 个字段）。`from` / `to` 均为单值 refString——不接受数组，`pairs` 键会被 `additionalProperties` 判为未知属性
+8. 属性约束 `propertyConstraint`：`additionalProperties: false`，包含数据约束 + 关系特性 + 基数
+9. 所有术语名（类名、属性名、函数名、指标名、评判标准名、个体名）必须匹配 `^[A-Za-z_][A-Za-z0-9_-]*$`
+10. 数据类型必须为 10 种枚举值之一
+11. 基数必须为 4 种枚举值之一
 
 > 详细的 Schema 校验规则见 `references/aol-schema-rules.md`。
 
 ---
 
-## 15. 本体构建步骤
+## 16. 本体构建步骤
 
 按以下顺序构建一个完整的 AOL 本体：
 
@@ -713,11 +756,32 @@ JSON 与 YAML 语义完全一致，仅语法差异：
          按已支付明细汇总件数。
    ```
 
-8. **校验**：使用 `references/aol.schema.json` 进行结构校验
+8. **定义顶层评判标准**（可选）：`displayName` / `description` / `definition` 三必填，`definition` 为多行 Markdown 评判规则（见 §10）
+   ```yaml
+   standards:
+     healthLine:
+       displayName: 毛利健康线
+       description: 毛利率是否达到健康水平
+       definition: |
+         - 毛利率 ≥ 30% → 健康
+         - 毛利率 < 30% → 关注
+   ```
+
+9. **定义命名个体**（可选）：`type` 写所属类，`properties` 写该类数据属性的取值；个体名不得与类 / 关系 / 指标 / 标准重名
+   ```yaml
+   individuals:
+     Approved:
+       type: OrderStatus
+       displayName: 已审批
+       properties:
+         code: APPROVED
+   ```
+
+10. **校验**：使用 `references/aol.schema.json` 进行结构校验
 
 ---
 
-## 16. 完整示例
+## 17. 完整示例
 
 以下示例覆盖 P1 所有核心特性：平铺类、全局关系、类内数据属性、函数定义。
 
@@ -774,7 +838,7 @@ relationships:
 
 ---
 
-## 17. 常见错误与最佳实践
+## 18. 常见错误与最佳实践
 
 ### ❌ 常见错误
 
@@ -795,5 +859,6 @@ relationships:
 6. **善用 `cardinality`**：明确关系的基数约束，提高本体精确度
 7. **一个关系名一对端点**：同一关系在不同 (from, to) 组合下语义或基数不同时，按语义拆成多个关系（如 `hasStationPaypoint` / `hasAssetPaypoint`），不用 `pairs`
 8. **函数定义完整**：`functions.<name>` 必须同时提供 `displayName`（非空显示名）、`description`（简要描述）、`definition`（Markdown 纯文本：调用类型 / 接口签名 / 调用说明 / 约束）
-9. **指标与评判标准定义完整**：顶层 `metrics.<name>` 必须提供 `displayName` / `description` / `guidance` / `facts`；指标名不得与类名 / 关系名 / 标准名相同（R10）；引用必须存在（R53–R55、R58）；顶层 `standards.<name>` 必须提供 `displayName` / `description` / `definition`
-10. **提供 `displayName`**：为类和关系提供简短中文显示名（如 `采购订单`），UI/智能体呈现更友好；缺省会回退用术语名
+9. **指标与评判标准定义完整**：顶层 `metrics.<name>` 必须提供 `displayName` / `description` / `guidance` / `facts`；指标名不得与类名 / 关系名 / 标准名 / 个体名相同（R10 五方唯一）；引用必须存在（R53–R55、R58）；顶层 `standards.<name>` 必须提供 `displayName` / `description` / `definition`
+10. **命名个体**：顶层 `individuals.<name>` 必须提供单值 `type`；`properties` 写取值而非约束；同名不得既是类又是个体；`required` 属性必须有值（R59 / R60）
+11. **提供 `displayName`**：为类、关系和命名个体提供简短中文显示名（如 `采购订单`），UI/智能体呈现更友好；缺省会回退用术语名

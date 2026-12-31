@@ -430,6 +430,7 @@ export type {
   ClassDef,
   FunctionDef,
   ImportDef,
+  IndividualDef,
   MetricDef,
   PropertyConstraint,
   RelationshipDef,

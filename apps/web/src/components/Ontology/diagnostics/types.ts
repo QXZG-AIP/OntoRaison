@@ -10,6 +10,7 @@ export type IssueTargetKind =
   | 'relationship'
   | 'metric'
   | 'standard'
+  | 'individual'
   | 'binding';
 
 export type ClassTab =

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseOntology } from '../model';
-import { buildDomains, domainGroupId, labeledClassNames, labeledRelationshipNames } from './index';
+import { buildDomains, domainGroupId, domainIndividualNames, labeledClassNames, labeledRelationshipNames } from './index';
 
 describe('domain aggregation', () => {
   it('aggregates labels from all four term kinds and sorts by name', () => {
@@ -70,5 +70,44 @@ classes:
 
   it('produces a domain-prefixed group id distinct from product view ids', () => {
     expect(domainGroupId('员工')).toBe(`domain:${encodeURIComponent('员工')}`);
+  });
+
+  it('aggregates labeled individuals and resolves domain visibility by own label or owning class', () => {
+    const model = parseOntology(`ontology: workforce
+version: 0.10.0
+displayName: Workforce
+classes:
+  Employee:
+    displayName: Employee
+    labels: [Staff, Reporting]
+  Store:
+    displayName: Store
+    labels: [Staff]
+  Bare:
+    displayName: Bare
+individuals:
+  alice:
+    displayName: Alice
+    type: Employee
+    labels: [Staff]
+  bob:
+    displayName: Bob
+    type: Store
+  stray:
+    displayName: Stray
+    type: Bare
+`);
+
+    const staff = buildDomains(model).find((domain) => domain.name === 'Staff')!;
+    expect(staff.individualNames).toEqual(['alice']);
+
+    // Visible when the individual's own label matches, or its owning class carries the label.
+    expect(domainIndividualNames(model, 'Staff')).toEqual(['alice', 'bob']);
+    expect(domainIndividualNames(model, 'Reporting')).toEqual(['alice']);
+    // Neither the individual nor its owning class is labeled: invisible in every domain.
+    for (const domain of buildDomains(model)) {
+      expect(domain.individualNames).not.toContain('stray');
+      expect(domainIndividualNames(model, domain.name)).not.toContain('stray');
+    }
   });
 });

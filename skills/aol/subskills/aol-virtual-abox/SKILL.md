@@ -82,7 +82,7 @@ platforms: [linux, macos, windows]
 逐项过一遍，任一不通过 → 停止并如实报告（话术见 `references/sql-recipes.md` 配方 0），**不得生成猜测性 SQL**：
 
 - V1 类已绑定？V2 `keys.primary` 三层可解析？V3 多绑定已显式选定？
-- V4 `queries` 资源不含 `${LAST_SYNC_TIME}`？V5 过滤属性在 `mappings` 中？V6 展开链上关系绑定齐全？
+- V4 `queries` 资源不含 `${LAST_SYNC_TIME}`？V5 过滤属性在 `mappings` 中？V6 展开链上关系绑定齐全，且值映射端点的映射值指向的个体在端点类中已声明？
 
 ### 步骤 3：按意图选配方，生成 SQL
 
@@ -124,6 +124,7 @@ stdout 是裸行数组（每行一个 dict）。错误分流：
 
 - 行 → 虚拟实例：按 `templates/instance.json` 形态组装（身份串 + properties + relationships）。
 - 展开 → 边集：父实例按身份去重，子实例聚合为列表（`templates/edgeset.json`）。
+- **值映射端点**：按 `toValueMap`（target）或 `fromValueMap`（source）把源列值解读为个体身份 `<ontology>@<version>:<Class>/name=<individualName>`。值映射端点自己的 `keys` 是被映射的源列，不是个体身份。未命中映射时降级为数据质量注记（不阻塞），与属性缺失口径一致；静态个体存在性由 B34 / V6 承担。
 - 指标 → 报表：数值 + 口径注记（guidance 出处；回退时注明"facts 未绑定，口径来自 guidance"与 schema 探查来源）+ `judgedBy` 分档解读（`templates/metric-report.json`）。
 - `required` 属性为 null → 数据质量注记，不阻塞。
 
@@ -153,6 +154,7 @@ stdout 是裸行数组（每行一个 dict）。错误分流：
 5. **指标阈值不进 SQL**：`judgedBy` 标准的 `definition` 是纯文本，分档由你解读，不写进 `WHERE` / `HAVING`（spec §4.3）。
 6. **`guidance` 与结构化字段冲突**：以 `guidance` 为准，结果注明冲突点。
 7. **概念类端点不是错误**：`instantiable: false` 类可作关系绑定端点（data-binding v0.7.0，B26 已删）——物化路径跳过该边（`query_only`），虚拟路径照常 R2 展开；别因端点是概念类而拒绝生成 JOIN。
+7b. **值映射不要按普通 FK JOIN 个体表**：有 `toValueMap` / `fromValueMap` 时，先把源列值译成个体名，再按 `/name=<individualName>` 解读目标身份；映射值指向未声明个体则 V6 失败，停止生成 SQL。
 8. **边属性走 `props`**：关系绑定有 `props` 块时，边属性按 `mappings` 从 props 资源取值（列须进投影，解读时写入边的 `properties`）；无 `props` → 边属性为空，如实声明。
 9. **别名与标签只用于解析意图**：`aliases` / `labels` 不是引用名——别把"采购单""标销""支付"写进 SQL 或 `mappings`；先解析到规范类名 / 属性名 / 指标名。
 10. **跨库展开拼不了单条 SQL**：两端 datasource 的 `connection` 不同时，分两侧 `aol-db query` + 你在上下文里按 join 键合并（INNER，spec §4.2）；join 键类型不一致 fail-closed 报告，不隐式转换。

@@ -146,6 +146,156 @@ describe('planOntologyDeletion', () => {
     expect(classResult.nextOntology).toBe(deleteOntologyClass(ontology, 'Warehouse'));
   });
 
+  it('lists individuals when deleting a class and removes them on apply', () => {
+    const withIndividuals = `${ontology}
+individuals:
+  Main:
+    type: Warehouse
+    properties:
+      warehouseName: north
+  Shop:
+    type: Store
+`;
+    const model = parseOntology(withIndividuals);
+    const warehouse = model.classes.find((item) => item.name === 'Warehouse');
+    const plan = planOntologyDeletion(withIndividuals, warehouseBinding, {
+      kind: 'class',
+      value: warehouse!,
+    });
+    expect(plan.kind).toBe('confirm');
+    if (plan.kind !== 'confirm') {
+      return;
+    }
+    expect(plan.descriptionLines).toEqual(expect.arrayContaining(['individuals.Main']));
+    expect(plan.descriptionLines).not.toContain('individuals.Shop');
+    const result = plan.apply();
+    expect(parseOntology(result.nextOntology).individuals.map((item) => item.name)).toEqual(['Shop']);
+  });
+
+  it('lists and removes individual property values when deleting a class property', () => {
+    const withIndividuals = `${ontology}
+individuals:
+  Main:
+    type: Warehouse
+    properties:
+      warehouseName: north
+      warehouseId: w1
+`;
+    const model = parseOntology(withIndividuals);
+    const property = model.properties.find(
+      (item) => item.owner === 'Warehouse' && item.name === 'warehouseName',
+    );
+    const plan = planOntologyDeletion(withIndividuals, warehouseBinding, {
+      kind: 'property',
+      value: property!,
+    });
+    expect(plan.kind).toBe('confirm');
+    if (plan.kind !== 'confirm') {
+      return;
+    }
+    expect(plan.descriptionLines).toEqual(
+      expect.arrayContaining(['individuals.Main.properties.warehouseName']),
+    );
+    const result = plan.apply();
+    expect(parseOntology(result.nextOntology).individuals[0]?.properties).toEqual({
+      warehouseId: 'w1',
+    });
+  });
+
+  it('lists value-map entries that name a deleted individual and leaves the binding unchanged', () => {
+    const withIndividuals = `
+classes:
+  Product: {}
+  Category: {}
+individuals:
+  Retail:
+    type: Category
+relationships:
+  categorized:
+    from: Product
+    to: Category
+`;
+    const valueMapBinding = `
+relationshipBindings:
+  categorized:
+    source:
+      class: Product
+      datasource: warehouse.tables.products
+      keys: [id]
+      joinOn: [status]
+    target:
+      class: Category
+      datasource: warehouse.tables.products
+      keys: [status]
+      toValueMap:
+        approved: Retail
+`;
+    const model = parseOntology(withIndividuals);
+    const retail = model.individuals.find((item) => item.name === 'Retail');
+    const plan = planOntologyDeletion(withIndividuals, valueMapBinding, {
+      kind: 'individual',
+      value: retail!,
+    });
+    expect(plan.kind).toBe('confirm');
+    if (plan.kind !== 'confirm') {
+      return;
+    }
+    expect(plan.descriptionLines.join('\n')).toContain('toValueMap');
+    expect(plan.descriptionLines.join('\n')).toContain('Retail');
+    const result = plan.apply();
+    expect(parseOntology(result.nextOntology).individuals).toEqual([]);
+    expect(result.nextBinding).toBeUndefined();
+    expect(parseBinding(valueMapBinding).relationshipBindings[0]?.target.toValueMap).toEqual({
+      approved: 'Retail',
+    });
+  });
+
+  it('lists value-map entries naming individuals removed by a class deletion', () => {
+    const withIndividuals = `
+classes:
+  Product: {}
+  Category: {}
+individuals:
+  Retail:
+    type: Category
+relationships:
+  categorized:
+    from: Product
+    to: Category
+`;
+    const valueMapBinding = `
+relationshipBindings:
+  categorized:
+    source:
+      class: Product
+      datasource: warehouse.tables.products
+      keys: [id]
+      joinOn: [status]
+    target:
+      class: Category
+      datasource: warehouse.tables.products
+      keys: [status]
+      toValueMap:
+        approved: Retail
+`;
+    const model = parseOntology(withIndividuals);
+    const category = model.classes.find((item) => item.name === 'Category');
+    const plan = planOntologyDeletion(withIndividuals, valueMapBinding, {
+      kind: 'class',
+      value: category!,
+    });
+    expect(plan.kind).toBe('confirm');
+    if (plan.kind !== 'confirm') {
+      return;
+    }
+    expect(plan.descriptionLines).toEqual(
+      expect.arrayContaining([
+        'individuals.Retail',
+        'relationshipBindings.categorized.target.toValueMap.approved=Retail',
+      ]),
+    );
+  });
+
   it('regression: save path still detects orphaned class bindings', () => {
     const binding = parseBinding(`
 classBindings:

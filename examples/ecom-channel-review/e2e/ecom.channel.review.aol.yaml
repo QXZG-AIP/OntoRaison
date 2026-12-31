@@ -1,0 +1,82 @@
+# Maintainer e2e fixture: named individuals + value-map edges.
+# Not part of the learner practice pack.
+
+ontology: ecom.channel.review
+version: 1.0.1
+aolVersion: 0.10.0
+displayName: 电商渠道复盘订单状态
+description: 最小订单状态本体，用于命名个体与值映射端到端冒烟。
+
+classes:
+  Order:
+    displayName: 订单
+    description: 渠道订单
+    properties:
+      orderId: { type: string, required: true }
+      status: { type: string }
+
+  OrderStatus:
+    displayName: 订单状态
+    description: 订单状态参考值
+    properties:
+      code: { type: string, required: true }
+      sortOrder: { type: integer }
+
+relationships:
+  hasStatus:
+    from: Order
+    to: OrderStatus
+    cardinality: many-to-one
+    displayName: 订单状态
+    description: 订单当前处于的状态
+
+individuals:
+  Created:
+    type: OrderStatus
+    displayName: 已创建
+    description: 订单已创建，尚未支付
+    aliases: [待支付, 未付款]
+    labels: [订单]
+    properties:
+      code: created
+      sortOrder: 1
+
+  Paid:
+    type: OrderStatus
+    displayName: 已支付
+    description: 订单已支付
+    aliases: [付款完成, 已付款]
+    labels: [订单]
+    properties:
+      code: paid
+      sortOrder: 2
+
+  Shipped:
+    type: OrderStatus
+    displayName: 已发货
+    description: 订单已发货
+    aliases: [已出库, 配送中]
+    labels: [订单]
+    properties:
+      code: shipped
+      sortOrder: 3
+
+  Done:
+    type: OrderStatus
+    displayName: 已完成
+    description: 订单已完成
+    aliases: [已签收, 交易完成]
+    labels: [订单]
+    properties:
+      code: done
+      sortOrder: 4
+
+  Refunded:
+    type: OrderStatus
+    displayName: 已退款
+    description: 订单已退款
+    aliases: [退款完成, 已退货退款]
+    labels: [订单]
+    properties:
+      code: refunded
+      sortOrder: 5

@@ -34,7 +34,7 @@ const TEMPLATES = {
     rule: 'R10',
     level: 'error',
     key: 'com_ui_ontology_issue_name_conflict',
-    text: 'Name “{name}” is used by more than one class, relationship, metric or standard.',
+    text: 'Name “{name}” is used by more than one class, relationship, metric, standard or individual.',
   },
   factsEmpty: {
     rule: 'R53',
@@ -219,6 +219,7 @@ function nameConflictIssues(model: OntologyModel): MetricIssue[] {
   ).forEach(add);
   model.metrics.forEach((item) => add(item.name));
   model.standards.forEach((item) => add(item.name));
+  model.individuals.forEach((item) => add(item.name));
   return [...counts]
     .filter(([, count]) => count > 1)
     .map(([name]) => createIssue('nameConflict', { name }));

@@ -11,7 +11,7 @@ import { DATATYPE_KEYWORDS } from '../utils.js';
 import { register } from './base.js';
 
 register('R6', 'Term names must not be datatype keywords', (doc: AolDocument): Finding[] => {
-  // Check that no class or relationship name is a reserved datatype keyword.
+  // Check that no class, relationship, or individual name is a reserved datatype keyword.
   const findings: Finding[] = [];
 
   for (const name of Object.keys(doc.classes)) {
@@ -38,6 +38,18 @@ register('R6', 'Term names must not be datatype keywords', (doc: AolDocument): F
     }
   }
 
+  for (const name of Object.keys(doc.individuals)) {
+    if (DATATYPE_KEYWORDS.has(name)) {
+      findings.push({
+        ruleId: 'R6',
+        severity: Severity.ERROR,
+        message: `Individual name '${name}' is a reserved datatype keyword.`,
+        location: doc.individuals[name].location,
+        context: { name, section: 'individuals' },
+      });
+    }
+  }
+
   return findings;
 });
 
@@ -46,11 +58,12 @@ const SECTION_LABELS: Record<string, string> = {
   relationships: 'relationship',
   metrics: 'metric',
   standards: 'standard',
+  individuals: 'individual',
 };
 
 register(
   'R10',
-  'Cross-section name uniqueness (classes/relationships/metrics/standards)',
+  'Cross-section name uniqueness (classes/relationships/metrics/standards/individuals)',
   (doc: AolDocument): Finding[] => {
     // Check that no name is declared in more than one section.
     const findings: Finding[] = [];
@@ -59,6 +72,7 @@ register(
       relationships: doc.relationships,
       metrics: doc.metrics,
       standards: doc.standards,
+      individuals: doc.individuals,
     };
     const pairs: [string, string][] = [
       ['classes', 'relationships'],
@@ -67,6 +81,10 @@ register(
       ['relationships', 'metrics'],
       ['relationships', 'standards'],
       ['metrics', 'standards'],
+      ['classes', 'individuals'],
+      ['relationships', 'individuals'],
+      ['metrics', 'individuals'],
+      ['standards', 'individuals'],
     ];
 
     for (const [first, second] of pairs) {

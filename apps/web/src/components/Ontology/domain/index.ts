@@ -1,9 +1,10 @@
 import type { OntologyModel } from '../model';
 
 /**
- * A domain is one label string aggregated across the four term kinds that may
- * carry labels (classes, relationships, metrics, standards). It is computed
- * purely client-side from the parsed ontology; no server round-trip is needed.
+ * A domain is one label string aggregated across the five term kinds that may
+ * carry labels (classes, relationships, metrics, standards, individuals). It is
+ * computed purely client-side from the parsed ontology; no server round-trip is
+ * needed.
  */
 export interface OntologyDomain {
   name: string;
@@ -11,6 +12,7 @@ export interface OntologyDomain {
   relationshipNames: string[];
   metricNames: string[];
   standardNames: string[];
+  individualNames: string[];
 }
 
 /** Dot / box colours, shared by the sidebar rows and the details panel. */
@@ -47,6 +49,7 @@ export function buildDomains(model: OntologyModel): OntologyDomain[] {
       relationshipNames: [],
       metricNames: [],
       standardNames: [],
+      individualNames: [],
     };
     byName.set(name, domain);
     return domain;
@@ -80,6 +83,13 @@ export function buildDomains(model: OntologyModel): OntologyDomain[] {
       }
     }
   }
+  for (const item of model.individuals) {
+    for (const label of item.labels ?? []) {
+      if (label) {
+        ensure(label).individualNames.push(item.name);
+      }
+    }
+  }
 
   const domains = [...byName.values()];
   for (const domain of domains) {
@@ -87,8 +97,27 @@ export function buildDomains(model: OntologyModel): OntologyDomain[] {
     domain.relationshipNames = uniqSorted(domain.relationshipNames);
     domain.metricNames = uniqSorted(domain.metricNames);
     domain.standardNames = uniqSorted(domain.standardNames);
+    domain.individualNames = uniqSorted(domain.individualNames);
   }
   return domains.sort((left, right) => left.name.localeCompare(right.name));
+}
+
+/**
+ * Individuals visible in a domain: their own labels carry the domain name, or
+ * their owning class (typeRef) does — the same class anchoring the metric /
+ * standard layer uses. Names are sorted and deduplicated.
+ */
+export function domainIndividualNames(model: OntologyModel, domainName: string): string[] {
+  const classLabels = new Map(model.classes.map((item) => [item.name, item.labels ?? []]));
+  return uniqSorted(
+    model.individuals
+      .filter(
+        (item) =>
+          (item.labels ?? []).includes(domainName) ||
+          (classLabels.get(item.typeRef) ?? []).includes(domainName),
+      )
+      .map((item) => item.name),
+  );
 }
 
 /** Class names that carry at least one label, sorted. */

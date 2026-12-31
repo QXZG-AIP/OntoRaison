@@ -20,6 +20,7 @@
 - `imports` 的每项可为 `moduleName` 短字符串或 `importDef` 完整对象
 - 顶层 `metrics`（可选）：`additionalProperties: metricDef`，`propertyNames: termName`
 - 顶层 `standards`（可选）：`additionalProperties: standardDef`，`propertyNames: termName`
+- 顶层 `individuals`（可选）：`additionalProperties: individualDef`，`propertyNames: termName`
 
 ## 2. 术语名规则
 
@@ -31,7 +32,7 @@
 }
 ```
 
-适用于 `classes`、`relationships`、`functions`、`metrics` 的键名（类名 / 关系名 / 函数名 / 指标名）。
+适用于 `classes`、`relationships`、`functions`、`metrics`、`standards`、`individuals` 的键名（类名 / 关系名 / 函数名 / 指标名 / 标准名 / 个体名）。
 
 **允许**：`Person`、`worksFor`、`_private`、`my-prop`
 **禁止**：`1stClass`（数字开头）、`has property`（含空格）、`has@prop`（含特殊字符）
@@ -183,7 +184,7 @@
 - `required: [displayName, description, guidance, facts]`；`facts` 至少 1 项；可选列表 dimensions / derivedFrom / judgedBy / aliases / labels 均 `uniqueItems`；`aliases` 与 `labels` 另带 `minItems: 1`（空数组不合法）与 item `minLength: 1`、无 pattern
 - `facts` / `derivedFrom` / `judgedBy` 用 `refString`；`dimensions` 用 `dimensionRef`（可接 `.property`）
 - `aliases` 项为普通字符串（非 `refString`）：别名不是术语名，不可出现在任何引用位置
-- 指标名与类名 / 关系名 / 标准名不得相同（R10）；引用存在性与派生环见 R53–R55，`judgedBy` 引用存在性见 R58；复合指标维度 / 事实覆盖见 R56 / R57
+- 指标名与类名 / 关系名 / 标准名 / 个体名不得相同（R10 五方唯一）；引用存在性与派生环见 R53–R55，`judgedBy` 引用存在性见 R58；复合指标维度 / 事实覆盖见 R56 / R57
 - `metrics` 的键名（指标名）必须匹配 `termName` 模式
 - 顶层 `standards` 的键名（标准名）同样必须匹配 `termName` 模式；值约束见下文 `standardDef`
 
@@ -207,6 +208,32 @@
 - `additionalProperties: false`：只允许 `displayName` / `description` / `definition`（三个均必填）+ 可选 `labels`
 - `definition` 为多行 Markdown 评判规则；schema 不拆分、不校验章节结构，也不解析阈值
 - `standards` 是本体顶层字段（`additionalProperties: standardDef`、`propertyNames: termName`）；类定义、关系定义、function 定义与 metric 定义写它会被各自的 `additionalProperties: false` 拒绝
+
+
+## 5d. 顶层命名个体注册表（individuals / individualDef）
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type"],
+  "properties": {
+    "type": { "$ref": "#/$defs/refString" },
+    "displayName": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "aliases": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "labels": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "properties": { "type": "object" }
+  }
+}
+```
+
+- `required: [type]`；`type` 为单值 `refString`（本体内类名或 `Prefix:Class`）
+- `properties` 是取值 map：结构层只查 `object`（任意值）；键须为所属类已声明数据属性、值须符合 `propertyConstraint` 由语义规则 R60 承担
+- `individuals` 是本体顶层字段（`additionalProperties: individualDef`、`propertyNames: termName`）
+- R59：未限定 `type` 须解析到本模块已声明类；`Prefix:Class` 在 v1 跳过校验与 `individualType` 边
+- R60：`properties` 键须为所属类已声明数据属性，值符合其约束，`required` 属性必须有值。v1 只校验标量约束（`type` / `min` / `max` / `minLength` / `maxLength` / `pattern` / `enum`）与 `required` 存在性；数组 `items`、数组长度 / 唯一性、对象嵌套以及 `minCount` / `maxCount` **不校验**
+- 个体名与类 / 关系 / 指标 / 标准同一命名空间（R10 五方唯一）；禁 punning（同名不得既是类又是个体）
 
 
 ## 6. 关系定义（relationshipDef）
@@ -317,11 +344,12 @@
 
 | 定义 | additionalProperties | 说明 |
 |---|---|---|
-| 顶层 | `false` | 只有 10 个允许的顶层字段（含 `aolVersion` / `displayName` / `metrics` / `standards`） |
+| 顶层 | `false` | 只有 11 个允许的顶层字段（含 `aolVersion` / `displayName` / `metrics` / `standards` / `individuals`） |
 | classDef | `false` | 只有 7 个允许的类字段（含 `displayName` / `aliases` / `labels`） |
 | functionDef | `false` | 只有 displayName/description/definition（均必填） |
 | metricDef | `false` | displayName / description / guidance / facts（必填）+ 可选 dimensions / derivedFrom / judgedBy / aliases / labels |
 | standardDef | `false` | displayName/description/definition（均必填）+ 可选 labels |
+| individualDef | `false` | `type`（必填）+ 可选 displayName / description / aliases / labels / properties（取值 map） |
 | relationshipDef | `false` | 只有 7 个允许的关系字段（含 `displayName` / `labels`） |
 | propertyConstraint | `false` | 只有 type + 数据约束字段 + description |
 
@@ -332,8 +360,9 @@
 3. **函数三字段必填**：`functions.<name>` 必须同时提供 `displayName` / `description` / `definition`（`functionDef.required` 强制）
 4. **指标四字段必填**：`metrics.<name>` 必须提供 `displayName` / `description` / `guidance` / `facts`
 5. **评判标准三字段必填**：顶层 `standards.<name>` 必须同时提供 `displayName` / `description` / `definition`（`standardDef.required` 强制）；一份定义可被多个指标 `judgedBy` 引用，未被引用的标准也合法
-6. **嵌套 items**：`items` 递归引用 `propertyConstraint`，支持多层嵌套数组
-7. **default 值类型**：`default: true`（JSON Schema 布尔值 `true`）表示接受任意类型，不是布尔约束
-8. **跨模块引用**：关系的 `from` / `to`，以及指标的 `facts` / `derivedFrom` / `dimensions` / `judgedBy`，支持 `Prefix:Term` 限定形式（`dimensions` 还可接 `.property`）；`Prefix` 由 `imports[i].alias`（缺省时以 `imports[i].module` 值）提供。`propertyConstraint.type` 只接受 datatype 枚举，不接受类名或限定引用。
-9. **`aliases: []` 不合法；别名不可作引用名**：类 / 指标的可选 `aliases` 写了至少 1 项（`minItems: 1`）、不重复（`uniqueItems`）、每项非空（`minLength: 1`）；别名仅服务检索与呈现，任何引用位置（`facts` / `dimensions` / `derivedFrom` / `judgedBy` / `from` / `to`）写别名即未定义术语，照旧报错
-10. **`labels: []` 不合法；标签不可作引用名**：类 / 关系 / 指标 / 标准的可选 `labels` 写了至少 1 项（`minItems: 1`）、不重复（`uniqueItems`）、每项非空（`minLength: 1`）；标签仅服务分组与精确过滤，任何引用位置写标签值即未定义术语，照旧报错；不进全文索引
+6. **命名个体 `type` 必填**：顶层 `individuals.<name>` 必须提供单值 `type`；`properties` 是取值 map，结构层不校验键与值（R60）；v1 R60 只校验标量子集
+7. **嵌套 items**：`items` 递归引用 `propertyConstraint`，支持多层嵌套数组
+8. **default 值类型**：`default: true`（JSON Schema 布尔值 `true`）表示接受任意类型，不是布尔约束
+9. **跨模块引用**：关系的 `from` / `to`，个体的 `type`，以及指标的 `facts` / `derivedFrom` / `dimensions` / `judgedBy`，支持 `Prefix:Term` 限定形式（`dimensions` 还可接 `.property`）；`Prefix` 由 `imports[i].alias`（缺省时以 `imports[i].module` 值）提供。`propertyConstraint.type` 只接受 datatype 枚举，不接受类名或限定引用。
+10. **`aliases: []` 不合法；别名不可作引用名**：类 / 指标 / 个体的可选 `aliases` 写了至少 1 项（`minItems: 1`）、不重复（`uniqueItems`）、每项非空（`minLength: 1`）；别名仅服务检索与呈现，任何引用位置（`facts` / `dimensions` / `derivedFrom` / `judgedBy` / `from` / `to`）写别名即未定义术语，照旧报错
+11. **`labels: []` 不合法；标签不可作引用名**：类 / 关系 / 指标 / 标准 / 个体的可选 `labels` 写了至少 1 项（`minItems: 1`）、不重复（`uniqueItems`）、每项非空（`minLength: 1`）；标签仅服务分组与精确过滤，任何引用位置写标签值即未定义术语，照旧报错；不进全文索引

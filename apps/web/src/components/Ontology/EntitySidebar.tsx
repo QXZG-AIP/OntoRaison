@@ -106,18 +106,20 @@ interface EntitySidebarProps {
   diagnostics?: DiagnosticsIndex | null;
 }
 
-type ChildKind = 'property' | 'function' | 'relationship' | 'standard';
+type ChildKind = 'property' | 'function' | 'relationship' | 'standard' | 'individual';
 
 // Also reused outside the tree (the canvas add actions), so a kind keeps one mark.
 export const DOT_CLASS = 'size-2.5 shrink-0 rounded-full border border-[#527FAE] bg-[#E3EBF2]';
 const DOT_RELATIONSHIP = 'size-2.5 shrink-0 rotate-45 border border-[#7E8D98] bg-[#ecece8]';
 const DOT_METRIC = 'size-2.5 shrink-0 rounded-full border border-[#A05D45] bg-[#FDE8DF]';
 export const DOT_STANDARD = 'size-2.5 shrink-0 rounded-sm border border-[#7E8D98] bg-[#ecece8]';
+const DOT_INDIVIDUAL = 'size-2.5 shrink-0 rounded-sm border border-[#5E8A6E] bg-[#E4EFE8]';
 const DOT_BY_KIND: Record<ChildKind, string> = {
   property: 'size-2 shrink-0 rounded-sm border border-[#7E8D98] bg-transparent',
   function: 'size-2 shrink-0 rounded-full border border-[#7E8D98] bg-transparent',
   relationship: DOT_RELATIONSHIP,
   standard: DOT_STANDARD,
+  individual: DOT_INDIVIDUAL,
 };
 
 
@@ -208,6 +210,7 @@ type StoredNavState = {
   viewsOpen: boolean;
   domainsOpen: boolean;
   unlinkedStandardsOpen: boolean;
+  unlinkedIndividualsOpen: boolean;
   expandedClasses: Record<string, boolean>;
   expandedMetrics: Record<string, boolean>;
 };
@@ -218,6 +221,7 @@ const DEFAULT_NAV_STATE: StoredNavState = {
   viewsOpen: true,
   domainsOpen: true,
   unlinkedStandardsOpen: true,
+  unlinkedIndividualsOpen: true,
   expandedClasses: {},
   expandedMetrics: {},
 };
@@ -238,6 +242,7 @@ function readNavState(ontologyId: string | null): StoredNavState {
       viewsOpen: value.viewsOpen !== false,
       domainsOpen: value.domainsOpen !== false,
       unlinkedStandardsOpen: value.unlinkedStandardsOpen !== false,
+      unlinkedIndividualsOpen: value.unlinkedIndividualsOpen !== false,
       expandedClasses: value.expandedClasses ?? {},
       expandedMetrics: value.expandedMetrics ?? {},
     };
@@ -288,7 +293,7 @@ function ChildRow({
 }) {
   const active = isSameEntityTarget(selected, entry.target);
   const secondary =
-    entry.target.kind === 'relationship'
+    entry.target.kind === 'relationship' || entry.target.kind === 'individual'
       ? entry.detail
       : entry.target.kind === 'ontology'
         ? ''
@@ -414,6 +419,9 @@ export default function EntitySidebar({
   const [unlinkedStandardsOpen, setUnlinkedStandardsOpen] = useState(
     initialNavState.unlinkedStandardsOpen,
   );
+  const [unlinkedIndividualsOpen, setUnlinkedIndividualsOpen] = useState(
+    initialNavState.unlinkedIndividualsOpen,
+  );
   const [viewsOpen, setViewsOpen] = useState(initialNavState.viewsOpen);
   const [domainsOpen, setDomainsOpen] = useState(initialNavState.domainsOpen);
   const searching = query.trim().length > 0;
@@ -424,6 +432,7 @@ export default function EntitySidebar({
     setViewsOpen(false);
     setDomainsOpen(false);
     setUnlinkedStandardsOpen(false);
+    setUnlinkedIndividualsOpen(false);
     setExpandedClasses({});
     setExpandedMetrics({});
   };
@@ -455,6 +464,7 @@ export default function EntitySidebar({
       viewsOpen,
       domainsOpen,
       unlinkedStandardsOpen,
+      unlinkedIndividualsOpen,
       expandedClasses,
       expandedMetrics,
     });
@@ -465,6 +475,7 @@ export default function EntitySidebar({
     expandedMetrics,
     metricsOpen,
     selectedId,
+    unlinkedIndividualsOpen,
     unlinkedStandardsOpen,
     viewsOpen,
   ]);
@@ -477,7 +488,8 @@ export default function EntitySidebar({
       selected.kind === 'class' ||
       selected.kind === 'property' ||
       selected.kind === 'function' ||
-      selected.kind === 'relationship'
+      selected.kind === 'relationship' ||
+      selected.kind === 'individual'
     ) {
       setClassesOpen(true);
     }
@@ -510,6 +522,14 @@ export default function EntitySidebar({
         }));
       } else {
         setUnlinkedStandardsOpen(true);
+      }
+    }
+    if (selected.kind === 'individual') {
+      const individual = model.individuals.find((item) => item.name === selected.name);
+      if (individual && model.classes.some((item) => item.name === individual.typeRef)) {
+        setExpandedClasses((current) => ({ ...current, [individual.typeRef]: true }));
+      } else {
+        setUnlinkedIndividualsOpen(true);
       }
     }
   }, [model, selected]);
@@ -552,6 +572,7 @@ export default function EntitySidebar({
     // 选中的实体直接触发滚动：分组本就展开时上面几个开关都不变，
     // 少了 `selected` 这次选择就不会被消费，列表看起来「不跟着动」。
     selected,
+    unlinkedIndividualsOpen,
     unlinkedStandardsOpen,
     viewsOpen,
   ]);
@@ -594,7 +615,8 @@ export default function EntitySidebar({
     searching &&
     hierarchy.classBranches.length === 0 &&
     hierarchy.metricBranches.length === 0 &&
-    hierarchy.unlinkedStandards.length === 0;
+    hierarchy.unlinkedStandards.length === 0 &&
+    hierarchy.unlinkedIndividuals.length === 0;
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -809,7 +831,7 @@ export default function EntitySidebar({
                       <DiagnosticMark severity={diagnostics?.severityForClass(branch.owner)} />
                       <span className="shrink-0 font-mono text-[10px] text-text-tertiary">
                         P{branch.totals.properties} F{branch.totals.functions} R
-                        {branch.totals.relationships}
+                        {branch.totals.relationships} I{branch.totals.individuals}
                       </span>
                     </button>
                   </div>
@@ -837,11 +859,50 @@ export default function EntitySidebar({
                         selected={selected}
                         onSelect={onSelect}
                       />
+                      <ChildSection
+                        label={localize('com_ui_ontology_individual_section')}
+                        kind="individual"
+                        entries={branch.individuals}
+                        selected={selected}
+                        onSelect={onSelect}
+                      />
                     </div>
                   )}
                 </section>
               );
             })}
+            {hierarchy.unlinkedIndividuals.length > 0 && (
+              <section className="px-1">
+                <button
+                  type="button"
+                  onClick={() => setUnlinkedIndividualsOpen((current) => !current)}
+                  className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-xs hover:bg-surface-hover"
+                >
+                  {unlinkedIndividualsOpen || searching ? (
+                    <ChevronDown className="size-4 text-text-secondary" />
+                  ) : (
+                    <ChevronRight className="size-4 text-text-secondary" />
+                  )}
+                  <span className="flex-1 text-text-secondary">
+                    {localize('com_ui_ontology_individual_unlinked')}
+                  </span>
+                  <span className="font-mono text-[10px] text-text-tertiary">
+                    {hierarchy.unlinkedIndividuals.length}
+                  </span>
+                </button>
+                {(unlinkedIndividualsOpen || searching) && (
+                  <div className="ml-[1.125rem] border-l border-border-light pb-1 pl-1">
+                    <ChildSection
+                      label={localize('com_ui_ontology_individual_section')}
+                      kind="individual"
+                      entries={hierarchy.unlinkedIndividuals}
+                      selected={selected}
+                      onSelect={onSelect}
+                    />
+                  </div>
+                )}
+              </section>
+            )}
         </section>
 
         <section className="mt-1 border-t border-border-light pt-1">

@@ -1,11 +1,12 @@
 # 来源：skills/aol/subskills/aol-data-binding/references/erp.aol.yaml（同步自 ontology-specification examples/erp.aol.yaml）
 # AOL 示例本体 —— ERP 企业资源计划
 # 与 spec/data-binding.md §8 配套，用于演示数据绑定机制
-# 包含 6 个类的 TBox 定义
-# 关系 suppliedBy 连接 PurchaseOrder 与 Supplier
+# 包含 6 个类的 TBox 定义、3 个命名个体（OrderStatus）
+# 关系 suppliedBy 连接 PurchaseOrder 与 Supplier，hasStatus 连接 PurchaseOrder 与 OrderStatus
 
 ontology: qxzg.erp
-version: 1.0.0
+version: 1.1.0
+aolVersion: 0.10.0
 displayName: 企业资源计划本体
 description: |
   企业资源计划本体。
@@ -15,6 +16,7 @@ description: |
 classes:
   PurchaseOrder:
     displayName: 采购订单
+    labels: [采购]
     description: 采购订单
     properties:
       billno: { type: string, required: true }
@@ -29,7 +31,15 @@ classes:
       updatedAt: { type: datetime }
       tags: { type: array, items: { type: string } }
 
+  OrderStatus:
+    displayName: 订单状态
+    description: 采购订单状态参考值
+    properties:
+      code: { type: string, required: true }
+      sortOrder: { type: integer }
+
   ActiveOrder:
+    labels: [采购, 商品]
     description: 有效采购订单（视图实例化，只读）
     properties:
       billno: { type: string, required: true }
@@ -41,6 +51,7 @@ classes:
 
   Supplier:
     displayName: 供应商
+    labels: [采购]
     description: 供应商
     properties:
       name: { type: string, required: true }
@@ -60,6 +71,7 @@ classes:
 
   Material:
     displayName: 物料
+    labels: [商品]
     description: 物料
     properties:
       materialCode: { type: string, required: true }
@@ -74,4 +86,42 @@ relationships:
     to: Supplier
     cardinality: many-to-one
     displayName: 供货关系
+    labels: [采购]
     description: 采购订单由供应商供货
+    properties:
+      supplySince: { type: date, description: 供货起始日期 }
+
+  hasStatus:
+    from: PurchaseOrder
+    to: OrderStatus
+    cardinality: many-to-one
+    displayName: 订单状态
+    labels: [采购]
+    description: 采购订单当前处于的状态
+
+individuals:
+  Pending:
+    type: OrderStatus
+    displayName: 待审批
+    description: 订单已提交，尚未完成审批
+    aliases: [待审, 未审批]
+    labels: [采购]
+    properties:
+      code: PENDING
+      sortOrder: 1
+
+  Approved:
+    type: OrderStatus
+    displayName: 已审批
+    description: 订单已通过审批
+    properties:
+      code: APPROVED
+      sortOrder: 2
+
+  Closed:
+    type: OrderStatus
+    displayName: 已关闭
+    description: 订单已关闭
+    properties:
+      code: CLOSED
+      sortOrder: 3

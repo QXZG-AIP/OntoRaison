@@ -16,7 +16,7 @@ platforms: [linux, macos, windows]
 > 配套示例：`references/erp.aol.yaml`（本体）+ `references/erp.pg.aol.binding.yaml`（绑定）
 > 服务端文档：用户要求保存、读取或修改 ontology-platform 中的绑定时，加载 `references/binding-storage.md`，使用 `ontology-platform bindings`；仅本地文件交付不默认上传。
 > 执行输入：需要将已保存本体与绑定固定为一次执行输入时，加载 `references/execution-snapshot.md`，准备、确认并复核具体快照；服务端更新不自动替换已确认文件。
-> 错误码速查：`references/binding-validation-rules.md`（42 条规则：19 条本体规则 `R` + 23 条绑定规则 `B`；B3/B5/B24/B25 已删除，B26 随数据绑定 v0.7.0 删除，编号均不复用）
+> 错误码速查：`references/binding-validation-rules.md`（47 条规则：21 条本体规则 `R` + 26 条绑定规则 `B`；B3/B5/B24/B25 已删除，B26 随数据绑定 v0.7.0 删除，编号均不复用）
 > 可填充骨架：`templates/standard.yaml`
 > 图存储规范：spec/binding-meta-ontology.md（9 元类 / 18 元关系）与设计文档 2026-10-19 / 2026-10-20
 
@@ -194,6 +194,43 @@ relationshipBindings:
 
 **概念类端点合法**：`instantiable: false` 的概念类可以作为关系绑定端点，边不物化、绑定保留完整 JOIN 语义。B26（端点类必须可物化）已随数据绑定 v0.7.0 删除——不要为含概念类端点的关系报「不可物化」错误。
 
+### Step 3.2 — 值映射：把业务列值解析到命名个体
+
+业务表里的状态码等原始值，经关系绑定值映射连到本体声明的命名个体（见 `agent-ontology-language` §11）。
+
+- **方向**：`toValueMap` 只写在 **target** 端（source 列值 → target 个体名）；`fromValueMap` 只写在 **source** 端（target 列值 → source 个体名）。一条关系绑定至多一个值映射端点（B36）。
+- **值**：映射值须为对应端点类的已声明个体（B34）。键值均为非空字符串。
+- **结构**：值映射端点的 `datasource` / `keys` 仍必填。`keys` 是对端资源中**被映射的源列**，不是个体身份；v1 须为单列且等于对端 `joinOn`。值映射端点自身不得声明 `joinOn`（B36）。`datasource` 仅作结构占位。
+- **不做目标侧 JOIN**：值映射端点不按个体表 JOIN。个体 ABox 身份恒由保留键 `name` 承载。
+- **B35**：源列值不在映射表中时，该行不建边，运行期 warning；**不是静态校验规则**。静态个体存在性由 B34 承担。
+- **B37**：个体所属类为复合主键（`keys.primary` 长度 > 1）时不可物化。
+- 有 `bridge` 的 M2M 绑定不得声明值映射。值映射端点与 `props` 同时出现时，实例化运行期失败（不物化该边）。
+
+```yaml
+relationshipBindings:
+  hasStatus:
+    source:
+      class: PurchaseOrder
+      datasource: erp.tables.purchase_orders
+      keys: [billno]
+      joinOn: [status]
+    target:
+      class: OrderStatus
+      datasource: erp.tables.purchase_orders   # 结构占位
+      keys: [status]                           # 被映射的源列，等于 source.joinOn
+      toValueMap:
+        pending: Pending
+        approved: Approved
+        closed: Closed
+```
+
+| 规则 | 级别 | 要求 |
+|---|---|---|
+| B34 | error | `toValueMap` / `fromValueMap` 的值须为对应端点类的已声明个体 |
+| B35 | warning | 值映射运行期未命中；非静态校验 |
+| B36 | error | 值映射端点 `keys` 单列且等于对端 `joinOn`；不得声明 `joinOn`；每条绑定至多一个值映射端点 |
+| B37 | error | 个体所属类为复合主键时不可物化 |
+
 ---
 
 ## 3. 生成一份绑定文件：操作流程
@@ -205,7 +242,7 @@ relationshipBindings:
 3. **决定绑定范围**：哪些类要实例化？`instantiable: false` 概念类可绑定但只查不物化。哪些类用 `tables`、哪些用 `views`/`queries`？
 4. **写 `datasources`**：每个数据源一个条目，`connection` **只写 ontology-platform 登记的数据源 `name`**（与 `aol-db connections` 输出一致）；连接串与凭证只存在平台侧，不写进绑定。
 5. **写 `classBindings`**：每个要实例化的类一条。`source` 点分路径必须真实存在；`mappings` 只挑数据属性，camelCase 属性 → snake_case 列时显式写出。
-6. **写 `relationshipBindings`**：每条要实例化的关系一条：`source`/`target` 按四种 FK 模式之一写；注意 `bridge` 与 `source.joinOn` 互斥。
+6. **写 `relationshipBindings`**：每条要实例化的关系一条：`source`/`target` 按四种 FK 模式之一写；注意 `bridge` 与 `source.joinOn` 互斥。业务列值指向命名个体时写 `toValueMap` / `fromValueMap`（见 Step 3.2）。
 7. **自检 + 校验**：跑一遍 §4 的审查清单，然后给用户提供校验命令（见 §6）。
 
 **命名默认约定**：
@@ -230,7 +267,8 @@ relationshipBindings:
 - [ ] 关系边属性都写进了对应关系的 `props`，且 `props.datasource` 等于该关系绑定的 bridge/source/target 之一（B28–B33）
 - [ ] `source` / `datasource` 路径形如 `<ds>.(tables|views|queries).<name>` 且各段存在
 - [ ] `classBindings` 每条都有 `source` + `mappings`，`mappings` 非空
-- [ ] `relationshipBindings` 无 `bridge` 时 `source.joinOn` 必填；有 `bridge` 时 `source.joinOn` 不得出现
+- [ ] `relationshipBindings` 无 `bridge` 且无 `fromValueMap` 时 `source.joinOn` 必填；有 `fromValueMap` 时 `target.joinOn` 必填；有 `bridge` 时 `source.joinOn` 不得出现
+- [ ] 值映射：`toValueMap` 只在 target、`fromValueMap` 只在 source；映射值是端点类已声明个体（B34）；`keys` 单列且等于对端 `joinOn`；值映射端点无 `joinOn`；每条绑定至多一个值映射端点（B36）；个体类非复合主键（B37）。B35 是运行期未命中 warning，静态审查不把它当文件错误
 - [ ] `joinOn`/`sourceJoinOn`/`targetJoinOn` 长度对应
 
 **语义（本体对照层）**
@@ -352,6 +390,7 @@ aol-validate <file>.aol.binding.yaml -o json
 6. **两个类共用一张表只写了一个 classBinding** → 每个要实例化的类各自写 `source` + `mappings`
 7. **数据源名带点**（`my.ds`）→ 数据源名不允许点，`binding`/模块名才允许
 8. **命名查询端点忘了投影关系连接键** → 关系的 `source`/`target` 用 `queries.X` 时，`joinOn` 与 `keys` 列必须出现在该查询的 `SELECT` 和 `columns` 里（即使不映射为 AOL 属性）；漏了在实例化时 JOIN 直接失败（UNKNOWN_IDENTIFIER），validator 规则 22 会以 Error 抓住
+9. **值映射写反方向或把个体名当 JOIN 键** → `toValueMap` 只在 target，`fromValueMap` 只在 source；值映射端点的 `keys` 是被映射的源列，个体身份键是 `name`
 
 ### ✅ 最佳实践
 

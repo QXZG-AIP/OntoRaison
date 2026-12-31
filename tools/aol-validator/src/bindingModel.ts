@@ -88,6 +88,10 @@ export interface SourceTargetDef {
   datasource: string;
   keys: string[];
   joinOn: string[];
+  /** target-only: source column value → individual name. */
+  toValueMap?: Record<string, string>;
+  /** source-only: source column value → individual name. */
+  fromValueMap?: Record<string, string>;
   location?: SourceLocation;
 }
 

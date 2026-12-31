@@ -64,6 +64,14 @@ function fromSchemaKey(key: string): LocatedIssue | null {
       message: '',
     };
   }
+  if (section === 'individuals') {
+    return {
+      severity: 'error',
+      targetKind: 'individual',
+      targetName: name,
+      message: '',
+    };
+  }
   if (section === 'relationships') {
     return {
       severity: 'error',
@@ -105,6 +113,11 @@ export function locateFinding(finding: FindingLike): LocatedIssue {
   const metric = str(context, 'metric');
   if (metric) {
     return { ...base, targetKind: 'metric', targetName: metric, classTab: 'metrics' };
+  }
+
+  const individual = str(context, 'individual');
+  if (individual) {
+    return { ...base, targetKind: 'individual', targetName: individual };
   }
 
   const relationship = str(context, 'relationship');
@@ -155,6 +168,9 @@ export function locateFinding(finding: FindingLike): LocatedIssue {
   }
   if (section === 'standards' && name) {
     return { ...base, targetKind: 'standard', targetName: name };
+  }
+  if (section === 'individuals' && name) {
+    return { ...base, targetKind: 'individual', targetName: name };
   }
 
   const schemaKey = finding.diagnostic?.path.join('.') || finding.location?.key;

@@ -113,4 +113,22 @@ describe('__proto__ parity with Python', () => {
     expect(Object.keys(doc.metrics)).toEqual(['base', '__proto__', 'derived']);
     expect(Object.keys(doc.classes)).toEqual(['__proto__', 'Person']);
   });
+
+  it('keeps `__proto__` as an own key of the parsed individuals map', () => {
+    const yaml = `
+ontology: test.proto.individuals
+classes:
+  OrderStatus: {}
+individuals:
+  Pending:
+    type: OrderStatus
+  __proto__:
+    type: OrderStatus
+`;
+    const doc = parseAolContent(yaml, 'individuals.aol.yaml');
+    expect(Object.keys(doc.individuals)).toEqual(['Pending', '__proto__']);
+    expect(Object.getPrototypeOf(doc.individuals)).toBeNull();
+    expect(doc.individuals['__proto__'].typeRef).toBe('OrderStatus');
+    expect(Object.prototype.hasOwnProperty.call(Object.prototype, 'typeRef')).toBe(false);
+  });
 });

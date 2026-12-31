@@ -3,8 +3,8 @@
  * validatePair / validatePairContent / listRules / isBindingFileName.
  *
  * Task 5 landed the engine with an empty registry; Tasks 6–9 completed the
- * rule set: 19 core + 13 intra-binding + 10 cross-document binding rules
- * (42 total). Cross-document rules guard on `ontologyResolution` — memory
+ * rule set: 21 core + 14 intra-binding + 12 cross-document binding rules
+ * (47 total). Cross-document rules guard on `ontologyResolution` — memory
  * calls set it to `null` (no ontology, no disk, no cross-doc findings; M8),
  * file-path calls run the resolveOntology disk discovery.
  *
@@ -46,12 +46,12 @@ describe('package surface', () => {
     expect(VERSION).toBe('0.1.0');
   });
 
-  it('listRules reflects the 19 core + 23 binding rules (verbatim descriptions)', () => {
+  it('listRules reflects the 21 core + 26 binding rules (verbatim descriptions)', () => {
     // Tasks 6/7 pin the core rule set; Tasks 8/9 pin the full binding set —
     // descriptions verbatim from the Python `get_all_rules()` dump (see the
     // task-8/task-9 report probes). The binding map now leads with the
     // crossref section (B1, B27, B2, B4, B7, B11, B12, B13, B29, B31) before
-    // the intra section (B6…B22, B28, B30, B32, B33), mirroring
+    // the intra section (B6…B22, B28, B30, B32, B33, B36), mirroring
     // rules/__init__.py import order. T-
     // probes are registered only inside later test bodies and never reach
     // this assertion (declaration order).
@@ -59,7 +59,7 @@ describe('package surface', () => {
     expect(core).toEqual({
       R6: 'Term names must not be datatype keywords',
       R9: 'Unqualified Term references must resolve within the current module',
-      R10: 'Cross-section name uniqueness (classes/relationships/metrics/standards)',
+      R10: 'Cross-section name uniqueness (classes/relationships/metrics/standards/individuals)',
       R11: 'Duplicate import alias detection',
       R12: 'Import alias conflicts with other module names',
       R13: 'Import alias/module must not shadow own ontology name',
@@ -69,6 +69,8 @@ describe('package surface', () => {
       R21: "type: enum must provide 'values'",
       R22: 'type: array should specify items schema',
       R30: 'from/to in relationships must reference declared classes',
+      R59: 'Individual type must reference a declared class',
+      R60: 'Individual properties must conform to the owning class constraints',
       R43:
         "'required: true' is syntactic sugar for 'minCount: 1' — " +
         'both together may be redundant or contradictory',
@@ -92,6 +94,8 @@ describe('package surface', () => {
       B13: "target.class must match the relationship's to",
       B29: 'props.mappings keys must be edge properties of the relationship',
       B31: 'Required edge property absent from props.mappings',
+      B34: 'value-map values must be declared individuals of the endpoint class',
+      B37: 'individuals of composite-primary-key classes cannot be materialized',
       B6: 'source path must resolve within datasources',
       B8: 'AOL property type vs declared column type compatibility',
       B10: 'keys.primary cannot be determined after fallback',
@@ -105,6 +109,7 @@ describe('package surface', () => {
       B30: 'props mapping columns should exist in the props resource',
       B32: 'edge property type vs declared column type compatibility',
       B33: 'props.datasource must equal one of the topology resources',
+      B36: 'value-map endpoint keys must be single column equal to opposite joinOn',
     });
     expect(listRules()).toEqual({ ...core, ...binding });
   });
@@ -116,9 +121,10 @@ describe('package surface', () => {
     // bindingIntra, then the core interleaving the stable topo-sort yields.
     expect(getRuleIds()).toEqual([
       'B1', 'B27', 'B2', 'B4', 'B7', 'B11', 'B12', 'B13', 'B29', 'B31',
+      'B34', 'B37',
       'B6', 'B8', 'B10', 'B14', 'B15', 'B17', 'B19', 'B20', 'B22',
-      'B28', 'B30', 'B32', 'B33',
-      'R43', 'R9', 'R30', 'R53', 'R54', 'R55', 'R56', 'R57', 'R58',
+      'B28', 'B30', 'B32', 'B33', 'B36',
+      'R43', 'R9', 'R30', 'R59', 'R60', 'R53', 'R54', 'R55', 'R56', 'R57', 'R58',
       'R6', 'R10', 'R11', 'R12', 'R13', 'R18', 'R19', 'R20', 'R21', 'R22',
     ]);
   });
@@ -301,7 +307,7 @@ describe('validatePairContent (memory)', () => {
   it('ontology-side schema error skips binding semantics (validate_pair:119)', () => {
     // additionalProperties:false → unknown field is a root-level SCHEMA error.
     // T-PAIR-PROBE pins the gate behaviorally: with the registry complete
-    // (42 rules), binding semantics MUST NOT run when the ontology side
+    // (44 rules), binding semantics MUST NOT run when the ontology side
     // errored — the probe's invocation count has to stay 0.
     let pairProbeCalls = 0;
     register(

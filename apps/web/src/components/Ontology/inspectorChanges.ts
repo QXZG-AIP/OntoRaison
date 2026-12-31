@@ -1,3 +1,5 @@
+import type { OntologyRelationshipProperty } from './model';
+
 /** An unfinished inspector form that the toolbar must include before saving. */
 export type PendingInspectorEdit = { apply: (() => string | null) | null };
 
@@ -8,7 +10,8 @@ export type InspectorSelectionKind =
   | 'relationship'
   | 'function'
   | 'metric'
-  | 'standard';
+  | 'standard'
+  | 'individual';
 
 export type InspectorFormValues = {
   name: string;
@@ -27,6 +30,8 @@ export type InspectorFormValues = {
   required: boolean;
   definition: string;
   guidance: string;
+  typeRef: string;
+  properties: Record<string, unknown>;
 };
 
 type InspectorSelectionValue = {
@@ -47,6 +52,8 @@ type InspectorSelectionValue = {
   required?: boolean;
   definition?: string;
   guidance?: string;
+  typeRef?: string;
+  properties?: Record<string, unknown> | OntologyRelationshipProperty[];
 };
 
 export type InspectorSelection = {
@@ -60,6 +67,18 @@ function text(value: string | undefined): string {
 
 function sameList(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((item, index) => item === right[index]);
+}
+
+function sameProperties(
+  left: Record<string, unknown>,
+  right: Record<string, unknown>,
+): boolean {
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  return (
+    leftKeys.length === rightKeys.length &&
+    leftKeys.every((key) => JSON.stringify(left[key]) === JSON.stringify(right[key]))
+  );
 }
 
 export function hasUnsavedInspectorChanges(
@@ -126,6 +145,16 @@ export function hasUnsavedInspectorChanges(
         text(form.description) !== text(value.description) ||
         form.definition !== text(value.definition) ||
         !sameList(form.labels, value.labels ?? [])
+      );
+    case 'individual':
+      return (
+        form.name !== text(value.name) ||
+        text(form.displayName) !== text(value.displayName) ||
+        !sameList(form.aliases, value.aliases ?? []) ||
+        text(form.description) !== text(value.description) ||
+        form.typeRef !== text(value.typeRef) ||
+        !sameList(form.labels, value.labels ?? []) ||
+        !sameProperties(form.properties, (value.properties ?? {}) as Record<string, unknown>)
       );
     default:
       return false;

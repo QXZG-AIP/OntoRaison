@@ -4,7 +4,7 @@
  * Port of $PY/tests/test_rules/test_cross_reference.py.
  */
 import { describe, expect, it } from 'vitest';
-import { assertHasError, validateFixture } from './helpers.js';
+import { assertHasError, assertNoError, validateFixture } from './helpers.js';
 
 describe('TestRelationships', () => {
   it('R18: min > max', () => {
@@ -55,8 +55,9 @@ describe('TestRemovedPairsSyntax', () => {
 });
 
 describe('TestRemovedIndividuals', () => {
-  it('individuals at the top level is a schema error', () => {
+  it('undeclared individual type fails R59 and stays schema-valid', () => {
     const report = validateFixture('invalid_individual_ref.yaml');
-    assertHasError(report, 'SCHEMA');
+    assertNoError(report, 'SCHEMA');
+    assertHasError(report, 'R59');
   });
 });

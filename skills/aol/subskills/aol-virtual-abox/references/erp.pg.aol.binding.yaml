@@ -6,14 +6,14 @@
 
 binding: qxzg.erp.pg
 boundOntology: qxzg.erp
-boundOntologyVersion: 1.0.0
+boundOntologyVersion: 1.1.0
 description: ERP 本体 PostgreSQL 生产环境数据绑定
 
 datasources:
   erp:
     type: rdbms
     description: ERP 核心数据库
-    connection: erp_prod                # ontology-platform 登记的数据源 name
+    connection: erp_prod
     tables:
       purchase_orders:
         keys:
@@ -49,6 +49,9 @@ datasources:
           updated_at:
             type: datetime
             description: 最后更新时间
+          supplier_valid_from:
+            type: date
+            description: 供应商供货起始日期
 
       suppliers:
         keys:
@@ -198,3 +201,22 @@ relationshipBindings:
       class: Supplier
       datasource: erp.tables.suppliers
       keys: [supplier_code]
+    props:
+      datasource: erp.tables.purchase_orders
+      mappings:
+        supplySince: supplier_valid_from
+
+  hasStatus:
+    source:
+      class: PurchaseOrder
+      datasource: erp.tables.purchase_orders
+      keys: [billno]
+      joinOn: [status]
+    target:
+      class: OrderStatus
+      datasource: erp.tables.purchase_orders   # 结构占位（值映射端点不做 target JOIN）
+      keys: [status]
+      toValueMap:
+        pending: Pending
+        approved: Approved
+        closed: Closed
