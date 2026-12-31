@@ -25,6 +25,8 @@ function setLanguage(language: string) {
   Object.defineProperty(window.navigator, 'language', { value: language, configurable: true });
 }
 
+afterEach(() => vi.unstubAllGlobals());
+
 function renderDialog() {
   render(
     <MetricDialog
@@ -88,6 +90,32 @@ describe('MetricDialog reference labels', () => {
     expect(screen.getByText('date/datetime property')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Employee.hiredAt' }));
     expect(onSelectClass).toHaveBeenCalledWith('Employee');
+  });
+
+  it('offers date properties only in the timeDimensions picker, not dimensions', () => {
+    setLanguage('en-US');
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    render(<MetricReferenceEditor
+      metric={metric}
+      model={model}
+      disabled={false}
+      onChange={vi.fn()}
+      onSelectClass={vi.fn()}
+      onSelectMetric={vi.fn()}
+      onSelectStandard={vi.fn()}
+    />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'dimensions' }));
+    expect(screen.getByRole('option', { name: 'Employee' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Employee.hiredAt' })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'timeDimensions' }));
+    expect(screen.getByRole('option', { name: 'Employee.hiredAt' })).toBeInTheDocument();
   });
 
   it('labels unresolved references without offering navigation and still allows removal', () => {

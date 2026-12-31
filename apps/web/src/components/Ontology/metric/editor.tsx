@@ -164,7 +164,10 @@ export function MetricReferenceEditor({
     () => model.classes.filter((item) => !item.external),
     [model.classes],
   );
-  const dimensionOptions = useMemo(() => [...declaredDimensionReferences(model)], [model]);
+  const dimensionOptions = useMemo(() => {
+    const time = declaredTimeDimensionReferences(model);
+    return [...declaredDimensionReferences(model)].filter((ref) => !time.has(ref));
+  }, [model]);
   const timeDimensionOptions = useMemo(
     () => [...declaredTimeDimensionReferences(model)],
     [model],

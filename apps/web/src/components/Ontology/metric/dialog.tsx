@@ -242,8 +242,8 @@ export function MetricDialog({
                 </span>
               </p>
               <MetricTrialRun
-                key={JSON.stringify([referenceMetric.facts, referenceMetric.dimensions])}
-                metric={{ name: referenceMetric.name, facts: referenceMetric.facts, dimensions: referenceMetric.dimensions }}
+                key={JSON.stringify([referenceMetric.facts, referenceMetric.dimensions, referenceMetric.timeDimensions])}
+                metric={{ name: referenceMetric.name, facts: referenceMetric.facts, dimensions: referenceMetric.dimensions, timeDimensions: referenceMetric.timeDimensions }}
                 properties={trialProperties ?? []}
                 tables={trialTables ?? {}}
               />
