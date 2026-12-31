@@ -8,16 +8,24 @@ describe('resolveSelectedOntologyId', () => {
     expect(resolveSelectedOntologyId(ids, 'ont_a', 'ont_b')).toBe('ont_b');
   });
 
-  it('uses the stored id when the requested id is not in the list', () => {
-    expect(resolveSelectedOntologyId(ids, 'ont_b', 'ont_missing')).toBe('ont_b');
+  it('keeps an explicit requested id even when the list has not caught up', () => {
+    expect(resolveSelectedOntologyId(ids, 'ont_b', 'ont_missing')).toBe('ont_missing');
+  });
+
+  it('uses the stored id when the address does not request an ontology', () => {
+    expect(resolveSelectedOntologyId(ids, 'ont_b', null)).toBe('ont_b');
   });
 
   it('uses the first id when neither requested nor stored id is usable', () => {
     expect(resolveSelectedOntologyId(ids, 'ont_missing', ' ')).toBe('ont_a');
   });
 
-  it('returns null when the list is empty', () => {
-    expect(resolveSelectedOntologyId([], 'ont_a', 'ont_a')).toBeNull();
+  it('keeps an explicit requested id even when the list is empty', () => {
+    expect(resolveSelectedOntologyId([], 'ont_a', 'ont_a')).toBe('ont_a');
+  });
+
+  it('returns null when the list is empty and nothing is requested', () => {
+    expect(resolveSelectedOntologyId([], 'ont_a', null)).toBeNull();
   });
 });
 
