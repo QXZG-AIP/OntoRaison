@@ -11,9 +11,12 @@ platforms: [linux, macos, windows]
 
 > **本包内引用约定**：本文件属于 `aol` 技能包，与其他子技能平级。文中「`aol` §x」指包根 `../../SKILL.md` 的对应章节；文中其他子技能名（如 `aol-creator`）指同级 `../<名字>/SKILL.md`。一律用文件读取工具按路径读取，不要按技能名加载。
 
+> **建模前检查**：若要生成本体或生成器，先按 `../aol-creator/SKILL.md` §0.2 读齐必读文件，核对 `../aol-creator/references/modeling.md` §8 内容边界。技术配置不能伪装为业务个体。纯语法查询无需建模。
+
 > 对齐规范：`ontology-specification` 仓库 `spec/agent-ontology-language.md` P1 核心部分
 > 校验 Schema：`references/aol.schema.json`（JSON Schema 2020-12）
-> 复杂示例：`references/production-line.aol.yaml`
+> 复杂示例：`references/production-line.aol.yaml`；分步构建与完整教学示例（按需读取）：`references/examples.md`
+> 职责边界：本文件只保留**字段合法性与核心语言规则**；业务建模决策（建什么类/关系/指标/标准/个体）归 `../aol-creator/SKILL.md`（`../aol-creator/references/modeling.md` / `../aol-creator/references/metrics.md`）；绑定映射、配对校验与修复归 `../aol-data-binding/SKILL.md`。`guidance` 的编写规范、正反例、自检与下游解释统一见 `../aol-creator/references/metrics.md` §8.6.1，本文件只列字段结构。
 
 ---
 
@@ -29,7 +32,7 @@ AOL 是面向 AI 智能体的轻量级本体语言，简化 OWL2/RDF/RDFS，以 
 - **可互操作**：与 RDF/Turtle/OWL2 双向映射
 - **动作感知**：一等 Action/Tool/Goal/State 支持（P2，当前未定义）
 
-**当前范围**：P1 核心覆盖 **类（Classes）**、**属性（Properties）**、**关系（Relationships）**、**指标（Metrics）**、**评判标准（Standards）** 与 **命名个体（Individuals）**。业务数据实例不写进本体文件；命名个体是本体显式命名的参考知识实例（见 §11），不是随业务数据同步的 ABox。P2 智能体扩展（Actions/Rules/Goals/States）见 `agent-ext.md`，不在本技能范围。
+**当前范围**：P1 核心覆盖 **类（Classes）**、**属性（Properties）**、**关系（Relationships）**、**指标（Metrics）**、**评判标准（Standards）** 与 **命名个体（Individuals）**。业务数据实例不写进本体文件；命名个体是本体显式命名的参考知识实例（见 §11），不是随业务数据同步的 ABox。P2 智能体扩展（Actions/Rules/Goals/States）不在本技能范围。
 
 ---
 
@@ -400,7 +403,7 @@ properties:
 
 ## 9. 函数（Functions）
 
-`functions` 声明类暴露给智能体的**函数（调用接口）定义**。函数定义不拆分结构化的参数 / 返回值 schema——调用签名与约束以**多行 Markdown 纯文本** `definition` 承载（适配外部服务库提供的繁杂多变的接口）。**仅承载纯文本定义，不含前置/后置条件**（STRIPS 风格动作见 P2 `agent-ext.md`）。
+`functions` 声明类暴露给智能体的**函数（调用接口）定义**。函数定义不拆分结构化的参数 / 返回值 schema——调用签名与约束以**多行 Markdown 纯文本** `definition` 承载（适配外部服务库提供的繁杂多变的接口）。**仅承载纯文本定义，不含前置/后置条件**（STRIPS 风格动作属于 P2 扩展）。
 
 函数名（map 键）遵循术语名规则（§3）。每个函数定义**必须包含**以下 3 个字段：
 
@@ -468,7 +471,7 @@ classes:
 
 复合指标同样必须填 `facts`，列出它最终依赖的全部事实类。
 
-`guidance` 建议包含以下小节（**规范建议，schema 不拆、不校验**）：回答什么问题 / 计算方法 / 分析维度 / 约束或注意事项 / 例子。
+`guidance` 建议小节：回答什么问题 / 计算方法 / 分析维度 / 约束或注意事项 / 例子（schema 不拆分、不校验）。**编写必须写清的业务要素、禁止项、正反例、自检清单与下游解释统一见 `../aol-creator/references/metrics.md` §8.6.1**；本文件只定义字段。
 
 **选 `facts`**：写业务过程 / 事实类（订单明细、退款、生产周期），不是分析对象；复合指标列出最终依赖的全部事实类。
 
@@ -478,75 +481,7 @@ classes:
 
 **复合指标**：`derivedFrom` 列基础指标；`dimensions` 必须是基础指标维度交集的子集；`timeDimensions` 必须是基础指标 `timeDimensions` 交集的子集；比率 / 平均值在 `guidance` 写明不可加。
 
-```yaml
-standards:
-  healthLine:
-    displayName: 毛利健康线
-    description: 毛利率是否达到健康水平
-    definition: |
-      - 毛利率 ≥ 30% → 健康
-      - 毛利率 < 30% → 关注
-
-metrics:
-  salesQuantity:
-    displayName: 销量
-    description: 已支付订单明细的商品件数，扣除退款件数
-    facts: [OrderItem, Refund]
-    dimensions: [Product, Region, Platform]
-    timeDimensions: [Order.orderDate]
-    guidance: |
-      # 销量计算指南
-
-      ## 回答什么问题
-      - 各商品 / 各区域 / 各平台的销量，及其任意组合
-      - 例：Amazon 平台上华东地区各商品的销量
-
-      ## 计算方法
-      销量 = Σ 已支付 OrderItem.quantity − Σ 对应 Refund.quantity。
-
-      ## 约束或注意事项
-      区域取订单收货地址所在区域。
-
-  salesAmount:
-    displayName: 销售额
-    description: 已支付订单明细金额，扣除退款金额
-    facts: [OrderItem, Refund]
-    dimensions: [Product, Region, Platform]
-    timeDimensions: [Order.orderDate]
-    guidance: |
-      # 销售额计算指南
-      ## 计算方法
-      销售额 = Σ 已支付 OrderItem.amount − Σ 对应 Refund.amount。
-
-  grossProfit:
-    displayName: 毛利
-    description: 销售额减商品成本
-    facts: [OrderItem, Refund, ProductCost]
-    derivedFrom: [salesAmount]
-    dimensions: [Product, Platform]
-    timeDimensions: [Order.orderDate]
-    guidance: |
-      # 毛利计算指南
-      ## 计算方法
-      毛利 = salesAmount − Σ ProductCost.unitCost × 净销量。
-
-  grossMarginRate:
-    displayName: 毛利率
-    description: 毛利 / 销售额
-    facts: [OrderItem, Refund, ProductCost]
-    derivedFrom: [grossProfit, salesAmount]
-    dimensions: [Product, Platform]
-    guidance: |
-      # 毛利率计算指南
-
-      ## 计算方法
-      毛利率 = grossProfit / salesAmount，同一维度切片内先分别汇总再相除。
-
-      ## 约束或注意事项
-      不可加：上卷到更粗的维度时，须重新汇总毛利与销售额再相除，不能对下层毛利率取平均。
-    judgedBy: [healthLine]
-```
-
+完整指标与评判标准 YAML 示例见 `references/examples.md` 的「指标与评判标准完整示例」。
 - **metric**：可切片的量（产量、时长、分布、比率），正文讲口径和维度。
 - **function**：类上的可调用入口（返回实体 / 动作列表，或对接外部库），正文讲调用类型和签名。
 - 不互相引用：metric 不写 `uses:`，function 不写 `computes:`；指标通过 `judgedBy` 单向引用标准，标准不引用任何术语。
@@ -696,154 +631,11 @@ JSON 与 YAML 语义完全一致，仅语法差异：
 
 ## 16. 本体构建步骤
 
-按以下顺序构建一个完整的 AOL 本体：
-
-1. **定义本体名称和版本**
-   ```yaml
-   ontology: qxzg.example
-   version: 1.0.0
-   ```
-
-2. **声明导入**（如需复用其他模块）
-   ```yaml
-   imports:
-     - qxzg.core
-     - { module: qxzg.hr, alias: hr }
-   ```
-
-3. **定义类**
-   ```yaml
-   classes:
-     Person:
-       description: 自然人
-       properties:
-         name: { type: string, required: true }
-   ```
-
-4. **声明全局关系**（from/to/cardinality）
-   ```yaml
-   relationships:
-     worksFor:
-       from: Person
-       to: Organization
-       cardinality: many-to-one
-   ```
-
-5. **在类中添加数据属性**
-   ```yaml
-   classes:
-     Person:
-       properties:
-         age: { type: integer, min: 0 }
-         email: { type: string, required: true }
-   ```
-
-6. **添加函数定义**
-   ```yaml
-   functions:
-     get_count:
-       displayName: 获取数量
-       description: 获取数量
-       definition: |
-         # 获取数量
-         get_count() -> integer
-   ```
-
-7. **定义顶层指标**（可选）：`facts` 写事实类，`dimensions` 写封闭的可切分列表，`timeDimensions` 写 date/datetime 时间维度
-   ```yaml
-   metrics:
-     salesQuantity:
-       displayName: 销量
-       description: 已支付订单明细的商品件数
-       facts: [OrderItem]
-       dimensions: [Product, Region]
-       timeDimensions: [Order.orderDate]
-       guidance: |
-         # 销量
-         按已支付明细汇总件数。
-   ```
-
-8. **定义顶层评判标准**（可选）：`displayName` / `description` / `definition` 三必填，`definition` 为多行 Markdown 评判规则（见 §10）
-   ```yaml
-   standards:
-     healthLine:
-       displayName: 毛利健康线
-       description: 毛利率是否达到健康水平
-       definition: |
-         - 毛利率 ≥ 30% → 健康
-         - 毛利率 < 30% → 关注
-   ```
-
-9. **定义命名个体**（可选）：`type` 写所属类，`properties` 写该类数据属性的取值；个体名不得与类 / 关系 / 指标 / 标准重名
-   ```yaml
-   individuals:
-     Approved:
-       type: OrderStatus
-       displayName: 已审批
-       properties:
-         code: APPROVED
-   ```
-
-10. **校验**：使用 `references/aol.schema.json` 进行结构校验
-
----
+分步构建教程（定义名称版本 → 导入 → 类 → 关系 → 数据属性 → 函数 → 顶层指标 → 校验）见 `references/examples.md` 的「本体构建步骤」。
 
 ## 17. 完整示例
 
-以下示例覆盖 P1 所有核心特性：平铺类、全局关系、类内数据属性、函数定义。
-
-```yaml
-ontology: qxzg.example
-version: 1.0.0
-displayName: 示例本体
-description: |
-  示例本体，展示 AOL P1 核心特性：
-  平铺类、关系、数据属性、函数定义。
-
-classes:
-  Person:
-    displayName: 个人
-    properties:
-      name: { type: string, required: true }       # 局部数据属性（未全局声明）
-      age: { type: integer, min: 0, max: 150 }
-      email: { type: string, pattern: '^[^@]+@[^@]+$', required: true }
-      nicknames: { type: array, items: { type: string }, unique: true }  # 局部数据属性
-
-  Organization:
-    displayName: 组织
-    properties:
-      name: { type: string, required: true }
-    functions:
-      get_employee_count:
-        displayName: 获取员工数量
-        description: 返回组织当前在职员工总数
-        definition: |
-          # 获取员工总数
-          get_employee_count() -> integer
-
-relationships:
-  worksFor:
-    from: Person
-    to: Organization
-    cardinality: many-to-one
-    displayName: 雇佣关系
-    description: Person 与雇佣其的 Organization 之间的关系。
-  # 一个关系名只对应一对单值 (from, to)；多组合按语义拆成多个关系
-  manages:
-    from: Person
-    to: Person
-    cardinality: many-to-one
-    description: 管理者→下属（Person 管理其他 Person）。
-  governs:
-    from: Person
-    to: Organization
-    cardinality: one-to-one
-    description: 管理者→组织（Person 管理某个 Organization）。
-```
-
-> 更多复杂示例见 `references/production-line.aol.yaml`（汽车白车身产线本体，12 个类、多层级包含关系、大量函数定义）。
-
----
+覆盖平铺类、全局关系、类内数据属性、函数定义的完整示例见 `references/examples.md` 的「完整示例」。
 
 ## 18. 常见错误与最佳实践
 

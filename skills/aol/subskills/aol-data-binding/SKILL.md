@@ -19,6 +19,7 @@ platforms: [linux, macos, windows]
 > 错误码速查：`references/binding-validation-rules.md`（49 条规则：23 条本体规则 `R` + 26 条绑定规则 `B`；B3/B5/B24/B25 已删除，B26 随数据绑定 v0.7.0 删除，编号均不复用）
 > 可填充骨架：`templates/standard.yaml`
 > 图存储规范：spec/binding-meta-ontology.md（9 元类 / 18 元关系）与设计文档 2026-10-19 / 2026-10-20
+> 职责边界：本技能维护**具体的绑定映射、配对校验与修复规范**（`datasources` / `classBindings` / `relationshipBindings` / `props` / 值映射及 `references/binding-validation-rules.md` 的 B-rule 速查与修复表）；`aol-creator` 的 `../aol-creator/references/binding.md` 只编排 Stage 5 流程，不另立一套映射或修复规则。
 
 ---
 

@@ -1097,55 +1097,131 @@ test('aol-guide reads the host pointer from the skill directory', () => {
   assert.equal(up, ROOT, `aol-guide 往上四级 (${up}) 必须等于仓库根 (${ROOT})`);
 });
 
-test('aol entry delegates model edits to aol-creator', () => {
+test('aol entry and aol-creator split keep build and edit workflows reachable', () => {
   const entry = readFileSync(path.join(ROOT, 'skills', 'aol', 'SKILL.md'), 'utf8');
-  const creator = readFileSync(path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-creator', 'SKILL.md'), 'utf8');
+  const base = path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-creator');
+  const creator = readFileSync(path.join(base, 'SKILL.md'), 'utf8');
+  const read = (name) => readFileSync(path.join(base, 'references', name), 'utf8');
   assert.match(entry, /aol-creator`? §2\.1/);
+  assert.match(entry, /references\/edit\.md/);
   assert.doesNotMatch(entry, /保存编辑基线/);
-  assert.match(creator, /### 2\.1 编辑模式/);
+  assert.match(creator, /### 2\.1 编辑模式入口/);
   assert.match(creator, /### 2\.2 首次建档模式/);
   assert.match(creator, /首次建档模式例外/);
-  assert.match(creator, /由 `aol` §1\.3 进入时/);
-  assert.match(creator, /#### 7\.7\.5 保存新版本/);
-  assert.match(creator, /source: "agent", changeDescription: \$note/);
-  assert.doesNotMatch(creator, /\/ontologies\/\$ID\/draft/);
+  const edit = read('edit.md');
+  assert.match(edit, /## 2\.1 编辑模式/);
+  assert.match(edit, /由 `aol` §1\.3 进入时/);
+  assert.match(edit, /保存编辑基线/);
+  assert.match(edit, /做最小修改，检查依赖/);
+  assert.match(edit, /失败与冲突/);
+  const publish = read('publish.md');
+  assert.match(publish, /#### 7\.7\.5 保存新版本/);
+  assert.match(publish, /source: "agent", changeDescription: \$note/);
+  assert.doesNotMatch(publish, /\/ontologies\/\$ID\/draft/);
+  const create = read('create.md');
+  assert.match(create, /## 3\. Stage 1/);
+  assert.match(create, /## 5\. Stage 3/);
+  assert.match(create, /## 6\. Stage 4/);
+  const modeling = read('modeling.md');
+  assert.match(modeling, /### 8\.1 领域本体构建核心原则/);
+  assert.match(modeling, /### 8\.7 关系声明/);
+  assert.match(modeling, /### 8\.12 命名个体/);
+  const metrics = read('metrics.md');
+  assert.match(metrics, /### 8\.6 指标定义 metrics 与评判标准 standards/);
+  assert.match(metrics, /### 8\.6\.1/);
+  assert.match(metrics, /### 8\.6\.2/);
+  const schema = read('schema.md');
+  assert.match(schema, /## 4\. Stage 2/);
+  assert.match(schema, /## 8\.4 数据库 schema 映射与表角色分类/);
+  const binding = read('binding.md');
+  assert.match(binding, /### 7\.1 进入条件/);
+  assert.match(binding, /### 7\.6 校验与输出/);
+  const mapping = readFileSync(path.join(base, '..', 'aol-data-binding', 'SKILL.md'), 'utf8');
+  assert.match(binding, /\.\.\/\.\.\/aol-data-binding\/SKILL\.md` §6.*validatePair/);
+  assert.match(mapping, /49 条规则：23 条本体规则 .*26 条绑定规则/);
+  assert.doesNotMatch(binding, /绑定规则 \d+ 条/);
 });
 
 test('aol entry resolves its checkout once before starting', () => {
   const entry = readFileSync(path.join(ROOT, 'skills', 'aol', 'SKILL.md'), 'utf8');
-  assert.match(entry, /\.ontology-checkout/);
-  assert.match(entry, /不要按宿主名字猜/);
-  assert.match(entry, /45 秒/);
-  assert.doesNotMatch(entry, /最长 90 秒/);
-  assert.doesNotMatch(entry, /focus=<ClassName>/);
+  const runtime = readFileSync(path.join(ROOT, 'skills', 'aol', 'references', 'runtime.md'), 'utf8');
+  assert.match(entry, /references\/runtime\.md/);
+  const corpus = entry + runtime;
+  assert.match(corpus, /\.ontology-checkout/);
+  assert.match(runtime, /不要按宿主名字猜/);
+  assert.match(runtime, /45 秒/);
+  assert.doesNotMatch(corpus, /最长 90 秒/);
+  assert.doesNotMatch(corpus, /focus=<ClassName>/);
   assert.doesNotMatch(entry, /npx aol-validate <file>/);
+  assert.match(runtime, /项目数据隔离/);
+  assert.match(runtime, /--data-dir/);
 });
 
 test('aol is the single entry with intent-based onboarding copy', () => {
   const entry = readFileSync(path.join(ROOT, 'skills', 'aol', 'SKILL.md'), 'utf8');
-  assert.match(entry, /^name: aol$/m);
-  assert.match(entry, /OntoRaison 的唯一入口/);
-  assert.match(entry, /需要用到自己的业务\/经营数据/);
-  assert.match(entry, /新建、修改、删除本体/);
-  assert.match(entry, /第一次使用、带我做案例、打开编辑器/);
-  assert.match(entry, /改数据源、看用户手册/);
-  assert.match(entry, /不确定时也先加载/);
-  assert.match(entry, /不需要业务数据的问题/);
-  assert.match(entry, /不认识的词先按业务问题接住/);
+  const firstRun = readFileSync(path.join(ROOT, 'skills', 'aol', 'references', 'first-run.md'), 'utf8');
+  const dataIntake = readFileSync(path.join(ROOT, 'skills', 'aol', 'references', 'data-intake.md'), 'utf8');
+  const confirmation = readFileSync(path.join(ROOT, 'skills', 'aol', 'references', 'confirmation.md'), 'utf8');
+  const onboarding = readFileSync(path.join(ROOT, 'skills', 'aol', 'references', 'onboarding.md'), 'utf8');
+  const entryOnly = [
+    /^name: aol$/m, /OntoRaison 的唯一入口/, /需要用到自己的业务\/经营数据/, /新建、修改、删除本体/,
+    /第一次使用、带我做案例、打开编辑器/, /改数据源、看用户手册/, /不确定时也先加载/, /不需要业务数据的问题/,
+    /不认识的词先按业务问题接住/, /不依赖固定说法/, /不要因为措辞不像「分析」/, /不要求任何固定口令/,
+    /没有可用本体/, /唯一命中/, /直接按该本体分析/,
+  ];
+  for (const re of entryOnly) assert.match(entry, re);
   assert.doesNotMatch(entry, /Not for pure AOL syntax/);
-  assert.match(entry, /不依赖固定说法/);
-  assert.match(entry, /不要因为措辞不像「分析」/);
-  assert.match(entry, /不要求任何固定口令/);
-  assert.match(entry, /没有可用本体/);
-  assert.match(entry, /唯一命中/);
-  assert.match(entry, /直接按该本体分析/);
-  const firstRun = readFileSync(
-    path.join(ROOT, 'skills', 'aol', 'references', 'first-run.md'),
-    'utf8',
-  );
   assert.match(firstRun, /业务逻辑图（本体）/);
   assert.match(firstRun, /发布前不打开平台页面/);
   assert.doesNotMatch(firstRun, /三样/);
+  assert.match(firstRun + onboarding + dataIntake, /四条路一次给全/);
+  assert.match(firstRun + onboarding, /AI 扩容，人类判断/);
+  assert.match(confirmation, /值得核三档|值得核/);
+  assert.match(entry + firstRun + onboarding + confirmation, /第一次建档|首次建档/);
+});
+
+test('aol entry delegates display, install-consent and terminology rules without losing source text', () => {
+  const entry = readFileSync(path.join(ROOT, 'skills', 'aol', 'SKILL.md'), 'utf8');
+  const refs = ['first-run.md', 'data-intake.md', 'confirmation.md', 'onboarding.md', 'features-tour.md', 'runtime.md']
+    .map((name) => readFileSync(path.join(ROOT, 'skills', 'aol', 'references', name), 'utf8'))
+    .join('\n');
+  const guide = readFileSync(path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-guide', 'SKILL.md'), 'utf8');
+  const pack = [entry, refs, guide].join('\n');
+  assert.match(pack, /链接文字与地址完全相同/);
+  assert.match(pack, /不代表用户看到了页面/);
+  assert.match(pack, /不要自行动手安装、构建或重建/);
+  assert.match(pack, /四条路一次给全/);
+  assert.match(pack, /子技能面向用户的输出同样遵守/);
+  assert.match(pack, /临时目录/);
+  assert.match(pack, /展示后不要结束本轮/);
+  assert.match(pack, /展示不是终点/);
+  assert.match(pack, /固定 8 项、顺序不变/);
+  assert.match(pack, /页面上也能编辑/);
+  assert.match(pack, /最可能出错的 top 3/);
+  assert.match(pack, /创建本体、修改本体、新增指标/);
+  assert.match(pack, /用户手册 \/ 使用手册 \/ 操作说明/);
+  assert.doesNotMatch(entry, /示例固定/);
+  assert.doesNotMatch(entry, /按用户业务替换/);
+  assert.match(pack, /不要把整轮问题交给它后直接采用它的答案/);
+  assert.match(entry, /文件和表格类问题也走完整首启/);
+  assert.match(entry, /用户一上来就带 Excel\/CSV 并问业务问题/);
+  assert.match(entry, /不加载子技能、不进入分析/);
+  assert.match(entry, /先分清实例还是模型/);
+  assert.match(entry, /是新建一台具体设备，还是先把/);
+  assert.match(pack, /没有本体、也不是在填数据源时/);
+  assert.match(pack, /按需打开页面/);
+  assert.match(entry, /日常分析中维护本体/);
+  assert.match(entry, /先查已有本体，再问数据从哪来/);
+  assert.match(entry, /命中后\*\*不要问数据来源\*\*/);
+  assert.match(entry, /先收需求与数据位置，再给结果与推测，最后做启动引导/);
+  assert.match(pack, /AI 扩容，人类判断/);
+  assert.match(entry, /references\/onboarding\.md/);
+  assert.match(entry, /不能省掉第 2 步/);
+  assert.match(pack, /要不要把这几条补进业务逻辑图（本体）/);
+  assert.match(entry + refs, /一次分析最多问一次/);
+  assert.match(refs, /按 `agent-ontology-language` 定义的本体语义结构/);
+  assert.match(refs, /不要按行业或关键词套固定规则/);
+  assert.match(refs, /用户只要一个数字时，先给数字/);
 });
 
 test('aol-analyzer checks preconditions and separates file mode from inference', () => {
@@ -1168,45 +1244,6 @@ test('aol ships evals for natural business questions', () => {
   assert.equal(evals.skill_name, 'aol');
   assert.ok(evals.evals.length >= 5);
   assert.match(JSON.stringify(evals), /上个月哪个渠道没达标/);
-});
-
-test('aol enforces display, install-consent and terminology rules', () => {
-  const entry = readFileSync(path.join(ROOT, 'skills', 'aol', 'SKILL.md'), 'utf8');
-  assert.match(entry, /链接文字与地址完全相同/);
-  assert.match(entry, /不代表用户看到了页面/);
-  assert.match(entry, /不要自行动手安装、构建或重建/);
-  assert.match(entry, /四条路一次给全/);
-  assert.match(entry, /子技能面向用户的输出同样遵守/);
-  assert.match(entry, /临时目录/);
-  assert.match(entry, /展示后不要结束本轮/);
-  assert.match(entry, /展示不是终点/);
-  assert.match(entry, /固定 8 项、顺序不变/);
-  assert.match(entry, /页面上也能编辑/);
-  assert.match(entry, /最可能出错的 top 3/);
-  assert.match(entry, /创建本体、修改本体、新增指标/);
-  assert.match(entry, /用户手册 \/ 使用手册 \/ 操作说明/);
-  assert.doesNotMatch(entry, /示例固定/);
-  assert.doesNotMatch(entry, /按用户业务替换/);
-  assert.match(entry, /不要把整轮问题交给它后直接采用它的答案/);
-  assert.match(entry, /文件和表格类问题也走完整首启/);
-  assert.match(entry, /用户一上来就带 Excel\/CSV 并问业务问题/);
-  assert.match(entry, /不加载子技能、不进入分析/);
-  assert.match(entry, /先分清实例还是模型/);
-  assert.match(entry, /是新建一台具体设备，还是先把/);
-  assert.match(entry, /没有本体、也不是在填数据源时/);
-  assert.match(entry, /按需打开页面/);
-  assert.match(entry, /日常分析中维护本体/);
-  assert.match(entry, /先查已有本体，再问数据从哪来/);
-  assert.match(entry, /命中后\*\*不要问数据来源\*\*/);
-  assert.match(entry, /先收需求与数据位置，再给结果与推测，最后做启动引导/);
-  assert.match(entry, /AI 扩容，人类判断/);
-  assert.match(entry, /references\/onboarding\.md/);
-  assert.match(entry, /不能省掉第 2 步/);
-  assert.match(entry, /要不要把这几条补进业务逻辑图（本体）/);
-  assert.match(entry, /一次分析最多问一次/);
-  assert.match(entry, /按 `agent-ontology-language` 定义的本体语义结构/);
-  assert.match(entry, /不要按行业或关键词套固定规则/);
-  assert.match(entry, /用户只要一个数字时，先给数字/);
 });
 
 test('aol feature examples keep a fixed 8-item order', () => {
@@ -1594,4 +1631,463 @@ test('aol entry routes to in-package sub-skill files instead of loading skills b
   for (const name of SUB_SKILLS) {
     assert.match(entry, new RegExp('skills/' + name + '/SKILL\\.md'), name);
   }
+});
+
+test('aol skill pack respects the entry size budget and ships the split reference set', () => {
+  const base = path.join(ROOT, 'skills', 'aol');
+  const creatorDir = path.join(base, 'subskills', 'aol-creator');
+  const entry = readFileSync(path.join(base, 'SKILL.md'));
+  const creator = readFileSync(path.join(creatorDir, 'SKILL.md'));
+  assert.ok(entry.length <= 20 * 1024, `aol entry bytes=${entry.length}`);
+  assert.ok(creator.length <= 10 * 1024, `creator entry bytes=${creator.length}`);
+  const refs = ['create.md', 'edit.md', 'modeling.md', 'metrics.md', 'schema.md', 'binding.md', 'publish.md'];
+  for (const name of refs) {
+    const bytes = readFileSync(path.join(creatorDir, 'references', name)).length;
+    assert.ok(bytes <= 16 * 1024, `${name} bytes=${bytes}`);
+  }
+  for (const name of ['runtime.md', 'first-run.md', 'confirmation.md', 'data-intake.md', 'onboarding.md', 'features-tour.md']) {
+    const bytes = readFileSync(path.join(base, 'references', name)).length;
+    assert.ok(bytes <= 16 * 1024, `${name} bytes=${bytes}`);
+  }
+  assert.ok(existsSync(path.join(base, 'subskills', 'agent-ontology-language', 'references', 'examples.md')));
+});
+
+const skillDir = path.join(ROOT, 'skills', 'aol');
+const skillText = (file) => readFileSync(path.join(skillDir, file), 'utf8');
+const creatorPath = 'subskills/aol-creator';
+const creatorRef = (name) => skillText(creatorPath + '/references/' + name + '.md');
+
+function tableRows(text, header) {
+  const start = text.indexOf(header);
+  assert.notEqual(start, -1, header);
+  const rows = new Map();
+  for (const line of text.slice(start).split('\n').slice(2)) {
+    if (!line.startsWith('|')) break;
+    const [key, ...values] = line.split('|').slice(1, -1).map((v) => v.trim());
+    assert.ok(!rows.has(key), 'duplicate route: ' + key);
+    rows.set(key, values);
+  }
+  return rows;
+}
+
+// Read the actual table, including which condition triggers each reference.
+function checkCreatorRoutes(text) {
+  const rows = tableRows(text, '| 场景 |');
+  const expected = {
+    '从零新建': { base: ['create', 'modeling'], DB: ['schema'], '指标/维度/标准': ['metrics'], 绑定: ['binding'], 发布: ['publish'] },
+    '首次建档': { base: ['modeling'], 有库: ['schema', 'binding'], '指标/维度/标准': ['metrics'], 发布: ['publish'] },
+    '练习案例': { base: ['modeling'], '指标/维度/标准': ['metrics'], 有绑定: ['schema', 'binding'], 发布: ['publish'] },
+    '编辑已有本体': { base: ['edit'], '实体/关系/别名/标签': ['modeling'], '指标/维度/标准': ['metrics'], 'DDL/映射': ['schema'], 绑定: ['binding'], 写回: ['publish'] },
+    '仅改文案': { base: ['edit'], 写回: ['publish'] },
+    '指标/维度/标准（建改审）': { base: ['metrics'], 引用关系: ['modeling'] },
+    'DDL/数据库': { base: ['schema'] },
+    '绑定编排': { base: ['binding'] },
+    '发布/回读': { base: ['publish'] },
+    '只改绑定': { base: [] },
+  };
+  for (const [scene, rules] of Object.entries(expected)) {
+    assert.ok(rows.has(scene), scene);
+    const actual = {};
+    for (const clause of rows.get(scene)[0].split('；')) {
+      const [when, spec] = clause.includes('→') ? clause.split('→').map((v) => v.trim()) : ['base', clause];
+      for (const [, name] of spec.matchAll(/`([^`]+)\.md`/g)) {
+        assert.ok(creatorRef(name).trim(), scene + ': ' + name);
+        (actual[when] ??= []).push(name);
+      }
+    }
+    assert.deepEqual({ base: [], ...actual }, rules, scene);
+  }
+  assert.match(rows.get('首次建档')[0], /§2\.2/);
+  assert.match(rows.get('练习案例')[0], /aol-guide/);
+  assert.match(rows.get('仅改文案')[0], /跳过业务重建与建模检查/);
+  assert.match(rows.get('只改绑定')[0], /移交 `aol-data-binding`/);
+}
+
+test('aol routes each scene to its required files and rejects broken or missing conditional reads', () => {
+  const entry = skillText('SKILL.md');
+  const rows = tableRows(entry, '| 触发场景 |');
+  for (const [scene, skill] of [
+    ['从零新建', 'aol-creator'], ['多步分析', 'aol-analyzer'], ['生成、审查', 'aol-data-binding'],
+    ['只查 AOL', 'agent-ontology-language'], ['数据源只读', 'aol-db'], ['按本体查', 'aol-use'],
+    ['不落库', 'aol-virtual-abox'], ['完整案例', 'aol-guide'], ['主动要求检查', 'aol-upgrade'],
+  ]) {
+    const row = [...rows].find(([name]) => name.startsWith(scene));
+    assert.equal(row?.[1][0], '`subskills/' + skill + '/SKILL.md`', scene);
+  }
+  const files = [...rows.values()].map(([name]) => name.replaceAll('`', ''));
+  assert.deepEqual(files.sort(), SUB_SKILLS.map((s) => 'subskills/' + s + '/SKILL.md').sort());
+  for (const file of files) assert.ok(skillText(file).trim(), file);
+  const creator = skillText(creatorPath + '/SKILL.md');
+  checkCreatorRoutes(creator);
+  assert.throws(() => checkCreatorRoutes(creator.replace('| 从零新建 | `create.md`', '| 从零新建 | `absent.md`')), /absent\.md/);
+  const missing = creator.replace(/(\| 编辑已有本体 \|.*)；指标\/维度\/标准 → `metrics.md`/, '$1');
+  assert.throws(() => checkCreatorRoutes(missing), /编辑已有本体/);
+  assert.match(entry, /纯文案修改跳过业务重建/);
+  assert.match(entry, /只改绑定由 `aol-data-binding` 主导/);
+  assert.match(entry, /按阶段加载同级技能，避免无条件全读/);
+  assert.match(creator, /不要一次性全读/);
+});
+
+test('aol resolves packaged Markdown references and numbered sections relative to the caller', () => {
+  for (const file of fs.readdirSync(skillDir, { recursive: true })) {
+    if (!file.endsWith('.md')) continue;
+    const text = skillText(file);
+    const refs = /(?:`([.\w/-]+\.md)`|\]\(([.\w/-]+\.md)\))(?: §(\d+(?:\.\d+)*))?/g;
+    for (const [, inline, link, section] of text.matchAll(refs)) {
+      const ref = inline ?? link;
+      // Repository docs, external specifications and host configuration are not packaged.
+      if (/^(?:spec\/|tools\/|skills\/|AGENTS\.md$|CLAUDE\.md$)/.test(ref)) continue;
+      if (file === path.join('references', 'runtime.md') && ref === 'SKILL.md' && !section) continue;
+      const relative = file === path.join(creatorPath, 'SKILL.md') && !ref.includes('/')
+        ? path.join('references', ref) : ref;
+      const target = path.join(path.dirname(file), relative);
+      assert.ok(!target.startsWith('..') && existsSync(path.join(skillDir, target)), file + ' → ' + ref);
+      if (!section) continue;
+      const headings = [...skillText(target).matchAll(/^#+\s+(\d+(?:\.\d+)*)\.?(?:\s|$)/gm)];
+      assert.ok(headings.some((match) => match[1] === section), file + ' → ' + ref + ' §' + section);
+    }
+  }
+  for (const name of ['schema', 'publish']) {
+    assert.match(creatorRef(name), /runtime\.md` §0\.2 启动平台|runtime\.md` §0\.2 启动，/);
+    assert.doesNotMatch(creatorRef(name), /runtime\.md` §0\.1 启动/);
+  }
+});
+
+test('aol routes confirmation-only maintenance separately from versioned edits', () => {
+  const routes = tableRows(skillText('SKILL.md'), '| 用户意图 |');
+  const confirmation = [...routes].filter(([intent]) => intent.includes('核验'));
+  assert.equal(confirmation.length, 1);
+  const [[intent, [route]]] = confirmation;
+  assert.match(intent, /补建.*重建.*更新/);
+  assert.doesNotMatch(intent + route, /改本体|aol-creator|edit\.md|publish\.md/);
+  assert.match(route, /§4.*`references\/confirmation.md` §10/);
+  assert.match(routes.get('改本体结构 / 属性 / 关系 / 指标')[0], /aol-creator.*§2\.1/);
+  const section = skillText('references/confirmation.md').split('## 10. ')[1].split('## 11. ')[0];
+  assert.match(section, /不建版本/);
+  assert.match(section, /PUT .*confirmations/);
+  assert.doesNotMatch(section, /POST .*versions/);
+});
+
+test('aol keeps local drafts unpublished across review, first build, edit and binding', () => {
+  const runtime = skillText('references/runtime.md');
+  const gate = runtime.slice(0, runtime.indexOf('## 0.2'));
+  assert.match(gate, /只出本地文件.*不启动.*不探测/);
+  assert.match(gate, /确认交付.*明确要求发布/);
+  assert.match(skillText('SKILL.md'), /只出本地文件.*跳过.*平台/);
+  assert.match(skillText('references/first-run.md'), /本地.*跳过第 7.*8 步/);
+  for (const name of ['edit', 'publish', 'binding']) {
+    const text = creatorRef(name);
+    assert.match(text, /runtime\.md` §0\.1.*本地|本地.*runtime\.md` §0\.1/, name);
+    assert.doesNotMatch(text, /接受该轮修订或确认交付时.*(?:补一次|重新从)/, name);
+  }
+});
+
+test('aol limits Stage 4 gates to standard modeling and reports real validation errors', () => {
+  const metrics = creatorRef('metrics');
+  assert.doesNotMatch(metrics, /^仅当 Stage 4/m);
+  assert.match(metrics, /标准交互建模.*Stage 4 用户确认/);
+  const conditions = creatorRef('binding').split('### 7.1 ')[1].split('### 7.2 ')[0];
+  assert.match(conditions, /标准交互建模.*Stage 4/);
+  assert.match(conditions, /首次建档.*练习案例/);
+  assert.doesNotMatch(creatorRef('create'), /0 error.*剩余 ERROR|metrics\.md` 的全部建模规则/);
+});
+
+test('guidance authoring and downstream interpretation stay unified', () => {
+  const creatorDir = path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-creator', 'references');
+  const metrics = readFileSync(path.join(creatorDir, 'metrics.md'), 'utf8');
+  for (const term of ['公式', '聚合', '筛选', '去重', '业务计算顺序', '语义路径', '时间粒度', '不可加性', '边界与例外', '业务示例']) {
+    assert.match(metrics, new RegExp(term), `guidance element ${term}`);
+  }
+  assert.match(metrics, /禁止写入 `guidance`/);
+  assert.match(metrics, /SQL \/ Python \/ Pandas/);
+  assert.match(metrics, /配置块/);
+  assert.match(metrics, /文件路径/);
+  assert.match(metrics, /本次会话的查询结果/);
+  assert.match(metrics, /正例/);
+  const example = metrics.split('**正例')[1].split('**反例')[0];
+  assert.doesNotMatch(example, /SELECT |python |scripts\/|.csv\b|\x60\x60\x60sql/i);
+  assert.match(example, /只计一次.*跨月退款[\s\S]*分母为零/);
+  assert.match(metrics, /反例/);
+  assert.match(metrics, /自检清单/);
+  assert.match(metrics, /facts.*dimensions.*derivedFrom.*judgedBy/s);
+  assert.match(metrics, /标准交互建模/);
+  assert.match(metrics, /首次建档/);
+  assert.match(metrics, /用户明确要求生成/);
+  assert.match(metrics, /练习案例模式/);
+  const guardrails = readFileSync(path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-analyzer', 'references', 'metric-guardrails.md'), 'utf8');
+  assert.match(guardrails, /长期业务规则/);
+  assert.match(guardrails, /本次临时分析条件/);
+  assert.match(guardrails, /不写回本体或 `guidance`/);
+  assert.match(guardrails, /guidance` 语义读取/);
+  const analyzer = readFileSync(path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-analyzer', 'SKILL.md'), 'utf8');
+  assert.match(analyzer, /长期规则/);
+  assert.match(analyzer, /本次临时分析条件/);
+  assert.match(analyzer, /不称作本体定义的指标值/);
+  const lang = readFileSync(path.join(ROOT, 'skills', 'aol', 'subskills', 'agent-ontology-language', 'SKILL.md'), 'utf8');
+  assert.match(lang, /aol-creator\/references\/metrics\.md` §8\.6\.1/);
+  assert.match(lang, /字段合法性与核心语言规则/);
+});
+
+test('analysis keeps schema-based fallback and reports its evidence', () => {
+  const analyzer = skillText('subskills/aol-analyzer/SKILL.md');
+  const guardrails = skillText('subskills/aol-analyzer/references/metric-guardrails.md');
+  const recipes = skillText('subskills/aol-virtual-abox/references/sql-recipes.md');
+  assert.match(analyzer, /V6.*R3b.*探查来源/);
+  assert.match(guardrails, /中间关系未绑定.*R3b.*aol-db schema/);
+  assert.match(recipes, /## R3b.*[\s\S]*?aol-db schema.*探查补齐[\s\S]*?结果必须注明.*guidance.*schema 探查/);
+  assert.match(skillText('subskills/aol-virtual-abox/SKILL.md'), /不得生成猜测性 SQL/);
+});
+
+// 2,048 bytes is one observed preview length, not a host-specific trigger threshold.
+// Include line numbers and cut inside a UTF-8 line. A partial last line is not coverage.
+function checkPreview(text) {
+  const numbered = text.split('\n').map((s, i) => String(i + 1).padStart(5) + '→' + s).join('\n');
+  for (const body of [text, numbered]) {
+    const preview = Buffer.from(body).subarray(0, 2048).toString('utf8');
+    assert.match(preview, /预览.*截断.*按缺失范围补读.*`offset`.*`limit`.*末行.*重读.*不得执行/);
+  }
+}
+
+test('aol exposes recovery instructions in each entry preview, even with line numbers', () => {
+  for (const file of ['SKILL.md', creatorPath + '/SKILL.md']) {
+    const body = skillText(file);
+    checkPreview(body);
+    assert.match(body, /续读无进展/);
+    assert.throws(() => checkPreview(body.replace('`offset`', '')), assert.AssertionError);
+    assert.throws(() => checkPreview('x'.repeat(2048) + body), assert.AssertionError);
+    assert.match(body, /实际返回内容/);
+    assert.match(body, /调用成功不等于内容完整/);
+    assert.match(body, /必读范围全部覆盖/);
+    assert.match(body, /不要自行编造流程/);
+  }
+});
+
+test('aol simulated line reads cover routed files without skipping lines cut mid-byte', () => {
+  const creator = skillText(creatorPath + '/SKILL.md');
+  const files = new Set(['SKILL.md', creatorPath + '/SKILL.md']);
+  for (const [rule] of tableRows(creator, '| 场景 |').values()) {
+    for (const [, name] of rule.matchAll(/`([^`]+\.md)`/g)) files.add(creatorPath + '/references/' + name);
+  }
+  // Model a host that returns numbered text without nextLine. Use only complete lines
+  // to advance the one-based offset. Compare recovered bytes with the source.
+  function recover(source, budget) {
+    const lines = source.match(/[^\n]*\n|[^\n]+$/g);
+    let offset = 1;
+    const result = [];
+    while (offset <= lines.length) {
+      const limit = 32;
+      const page = lines.slice(offset - 1, offset - 1 + limit)
+        .map((line, i) => (offset + i) + '→' + line).join('');
+      const preview = Buffer.from(page).subarray(0, budget).toString('utf8');
+      const complete = preview === page ? preview : preview.slice(0, preview.lastIndexOf('\n') + 1);
+      assert.ok(complete, 'no progress: stop and report missing line ' + offset);
+      const start = offset;
+      for (const match of complete.matchAll(/^(\d+)→([^\n]*\n|[^\n]+$)/gm)) {
+        assert.equal(Number(match[1]), offset);
+        result.push(match[2]);
+        offset++;
+      }
+      assert.ok(offset > start, 'no complete numbered line at offset ' + offset);
+    }
+    return result.join('');
+  }
+  for (const file of files) {
+    const source = skillText(file);
+    assert.equal(recover(source, 2048), source, file);
+  }
+  assert.equal(recover('甲\n乙乙\n丙', 13), '甲\n乙乙\n丙');
+  assert.throws(() => recover('甲'.repeat(1000), 2048), /no progress/);
+});
+
+test('install ships every new aol reference, including the creator split and runtime', () => {
+  const dirs = layout();
+  const result = run(['--tool', 'workbuddy'], dirs);
+  assert.equal(result.status, 0, result.stderr);
+  const skill = path.join(dirs.workbuddy, 'skills', 'aol');
+  for (const rel of [
+    ['SKILL.md'],
+    ['subskills', 'aol-creator', 'SKILL.md'],
+    ['references', 'runtime.md'],
+    ['subskills', 'aol-creator', 'references', 'create.md'],
+    ['subskills', 'aol-creator', 'references', 'edit.md'],
+    ['subskills', 'aol-creator', 'references', 'modeling.md'],
+    ['subskills', 'aol-creator', 'references', 'metrics.md'],
+    ['subskills', 'aol-creator', 'references', 'schema.md'],
+    ['subskills', 'aol-creator', 'references', 'binding.md'],
+    ['subskills', 'aol-creator', 'references', 'publish.md'],
+    ['subskills', 'agent-ontology-language', 'references', 'examples.md'],
+  ]) {
+    assert.equal(existsSync(path.join(skill, ...rel)), true, rel.join('/'));
+    assert.equal(
+      readFileSync(path.join(skill, ...rel), 'utf8'),
+      readFileSync(path.join(ROOT, 'skills', 'aol', ...rel), 'utf8'),
+      rel.join('/'),
+    );
+  }
+});
+
+test('split files keep the original business modeling and publishing rules', () => {
+  const base = path.join(ROOT, 'skills', 'aol', 'subskills', 'aol-creator', 'references');
+  const read = (name) => readFileSync(path.join(base, name), 'utf8');
+  const modeling = read('modeling.md');
+  const schema = read('schema.md');
+  assert.match(schema, /1:1 建类仅适用于核心实体表/);
+  assert.match(schema, /表角色分类/);
+  assert.match(modeling, /核心原则/);
+  assert.match(modeling, /单方向声明（硬规则）/);
+  assert.match(modeling, /R10 五方唯一/);
+  assert.match(modeling, /aliases/);
+  assert.match(modeling, /labels/);
+  const metrics = read('metrics.md');
+  assert.match(metrics, /R53–R58/);
+  assert.match(metrics, /standards` 是\*\*本体顶层字段/);
+  assert.match(metrics, /评判标准不求值/);
+  const publish = read('publish.md');
+  assert.match(publish, /#### 7\.7\.4 版本冲突预检/);
+  assert.match(publish, /#### 7\.7\.6 核验与汇报/);
+  assert.match(publish, /### 7\.9 建模循环中的发布/);
+  assert.match(publish, /已存在同版本号/);
+  assert.match(publish, /REVISION_CONFLICT/);
+  const binding = read('binding.md');
+  assert.match(binding, /默认尽可能全量绑定/);
+  assert.match(binding, /不生成占位或推测映射/);
+  assert.match(binding, /服务端二次门禁/);
+  assert.match(binding, /只编排|只编排流程|只编排 Stage 5/);
+  assert.match(schema, /样例记录消歧/);
+  assert.match(schema, /探查输出保密门/);
+});
+
+test('aol preserves stage gates and mode-specific modeling obligations', () => {
+  const base = path.join(ROOT, 'skills', 'aol');
+  const read = (rel) => readFileSync(path.join(base, rel), 'utf8');
+  const entry = read('SKILL.md');
+  const creator = read('subskills/aol-creator/SKILL.md');
+  const refs = Object.fromEntries(
+    ['create.md', 'edit.md', 'modeling.md', 'metrics.md', 'schema.md', 'binding.md', 'publish.md'].map((n) => [
+      n,
+      read(path.join('subskills', 'aol-creator', 'references', n)),
+    ]),
+  );
+  for (const mode of ['inference-mode', 'file-mode']) {
+    const rel = 'references/' + mode + '.md';
+    assert.ok(entry.includes(rel) && read('subskills/aol-analyzer/' + rel).trim(), mode);
+  }
+  assert.match(creator + refs['create.md'], /Stage 1[\s\S]*Stage 2[\s\S]*Stage 3[\s\S]*Stage 4/);
+  assert.match(refs['create.md'], /0 ERROR 才呈现/);
+  assert.match(entry, /按 `references\/first-run.md` §9 的 9 步执行/);
+  assert.match(creator, /首次建档模式/);
+  assert.match(read('references/onboarding.md'), /骨架/);
+  assert.match(refs['edit.md'], /默认直接发布新版本/);
+  assert.match(refs['edit.md'], /只改显示名、修错别字等不改变业务含义的修改，跳过建模检查/);
+  assert.match(creator, /仅改文案[\s\S]*跳过业务重建与建模检查/);
+  assert.match(refs['binding.md'] + refs['publish.md'], /expectedRevision/);
+  assert.match(refs['publish.md'], /发布回读/);
+  assert.match(creator + read('subskills/aol-guide/SKILL.md'), /练习案例模式/);
+  assert.match(entry + refs['metrics.md'], /guidance/);
+  assert.match(read('subskills/aol-virtual-abox/SKILL.md'), /R3a \/ R3b/);
+});
+
+test('local create and calculate routes load both stages and keep execution state out of the ontology', () => {
+  const entry = skillText('SKILL.md');
+  const creator = skillText(creatorPath + '/SKILL.md');
+  const analyzer = skillText('subskills/aol-analyzer/SKILL.md');
+  const fileMode = skillText('subskills/aol-analyzer/references/file-mode.md');
+  const calculation = skillText('subskills/aol-analyzer/references/calculation.md');
+  assert.match(entry, /批量.*生成器.*runtime\.md.*aol-creator\/SKILL\.md.*校验后.*aol-analyzer\/SKILL\.md/);
+  assert.match(creator, /生成器前.*缺口.*批量.*独立/);
+  assert.match(creator, /create\.md.*modeling\.md.*metrics\.md.*全文/);
+  assert.match(creatorRef('modeling'), /内容边界.*临时筛选.*独立配置.*个体/);
+  assert.match(skillText('subskills/agent-ontology-language/SKILL.md'), /建模前检查.*aol-creator\/SKILL\.md/);
+  assert.match(analyzer, /本地本体.*file-mode\.md.*calculation\.md/);
+  for (const source of ['本轮新建', '用户指定', '平台已发布']) assert.ok(fileMode.includes(source));
+  assert.match(fileMode, /前两种路径不搜索历史、探测平台/);
+  assert.match(fileMode, /calculation\.md.*实际返回范围/);
+  for (const rule of ['口径、依赖或映射变化', '空集', '分母', '结论反转', '同一份结果', '长度限制', '逐项隔离异常']) {
+    assert.ok(calculation.includes(rule), rule);
+  }
+  for (const text of [calculation, fileMode]) assert.ok(Buffer.byteLength(text) <= 16 * 1024);
+});
+
+test('short corrections keep the selected source ahead of fresh discovery', () => {
+  const entry = skillText('SKILL.md');
+  const correction = entry.indexOf('优先处理上一轮的口径更正');
+  assert.ok(correction >= 0 && correction < entry.indexOf('先查已有本体'));
+  const detail = skillText('references/confirmation.md').split('### 11.2 ')[1];
+  assert.match(detail, /本地稿.*指定文件.*不访问平台.*不同步核验/);
+  assert.match(detail, /平台稿.*最新保存版本与同版绑定/);
+  assert.match(detail, /本次分析条件.*不把临时条件写回本体/);
+  assert.match(skillText('subskills/aol-analyzer/references/file-mode.md'), /沿用本次本体.*本地稿只对照所选原文/);
+});
+
+test('offline DDL stays offline while online modeling retains discovery and confirmed connections', () => {
+  const schema = creatorRef('schema');
+  assert.match(schema, /离线处理.*不探测平台/);
+  assert.match(schema, /已明确指定并确认连接.*沿用该连接.*在线探查/);
+  assert.match(schema, /普通在线建模.*DDL.*先查已登记连接.*选择.*无可用连接.*不强求配库/);
+  assert.match(creatorRef('publish'), /本地平台尚未启动.*启动平台一次.*未就绪.*不继续/);
+  assert.match(creatorRef('publish'), /有 ERROR 则不发布.*未通过校验.*候选草稿/);
+});
+
+test('split metric guidance and examples preserve separate time axes for file analysis', () => {
+  const metrics = creatorRef('metrics');
+  assert.match(metrics, /timeDimensions.*R61/);
+  assert.match(metrics, /dimensions.*R62/);
+  assert.match(metrics, /复合指标.*timeDimensions.*交集/);
+  assert.match(creatorRef('create'), /dimensions.*非时间维度.*timeDimensions/);
+  assert.match(creatorRef('edit'), /R62.*不自动迁移或发布.*副本.*timeDimensions/);
+  const examples = skillText('subskills/agent-ontology-language/references/examples.md');
+  assert.match(examples, /timeDimensions: \[Order\.orderDate\]/);
+  assert.doesNotMatch(examples, /^\s*dimensions: .*Order\.orderDate/m);
+  for (const ref of ['file-mode', 'calculation', 'metric-guardrails']) {
+    assert.match(skillText('subskills/aol-analyzer/references/' + ref + '.md'), /timeDimensions/);
+  }
+});
+
+test('new modeling honors selected inputs and stops before unconfirmed exploration', () => {
+  assert.match(skillText('SKILL.md'), /只读指定业务文件.*不读同目录其他文件.*新建模选库.*未确认只列连接.*限表不扩查其他表或无关绑定/);
+  assert.match(skillText('references/runtime.md'), /只读指定的业务文件.*绝对路径.*不默认用会话工作目录/);
+  assert.match(skillText('subskills/aol-creator/SKILL.md'), /探查前先读 .*schema\.md.*未确认连接只列候选/);
+  const schema = creatorRef('schema');
+  assert.match(schema, /未确认连接时只列候选.*停下.*不调用 tables、views、schema、test 或 query/);
+  assert.match(schema, /指定表直接用 .*schema .*不列全库.*获准按库探查时才用/);
+  assert.doesNotMatch(schema, /列全部表，逐表|遍历全部表/);
+  assert.match(creatorRef('binding'), /指定表不列全库/);
+  assert.match(skillText('subskills/aol-analyzer/SKILL.md'), /含聚合 SQL.*calculation\.md.*全文/);
+});
+
+test('legacy configuration is preserved on unrelated edits and isolated during migration', () => {
+  assert.match(creatorRef('edit'), /历史技术配置.*不随无关修改清理.*calculation\.md/);
+  const rules = skillText('subskills/aol-analyzer/references/calculation.md');
+  assert.match(rules, /只读检查旧实现依赖.*不得执行旧稿内嵌代码/);
+  assert.match(rules, /原稿、原脚本成对保留.*停止直接复用/);
+  assert.match(rules, /在副本中分离.*同一组输入.*无可靠基线.*不覆盖或自动发布/);
+});
+
+test('visible skill responses must cover required ranges before each execution checkpoint', async () => {
+  const { auditSkillReads } = await import('./aol-read-audit.mjs');
+  const model = 'modeling.md';
+  const metric = 'metrics.md';
+  const source = '定义\n计算与约束\n边界\n执行\n';
+  const required = new Map([[model, { source, ranges: [[1, 2], [4, 4]] }], [metric, { source }]]);
+  const check = (stage) => ({ type: 'checkpoint', stage, required });
+  const read = (file, lines) => ({ type: 'read', file, lines });
+  const reports = auditSkillReads([
+    { type: 'search', file: metric }, { type: 'saved', file: model },
+    read(metric, [[1, '定义'], [2, '计算'], [4, '执行']]),
+    check('generate'),
+    read(model, [[1, '定义'], [2, '计算与约束'], [4, '执行']]),
+    read(metric, [[2, '计算与约束'], [3, '边界']]),
+    check('calculate'),
+  ]);
+  assert.deepEqual(reports, [
+    { stage: 'generate', missing: [
+      { file: model, first: 1, last: 2 }, { file: model, first: 4, last: 4 },
+      { file: metric, first: 2, last: 3 },
+    ] },
+    { stage: 'calculate', missing: [] },
+  ]);
+  assert.throws(() => auditSkillReads([]), /checkpoint/);
+  assert.throws(() => auditSkillReads([{ type: 'checkpoint', required: new Map() }]), /Empty reading/);
+  required.set(model, { source, ranges: [[2, 6]] });
+  assert.throws(() => auditSkillReads([check('write')]), /Invalid required range/);
 });

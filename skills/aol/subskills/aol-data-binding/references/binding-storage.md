@@ -1,12 +1,12 @@
 # 绑定文档的保存、读取和修改
 
-用户要求保存绑定时，连同本体正文一起保存为新版本并填写变更说明。只要求生成文件或审查时，交付文件或审查结果。
+先按 `../../../references/runtime.md` §0.1 确定交付范围。只生成本地文件或只审查时交付文件或审查结果，到此停止。用户明确要求保存时，绑定与本体一起保存为新版本并填写变更说明。
 
 ## 服务根与标识
 
 | 项 | 值 |
 |---|---|
-| 服务根 | 沿用入口选定的 `$BASE`（按 `aol` §0.2 的统一命令启动；安装缺项时严格按入口 `aol` §0.2 的安装授权流程处理，不把启动等同于安装授权） |
+| 服务根 | 沿用入口选定的 `$BASE`，安装授权见 `../../../references/runtime.md` §0.1，启动见该文件 §0.2 |
 | 列表 / 新建 | `GET` / `POST` **`/ontologies/{ontologyId}/bindings`**，`ontologyId` = `ont_` + 16 位十六进制 |
 | 更新 / 删除 | `PUT` / `DELETE` **`/ontologies/{ontologyId}/bindings/{bindingId}`**，`bindingId` = `bind_…` |
 | 定位本体 | `GET /ontologies` 用 `ontologyKey` 匹配语义名 |
@@ -16,7 +16,7 @@ YAML 里的 `boundOntology` / `boundOntologyVersion` 只用于内容配对与版
 
 ## 前置条件
 
-- 平台已启动（按 `aol` §0.2 启动；`GET /health` 返回 `{"ok":true,...}`）。
+- 平台已启动（按 `../../../references/runtime.md` §0.2 启动；`GET /health` 返回 `{"ok":true,...}`）。
 - 明确父本体的服务端 `ontologyId`：先用 `GET /ontologies` 按 `ontologyKey` 查找，由用户明确目标后再操作；同名或本地文件不能代替目标确认。
 - 已在本地用 `aol-validate` 把本体与绑定都跑到 0 error。
 - 用户明确确认本次是新建还是更新。
@@ -34,7 +34,7 @@ YAML 里的 `boundOntology` / `boundOntologyVersion` 只用于内容配对与版
 
    出现相同 `bindingKey` 时不自动覆盖或改名；先明确本次是新建还是修改。
 
-3. 按 `../../aol-creator/SKILL.md` §7.7.4–7.7.6 保存新版本。提交本体基线 revision、完整绑定、`source: "agent"` 和非空 `changeDescription`。新绑定省略 ID，已有绑定传其自身 ID 和 revision。
+3. 按 `../../aol-creator/references/publish.md` §7.7.4–7.7.6 保存新版本。提交本体基线 revision、完整绑定、`source: "agent"` 和非空 `changeDescription`。新绑定省略 ID，已有绑定传其自身 ID 和 revision。
 4. 在返回的版本详情核对版本号、说明及 `bindingSnapshot`。
 
 失败语义（响应体 `{code, message, error}`）：
@@ -59,6 +59,6 @@ YAML 里的 `boundOntology` / `boundOntologyVersion` 只用于内容配对与版
 
 ## 相关文档
 
-- 发布到不可变版本：`../../aol-creator/SKILL.md` §7.7
+- 发布到不可变版本：`../../aol-creator/references/publish.md` §7.7
 - 数据源探查与只读查询：`../../aol-db/SKILL.md`
-- 规则目录：`references/binding-validation-rules.md`、`tools/aol-validator/README.md`
+- 规则目录：`binding-validation-rules.md`、`tools/aol-validator/README.md`

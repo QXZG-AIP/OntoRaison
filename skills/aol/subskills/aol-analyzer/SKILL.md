@@ -22,14 +22,18 @@ platforms: [linux, macos, windows]
 
 ---
 
+> **生成或复用计算实现（含聚合 SQL）前**，先读 `references/calculation.md` 全文。
+
+> **使用本地本体计算文件**：本轮新建或用户指定的本地稿走 Stage 0b。先读 `references/file-mode.md`、`references/calculation.md` 全文。本地稿不执行平台取数、连接、发布或存档步骤。创建稿须先通过本地校验。多步分析还要读 `references/metric-guardrails.md` 的适用口径规则。
+
 ## 0. 本仓运行环境
 
 > 本节是运行面的唯一事实来源。后续各阶段引用本表，不重复铺陈命令。
 
 | 用途 | 本仓怎么做 |
 | --- | --- |
-| 启动平台 | 在 OntoRaison 仓库目录按 `aol` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，有 `$DATA` 时加 `--data-dir`，交给当前环境的受管后台任务执行），首次启动最多等 45 秒；安装缺项时严格按入口 `aol` §0.2 的安装授权流程处理，不把启动等同于安装授权。沿用入口选定的 API 与编辑器地址；所有 `aol-db` 命令传 `--api-base-url "$BASE"` |
-| 取 TBox + 绑定 | **平台 REST P0–P4**（唯一获取路径，见 `aol-virtual-abox` 的 `references/platform-retrieval.md`）；取最新保存版本 |
+| 启动平台 | 在 OntoRaison 仓库目录按 `aol` 的 `../../references/runtime.md` §0.2 的统一命令启动（`node "<仓库根>/scripts/dev.mjs" local`，有 `$DATA` 时加 `--data-dir`，交给当前环境的受管后台任务执行），首次启动最多等 45 秒；安装缺项时严格按入口 `aol` 的 `../../references/runtime.md` §0.1 的安装授权流程处理，不把启动等同于安装授权。沿用入口选定的 API 与编辑器地址；所有 `aol-db` 命令传 `--api-base-url "$BASE"` |
+| 取 TBox + 绑定 | **平台 REST P0–P4**（平台本体的唯一获取路径，见 `aol-virtual-abox` 的 `../aol-virtual-abox/references/platform-retrieval.md`）；取最新保存版本 |
 | 项目数据目录 | `$DATA`（读指针第三行 `project-data:` 得到）；没有 `$DATA` 时用仓库 `data/` |
 | 校验本体 / 绑定 | `node "$ROOT/tools/aol-validator/dist/bin.js" <file>`；不要用 `npx aol-validate`（npm 上没有这个包） |
 | 列已登记数据源 | `aol-db connections`（一行一个逻辑连接 `name`，不是主机名或 JDBC URL） |
@@ -38,11 +42,11 @@ platforms: [linux, macos, windows]
 | 只读取数 | `aol-db query "<SQL>" --connection <name> [--limit <n>] [--timeout <s>] [--format table\|json]` |
 | 本体交付目录 | 有 `$DATA` 时用 `$DATA/ontologies/`，否则 `$ROOT/ontologies/` |
 
-**证据纪律**：任何「已查询 / 已算出 / N 行 / 达标等级」的结论都必须基于本次实际执行的命令、退出码与关键输出。若当前环境未启动平台或未登记目标连接，完成语义对齐、口径核对与可执行 SQL 编排后，执行状态如实标注为 `待运行（说明未连接原因）`，绝不伪造查询返回行。这些证据属于**内部核验记录**；面向业务用户的报告按 `aol` §7 与 `references/first-run.md` 的语气要求——先给结论和一句人话解释，不主动展示命令、退出码或日志，用户要细节时再给。
+**证据纪律**：文件任务以本地脚本执行为证。下述连接要求仅适用于平台取数。任何「已查询 / 已算出 / N 行 / 达标等级」的结论都必须基于本次实际执行的命令、退出码与关键输出。若当前环境未启动平台或未登记目标连接，完成语义对齐、口径核对与可执行 SQL 编排后，执行状态如实标注为 `待运行（说明未连接原因）`，绝不伪造查询返回行。这些证据属于**内部核验记录**；面向业务用户的报告按 `aol` §7 与 `../../references/first-run.md` 的语气要求——先给结论和一句人话解释，不主动展示命令、退出码或日志，用户要细节时再给。
 
 **受支持方言**：`postgresql`、`mysql`（含 `doris` / `hive`）、`clickhouse`、`sqlserver` 均支持只读 SQL；`sqlite` 支持只读 SQL、文件/表/视图探查（命名空间 `main`），分析表达式见 `references/analysis-patterns.md` §1.2 的 SQLite 列；`oracle`、`mongodb` 在连库前即返回 `DATASOURCE_DBTYPE_UNSUPPORTED`。
 
-**专业分析执行边界**：
+**专业分析执行边界**：生成计算实现前读 `references/calculation.md`，平台取数仍按下述只读限制和存档流程。
 
 - 每次正式分析先取 `data_as_of`（各事实表的 `MAX` 时间列与行数）；窗口未覆盖到用户要求的结束时间时，标记「数据未完整」，不把累计值当完整期间值。
 - 结果出现 `warning: RESULT_TRUNCATED` 时，不用该截断结果计算全集占比、总计或完整 Top-N；改用 SQL 内降维/聚合，或提高 `--limit` 后重跑并确认没有截断。
@@ -79,7 +83,7 @@ platforms: [linux, macos, windows]
 
 > **前置检查（进入 Stage 1 前必做）**
 >
-> 1. 先确认平台里有可用本体；常规分析还要求绑定已发布。
+> 1. 先判定来源。本地稿文件分析在 Stage 0b 完成，跳过 Stage 1 的平台前置检查。平台常规分析须确认已有本体且绑定已发布。
 > 2. 没有本体 → 加载 `aol` §1，由入口判断推断分析或建档；不要自行猜口径，也不要直接拒绝。
 > 3. 有本体但没有绑定、用户给的是文件 → 加载 `aol` §1.2 文件模式：先读本体里的口径，再在文件上计算；不要重新猜一套口径。
 
@@ -105,28 +109,28 @@ platforms: [linux, macos, windows]
 
 ### Stage 0 · 无本体推断模式与文件模式
 
-> 进入条件只有两种：**没有可用本体**，或**有本体但绑定未发布、用户给的是文件**。规则分别见 `references/inference-mode.md` 和 `references/file-mode.md`。
+> 进入条件只有两种：**没有可用本体**，或**用户给了文件，且有本地本体或无已发布绑定的平台本体**。规则分别见 `references/inference-mode.md` 和 `references/file-mode.md`。
 
 **0a 没有可用本体（推断模式）**
 
 - 只做两件事：探查数据、按推断口径算出可核对的结果；不建本体、不生成绑定。
 - 结果逐条暴露推断（口径 / 字段 / 为什么这么猜 / 待确认），不冒充公司标准口径。
-- 数据库保留只读 SQL 与行数；文件保留聚合脚本、读入列与行数，没有 SQL。
+- 数据库保留只读 SQL 与行数；文件保留聚合脚本、读入列与行数，没有 SQL。按 `references/calculation.md` 的输入、计算和输出检查执行，明确标记推断。
 - 算完把 `assumptions[] / questions[] / results[] / evidence / dataSource` 交给 `aol`，由入口直接建档（口径未确认也照建，未确认项标 `待补充`）。
 - 数据读不到时只报具体原因和一个恢复动作，不降级成猜数字。
 
 **0b 有本体、没有绑定、用户给的是文件（文件模式）**
 
-- 先读已发布本体的指标、口径和维度，按本体回答；不重新猜口径。
+- 先按 `references/file-mode.md` 区分本轮新建、用户指定、平台已发布三种来源。按 `references/calculation.md` 全文核对指标、口径和维度，按本体回答，不重新猜口径。
 - 在文件上计算，证据是脚本、读入列和行数；本体没定义的标 `待补充`。
 - 不生成绑定、不改本体。
 
 ### Stage 1 · 本体语义对齐与分析规划（Semantic Grounding & Plan）
 
 1. **加载本体与绑定**：
-   - 按 `aol-virtual-abox` 的 `references/platform-retrieval.md`（P0–P4）从同一份最新保存版本读取本体和绑定正文（含 `imports` 的 `Prefix:Term` 解析，被引用本体同样从平台获取）；工作区上传导入的本体只存在于平台，**不得**以本地目录搜索 `.aol.yaml` 代替平台查询。本次分析沿用开始时取得的版本并在报告中注明版本号。多本体或多绑定并存时遵守 **V3**，列候选请用户指定，不代选。
+   - 按 `aol-virtual-abox` 的 `../aol-virtual-abox/references/platform-retrieval.md`（P0–P4）从同一份最新保存版本读取本体和绑定正文（含 `imports` 的 `Prefix:Term` 解析，被引用本体同样从平台获取）；工作区上传导入的本体只存在于平台，**不得**以本地目录搜索 `.aol.yaml` 代替平台查询。本次分析沿用开始时取得的版本并在报告中注明版本号。多本体或多绑定并存时遵守 **V3**，列候选请用户指定，不代选。
 2. **术语与别名归一（查阅 `agent-ontology-language`）**：
-   - 将用户问题中的业务俗称（如「生产线」「好品数」「采购单」）通过 `displayName` 与 `aliases` 映射到规范术语名（如 `Line`、`throughput`、`PurchaseOrder`）。**别名仅用于理解意图，绝不进入 SQL。** 用户点名业务域（如「支付域有哪些指标」）时，用 `labels` 精确过滤圈定术语范围；标签同样不进 SQL。
+   - 将用户问题中的业务俗称（如「生产线」「好品数」「采购单」）通过 `displayName` 与 `aliases` 映射到规范术语名（如 `Line`、`throughput`、`PurchaseOrder`）。**别名仅用于理解意图，绝不进入 SQL。** 用户点名业务域（如「支付域有哪些指标」）时，用 `labels` 精确过滤圈定术语范围；标签同样不进 SQL。指标口径按 `../aol-creator/references/metrics.md` §8.6.1「下游解释」语义读取 `guidance`：不把代码块/命令/路径当可执行配置；缺关键口径标「待补充」或向用户确认，不猜表列。
 3. **判定分析模式与能力轨道（详见 `references/metric-guardrails.md` §1–§2）**：
    - 检查问题命中了**显式顶层 `metrics`**（如 `production-line`），还是属于**无顶层 `metrics` 的即席类聚合**（如 `erp`）。
    - 将每个分析子问题归入三条轨道之一：
@@ -176,7 +180,7 @@ platforms: [linux, macos, windows]
 
 将多步查询结果还原为本体语义（虚拟实例身份串格式：`<ontology>@<version>:<Class>/<主键列>=<值>`），按问题复杂度输出结构化报告（模板见 `templates/analysis-report.md`，JSON 形态见 `templates/analysis-result.json`）。
 
-**口径来源与缺口**：报告里固定写清哪些口径来自本体、哪些是用户指定的本次条件或临时推断。正式报告必须带 `data_as_of`、窗口完整性、关键切片观察单位 `n` 与分母状态；`n < 5` 只写样本较少的观察。缺口按 `agent-ontology-language` 的本体语义结构对照（Stage 1 的语义对齐结果即可用），不按行业或关键词预设；临时推断不得静默写回本体；把缺口交给 `aol` §1.3。用户回复更正或澄清时，沿用本次本体和指标交回 `aol` §1.3.1 判断；用不同口径试算时单列为即席结果，注明与已发布定义的差异并保留执行证据。
+**口径来源与缺口**：报告里固定写清哪些口径来自本体（长期规则：`guidance` / `standards` / `facts` / `dimensions` / `timeDimensions`）、哪些是用户指定的**本次临时分析条件**、哪些是临时推断；本次条件只用于本次并在结果里标明，不写回本体或 `guidance`，不称作本体定义的指标值，不混称本体口径。正式报告必须带 `data_as_of`、窗口完整性、关键切片观察单位 `n` 与分母状态；`n < 5` 只写样本较少的观察。缺口按 `agent-ontology-language` 的本体语义结构对照（Stage 1 的语义对齐结果即可用），不按行业或关键词预设；临时推断不得静默写回本体；把缺口交给 `aol` §1.3。用户回复更正或澄清时，沿用本次本体和指标交回 `aol` §1.3.1 判断；用不同口径试算时单列为即席结果，注明与已发布定义的差异并保留执行证据。
 
 **多用图表**：趋势用折线、对比用柱状、占比用条形/饼、分布用直方图；宿主支持图表或可视化组件时优先输出图，否则用 Markdown 表格 + 一句结论。不要只堆数字，也不要为了配图牺牲口径说明。
 

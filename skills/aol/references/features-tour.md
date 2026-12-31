@@ -31,6 +31,6 @@
 
 ## 4. 用户选了之后
 
-- 按对应子技能执行：创建本体 → `aol-creator` §2；修改本体 / 指标 / 关系 → `aol-creator` §2.1（实例写入走 `aol-use`）；问数 / 分析 → `aol-analyzer`；用户手册 → `aol-guide`。
+- 按对应子技能执行：创建本体 → `aol-creator` 的 `../subskills/aol-creator/references/create.md`；修改本体 / 指标 / 关系 → `aol-creator` 的 `../subskills/aol-creator/references/edit.md` §2.1（实例写入走 `aol-use`）；问数 / 分析 → `aol-analyzer`；用户手册 → `aol-guide`。
 - 只做用户选的那一个，不把 8 个示例全演一遍。
 - 做完回到「还缺什么」，能当场补的就补，要新数据的先记下来。

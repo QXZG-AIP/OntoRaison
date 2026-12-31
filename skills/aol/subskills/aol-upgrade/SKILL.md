@@ -61,7 +61,7 @@ node "$ROOT/scripts/upgrade.mjs" apply --project "<项目>"
 
 - `updated: false`：只回「已是最新版本，无需升级」。
 - `updated: true`：
-  1. 若 `platform.wasRunning` 为真，按 `aol` §0.2 重新启动本地平台（项目级用 `node "$ROOT/scripts/dev.mjs" local --data-dir "<dataDir>"`，用户级用 `node "$ROOT/scripts/dev.mjs" local`），按 §0.2 探活 `/health`。启动失败时回「升级成功，当前版本 vX.Y.Z，但本地平台没能重启」并给一个恢复动作。
+  1. 若 `platform.wasRunning` 为真，按 `aol` 的 `../../references/runtime.md` §0.2 重新启动本地平台（项目级用 `node "$ROOT/scripts/dev.mjs" local --data-dir "<dataDir>"`，用户级用 `node "$ROOT/scripts/dev.mjs" local`），按 §0.2 探活 `/health`。启动失败时回「升级成功，当前版本 vX.Y.Z，但本地平台没能重启」并给一个恢复动作。
   2. 若 `platform.wasRunning` 为假，不要为了验证而启动平台。
   3. 正常情况只回一句：**升级成功，当前版本 vX.Y.Z。** 不要附带提交号、变更摘要、备份路径、平台状态等其他信息。
   4. 原平台若是 Docker 栈（没有本地 pid、由容器运行），还需要在 `$ROOT` 下执行 `docker compose build api web`，再执行 `docker compose up -d`；这一条只在检测到 Docker 部署时提醒。

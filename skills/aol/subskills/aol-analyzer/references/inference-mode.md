@@ -38,4 +38,4 @@
    - `evidence`：数据库模式为 SQL + 行数；文件模式为脚本路径 + 读入列 + 行数
    - `dataSource`：已登记的数据源名；文件模式为空
 
-4. **衔接 onboarding**：`aol` §1.1 第 4 步会加载 `onboarding.md`，把 `assumptions[]` 传给它；onboarding 起草骨架时，**与 `assumptions[]` 逐条对齐**——一致的标「已确认」，不一致的标「待补充」。
+4. **衔接 onboarding**：`aol` §1.1 第 4 步会加载 `../../../references/onboarding.md`，把 `assumptions[]` 传给它；onboarding 起草骨架时，**与 `assumptions[]` 逐条对齐**——一致的标「已确认」，不一致的标「待补充」。

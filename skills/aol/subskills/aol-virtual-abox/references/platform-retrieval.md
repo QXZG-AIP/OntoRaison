@@ -17,7 +17,7 @@ BASE=${BASE%/}
 curl --fail --silent --show-error --max-time 3 "$BASE/health" || exit 1
 ```
 
-探活失败时按 `aol` §0.2 核对本次服务或启动本地平台。启动后重新读取实际端口。
+探活失败时按 `aol` 的 `../../../references/runtime.md` §0.2 核对本次服务或启动本地平台。启动后重新读取实际端口。
 
 ## P1 定位本体
 
@@ -69,5 +69,5 @@ BINDING_FILE=$(jq -r '.bindingFile // empty' <<< "$SNAPSHOT")
 ## 三条纪律
 
 1. **不代选**：P1 返回多条时列候选请用户选（V3）。
-2. **只用 `GET`**：本节只读取。要发布或修改本体/绑定，转 `aol-creator` §7.7，本技能不写。
-3. **不打印凭据**：`$BASE` 与响应体可能夹带连接信息；按 `aol-creator` §4 的保密门脱敏后再进对话或产物。绑定正文里的 `connection` 只是逻辑连接名，可以展示；数据库 host / port / 账号 / 口令不得展示。
+2. **只用 `GET`**：本节只读取。要发布或修改本体/绑定，转 `aol-creator` 的 `../../aol-creator/references/publish.md` §7.7，本技能不写。
+3. **不打印凭据**：`$BASE` 与响应体可能夹带连接信息；按 `aol-creator` 的 `../../aol-creator/references/schema.md` §4 保密门或 `aol` 的 `../../../references/runtime.md` §0.3 脱敏后再进对话或产物。绑定正文里的 `connection` 只是逻辑连接名，可以展示；数据库 host / port / 账号 / 口令不得展示。
