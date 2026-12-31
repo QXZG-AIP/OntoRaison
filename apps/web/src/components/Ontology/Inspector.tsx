@@ -69,7 +69,7 @@ import {
   updateOntologyIndividual,
 } from './model';
 import { isSameEntityTarget } from './entities';
-import { buildDomains, DOMAIN_DOT_COLORS, type OntologyDomain } from './domain';
+import { buildDomains, domainMemberCount, DOMAIN_DOT_COLORS } from './domain';
 import { ClassBindingPanel } from './binding';
 import { MentionTextarea } from './mention';
 import ClassBindingEditor from './binding/ClassBindingEditor';
@@ -768,12 +768,6 @@ function DomainTabContent({
     });
     return map;
   }, [domains]);
-  const memberCount = (domain: OntologyDomain): number =>
-    domain.classNames.length +
-    domain.relationshipNames.length +
-    domain.metricNames.length +
-    domain.standardNames.length;
-
   const [draftName, setDraftName] = useState('');
   const [picked, setPicked] = useState('');
   /** A picked domain that has since been joined elsewhere must not stay selected. */
@@ -907,7 +901,7 @@ function DomainTabContent({
                       </span>
                       <span className="shrink-0 font-mono text-[10px] text-text-tertiary">
                         {localize('com_ui_ontology_domain_member_count', {
-                          count: memberCount(domain),
+                          count: domainMemberCount(domain),
                         })}
                       </span>
                       {!disabled && (

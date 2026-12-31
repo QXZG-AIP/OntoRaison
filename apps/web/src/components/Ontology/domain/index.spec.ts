@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseOntology } from '../model';
-import { buildDomains, domainGroupId, domainIndividualNames, labeledClassNames, labeledRelationshipNames } from './index';
+import { buildDomains, domainGroupId, domainIndividualNames, domainMemberCount, labeledClassNames, labeledRelationshipNames } from './index';
 
 describe('domain aggregation', () => {
   it('aggregates labels from all four term kinds and sorts by name', () => {
@@ -109,5 +109,29 @@ individuals:
       expect(domain.individualNames).not.toContain('stray');
       expect(domainIndividualNames(model, domain.name)).not.toContain('stray');
     }
+  });
+
+  it('counts individuals as domain members', () => {
+    const model = parseOntology(`ontology: o
+version: 0.10.0
+displayName: O
+classes:
+  A:
+    displayName: A
+    labels: [Ops]
+relationships:
+  r:
+    displayName: R
+    from: A
+    to: A
+    labels: [Ops]
+individuals:
+  i:
+    displayName: I
+    type: A
+    labels: [Ops]
+`);
+    const domain = buildDomains(model).find((entry) => entry.name === 'Ops')!;
+    expect(domainMemberCount(domain)).toBe(3);
   });
 });

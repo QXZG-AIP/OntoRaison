@@ -120,6 +120,17 @@ export function domainIndividualNames(model: OntologyModel, domainName: string):
   );
 }
 
+/** Total members of a domain across all five term kinds. */
+export function domainMemberCount(domain: OntologyDomain): number {
+  return (
+    domain.classNames.length +
+    domain.relationshipNames.length +
+    domain.metricNames.length +
+    domain.standardNames.length +
+    domain.individualNames.length
+  );
+}
+
 /** Class names that carry at least one label, sorted. */
 export function labeledClassNames(model: OntologyModel): string[] {
   return uniqSorted(
